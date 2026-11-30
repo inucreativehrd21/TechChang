@@ -135,8 +135,9 @@ class RobotsTxtTests(TestCase):
 
     def test_crawl_wasting_paths_are_disallowed(self):
         served = self.client.get('/robots.txt').content.decode('utf-8')
-        for path in ('/common/toggle-version/', '/guestbook/', '/common/login/'):
+        for path in ('/common/toggle-version/', '/guestbook/', '/common/login/', '/map/?'):
             self.assertIn(f'Disallow: {path}', served)
+        self.assertNotIn('Disallow: /map/\n', served)  # 지도 첫 화면은 색인 대상
 
     def test_sitemap_is_advertised(self):
         self.assertIn('Sitemap: https://techchang.com/sitemap.xml',

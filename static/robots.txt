@@ -17,5 +17,7 @@ Disallow: /lab/*.json$
 Disallow: /lab/admin/
 Disallow: /lab/job/
 Disallow: /rookie/extreme/lab/
+# 칼럼 지도 검색 조건 URL(noindex, canonical=/map/) — 봇이 조합을 끝없이 긁는다. /map/ 자체는 허용
+Disallow: /map/?
 
 Sitemap: https://techchang.com/sitemap.xml
