@@ -190,3 +190,31 @@
 @media (max-width:575px) { .lo-detail { max-height:720px; } }
 .lo.is-motion-paused .lo-agent-orbit::before { animation-play-state: paused; }
 .lo.is-suspended .lo-agent-orbit::before { opacity: .25; }
+
+/* ── 개편 구조(pipeline_v2) 배치: 준비 → 집필 → 원고 점검기 → 검증 고리 → 공개. 스위치를 끄면 data-layout=v1(위 규칙 그대로) ── */
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=lead] { left: 50%; top: 10%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=hrd] { left: 20%; top: 29.84%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=data] { left: 50%; top: 29.84%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=coding] { left: 80%; top: 29.84%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=lint] { left: 50%; top: 48.39%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=checker] { left: 20%; top: 66.13%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=critic] { left: 50%; top: 66.13%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=charter] { left: 80%; top: 66.13%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=editor] { left: 50%; top: 87.9%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=autopilot] { left: 20%; top: 87.9%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=release] { left: 80%; top: 87.9%; }
+.lo-team-board[data-layout=v2] .lo-agent-node[data-agent=research] { left: 84%; top: 9%; }
+.lo-team-board[data-layout=v2] .lo-tier-v2-plan { top: 10%; }
+.lo-team-board[data-layout=v2] .lo-tier-v2-write { top: 29.84%; }
+.lo-team-board[data-layout=v2] .lo-tier-v2-lint { top: 48.39%; }
+.lo-team-board[data-layout=v2] .lo-tier-v2-loop { top: 66.13%; }
+.lo-team-board[data-layout=v2] .lo-tier-v2-end { top: 87.9%; }
+/* 되돌아가는 자동 보완 선은 점선 */
+.lo-wiring .lo-wiring-return { stroke-dasharray: 4 4; stroke: #9aa3f0; }
+.lo-legend i.lo-legend-return { border-top-style: dashed; border-top-color: #9aa3f0; }
+/* 사람이 아닌 공정 칸 — 점선 둘레로 연구원과 구분 */
+.lo-station .lo-agent-orbit { border-style: dashed; }
+.lo-station { width: 120px; }
+@media (max-width: 760px) {
+  .lo-station { width: 88px; }
+}

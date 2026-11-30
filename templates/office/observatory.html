@@ -11,24 +11,46 @@
     <section class="lo-map" aria-labelledby="lo-map-title">
       <div class="lo-map-heading"><div><h2 id="lo-map-title">에이전트 팀</h2><p data-map-caption>작업을 기다리고 있어요.</p></div><button type="button" data-motion aria-pressed="false">모션 멈추기</button></div>
       <div class="lo-board-wrap">
-        <div class="lo-team-board" data-tree>
+        <div class="lo-team-board" data-tree data-layout="{{ board }}">
           {% include 'office/_observatory_symbols.html' %}
+          {% if board == 'v2' %}
+          {# 개편 구조 — 준비 → 집필 → 원고 점검기 → 검증 고리(하경→예원→재원→편집장, 점선: 자동 보완으로 되돌아감) → 공개 #}
+          <svg class="lo-wiring" viewBox="0 0 800 620" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M400 62 V125 M160 125 H640 M160 125 V185 M400 125 V185 M640 125 V185 M160 185 V245 M400 185 V245 M640 185 V245 M160 245 H640 M400 245 V300 M400 300 V355 H160 V410 M160 410 H640 M640 410 V478 H400 V545 M400 545 H640"/>
+            <path class="lo-wiring-return" d="M400 545 H160 V410"/>
+            <g class="lo-junctions"><circle cx="400" cy="125" r="3"/><circle cx="400" cy="245" r="3"/><circle cx="400" cy="478" r="3"/></g>
+          </svg>
+          {% else %}
           <svg class="lo-wiring" viewBox="0 0 800 620" preserveAspectRatio="none" aria-hidden="true">
             <path d="M400 70 V145 M160 145 H640 M160 145 V215 M400 145 V215 M640 145 V215 M160 215 V300 M400 215 V300 M640 215 V300 M160 300 H640 M400 300 V330 M160 330 H640 M160 330 V385 M400 330 V385 M640 330 V385 M160 385 V470 M400 385 V470 M640 385 V470 M160 470 H640 M400 470 V530"/>
             <g class="lo-junctions"><circle cx="400" cy="145" r="3"/><circle cx="400" cy="300" r="3"/><circle cx="400" cy="330" r="3"/><circle cx="400" cy="470" r="3"/></g>
           </svg>
+          {% endif %}
           <svg class="lo-flow-layer" viewBox="0 0 800 620" preserveAspectRatio="none" data-flows aria-hidden="true"></svg>
+          {% if board == 'v2' %}
+          <span class="lo-tier lo-tier-v2-plan" aria-hidden="true">준비</span><span class="lo-tier lo-tier-v2-write" aria-hidden="true">집필</span><span class="lo-tier lo-tier-v2-lint" aria-hidden="true">원고 점검</span><span class="lo-tier lo-tier-v2-loop" aria-hidden="true">검증 고리</span><span class="lo-tier lo-tier-v2-end" aria-hidden="true">심사·보완·공개</span>
+          {% else %}
           <span class="lo-tier lo-tier-plan" aria-hidden="true">기획·조율</span><span class="lo-tier lo-tier-write" aria-hidden="true">분야 집필</span><span class="lo-tier lo-tier-check" aria-hidden="true">전문 검토</span><span class="lo-tier lo-tier-edit" aria-hidden="true">최종 편집</span>
+          {% endif %}
           {% for agent in team_roster %}
           <button type="button" class="lo-agent-node" data-agent="{{ agent.key }}" data-state="idle" aria-pressed="false" aria-label="{{ agent.name }} · {{ agent.title }} · 대기">
             <span class="lo-agent-orbit"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#lo-glyph-{{ agent.key }}"/></svg><span class="lo-agent-lamp" aria-hidden="true"></span></span>
             <strong>{{ agent.name }}</strong><span class="lo-agent-role">{{ agent.title }}</span><span class="lo-agent-status" data-node-status>대기</span>
           </button>
           {% endfor %}
+          {% if board == 'v2' %}
+          {# 사람이 아닌 공정 칸 — lab-observatory.js 가 단계 이름(precheck·revision_*·final)으로 켜요 #}
+          {% for s in stations %}
+          <button type="button" class="lo-agent-node lo-station" data-agent="{{ s.key }}" data-state="idle" aria-pressed="false" aria-label="{{ s.name }} · {{ s.title }} · 대기">
+            <span class="lo-agent-orbit"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#lo-glyph-{{ s.key }}"/></svg><span class="lo-agent-lamp" aria-hidden="true"></span></span>
+            <strong>{{ s.name }}</strong><span class="lo-agent-role">{{ s.title }}</span><span class="lo-agent-status" data-node-status>대기</span>
+          </button>
+          {% endfor %}
+          {% endif %}
           <button type="button" class="lo-agent-node lo-agent-helper" data-agent="research" data-state="idle" aria-pressed="false" aria-label="자료 조사 도우미" hidden><span class="lo-agent-orbit"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#lo-glyph-checker"/></svg><span class="lo-agent-lamp" aria-hidden="true"></span></span><strong>자료 조사</strong><span class="lo-agent-role">임시 조사 워커</span><span class="lo-agent-status" data-node-status>대기</span></button>
         </div>
       </div>
-      <div class="lo-map-footer"><div class="lo-legend"><span><i class="lo-legend-glow"></i>파랑: 진행·통과 (문구로 구분)</span><span><i class="lo-legend-problem"></i>빨강: 미통과·보완</span><span><i class="lo-legend-transfer"></i>전달 기록</span><span><i class="lo-legend-sequence"></i>작업 순서</span></div><p data-flow-caption aria-live="polite">에이전트를 누르면 작업 내용을 볼 수 있어요.</p></div>
+      <div class="lo-map-footer"><div class="lo-legend"><span><i class="lo-legend-glow"></i>파랑: 진행·통과 (문구로 구분)</span><span><i class="lo-legend-problem"></i>빨강: 미통과·보완</span><span><i class="lo-legend-transfer"></i>전달 기록</span><span><i class="lo-legend-sequence"></i>작업 순서</span>{% if board == 'v2' %}<span><i class="lo-legend-return"></i>자동 보완 되돌림</span>{% endif %}</div><p data-flow-caption aria-live="polite">에이전트를 누르면 작업 내용을 볼 수 있어요.</p></div>
     </section>
     <aside class="lo-detail" aria-labelledby="lo-detail-title"><h2 id="lo-detail-title">작업 내용</h2><div data-detail><p class="lo-empty">에이전트를 선택해 담당 작업과 산출물을 살펴봐요.</p></div></aside>
   </div>

@@ -8,8 +8,19 @@
   const motion = app.querySelector('[data-motion]'), flowLayer = app.querySelector('[data-flows]');
   const nodes = [...app.querySelectorAll('[data-agent]')];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const positions = {lead:[400,70],hrd:[160,215],data:[400,215],coding:[640,215],
-    checker:[160,385],critic:[400,385],charter:[640,385],editor:[400,530],research:[672,62]};
+  // 개편 구조(pipeline_v2)면 검증 고리 배치(data-layout="v2"), 아니면 이전 4단 트리. 좌표는 viewBox 800×620 기준.
+  const v2 = tree.dataset.layout === 'v2';
+  const positions = v2
+    ? {lead:[400,62],hrd:[160,185],data:[400,185],coding:[640,185],lint:[400,300],
+       checker:[160,410],critic:[400,410],charter:[640,410],editor:[400,545],autopilot:[160,545],release:[640,545],
+       research:[672,56]}
+    : {lead:[400,70],hrd:[160,215],data:[400,215],coding:[640,215],
+       checker:[160,385],critic:[400,385],charter:[640,385],editor:[400,530],research:[672,62]};
+  // 사람이 아닌 공정 칸 — 그 단계 이름의 호출로 켜져요(observatory.STAGES 의 단계 키).
+  const stations = {lint:['precheck'], autopilot:['revision_candidate','revision_verify','revision_repair','revision_decision','pairwise'],
+    release:['final','applied','publish']};
+  const callsFor = (work, key) => [...(work?.calls || [])]
+    .filter(c => stations[key] ? stations[key].includes(c.stage) : c.agent === key).reverse();
   const labels = {running:'실행 중',started:'실행 중',done:'완료',completed:'실행 종료',pending:'대기',
     failed:'실패',unknown:'종료 확인 필요',quarantined:'종료 확인 필요',cancelled:'취소',interrupted:'중단',skipped:'건너뜀'};
   let data = {works:[], agents:Object.fromEntries(nodes.map(n => [n.dataset.agent, {
@@ -97,6 +108,12 @@
   }
   function route(from, to) {
     const [x1,y1] = positions[from], [x2,y2] = positions[to];
+    if (v2) {
+      if (y1 === y2) return `M${x1} ${y1} V${y1-48} H${x2} V${y2}`;
+      if (y1 > y2) return `M${x1} ${y1} C40 ${y1},40 ${y2},${x2} ${y2}`;   // 되돌아가는 전달(자동 보완)은 왼쪽으로 돌아요
+      const mid = Math.round((y1 + y2) / 2);
+      return `M${x1} ${y1} V${mid} H${x2} V${y2}`;
+    }
     if (y1 === 70 && y2 === 215) return `M${x1} ${y1} V145 H${x2} V${y2}`;
     if (y1 === 215 && y2 === 385) return `M${x1} ${y1} V300 H400 V330 H${x2} V${y2}`;
     if (y1 === 385 && y2 === 530) return `M${x1} ${y1} V470 H${x2} V${y2}`;
@@ -156,7 +173,7 @@
   }
   function showAgent(work) {
     const agent = data.agents[selectedAgent];
-    const calls = [...(work?.calls || [])].filter(c => c.agent === selectedAgent).reverse();
+    const calls = callsFor(work, selectedAgent);
     const ordered = [...calls.filter(c => c.state === 'running'), ...calls.filter(c => c.state !== 'running')];
     const latest = ordered[0];
     const key=`agent/${work?.id}/${selectedAgent}/${latest?.id}/${latest?.state}`;
@@ -234,7 +251,7 @@
     app.querySelector('[data-map-caption]').textContent = work?.title || '작업을 기다리고 있어요.';
     for (const node of nodes) {
       const key = node.dataset.agent, agent = data.agents[key];
-      const calls = [...(work?.calls || [])].filter(c => c.agent === key).reverse();
+      const calls = callsFor(work, key);
       if (key === 'research') node.hidden = !calls.length;
       const active = calls.find(c => c.state === 'running');
       const latest = active || calls[0];

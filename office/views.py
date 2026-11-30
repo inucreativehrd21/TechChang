@@ -208,9 +208,16 @@ def office_state(request):
 # ───────────────────────────── 관리자
 @admin_required
 def observatory(request):
+    from . import switches as SW
+    v2 = bool(SW.get('pipeline_v2'))
     return render(request, 'office/observatory.html', {
         'team_roster': [{'key': key, 'name': AGENTS[key]['name'], 'title': AGENTS[key]['title']}
                         for key in ('lead', 'hrd', 'data', 'coding', 'checker', 'critic', 'charter', 'editor')],
+        # 개편 구조면 검증 고리 배치 + 사람이 아닌 공정 칸, 스위치를 끄면 이전 4단 트리 그대로
+        'board': 'v2' if v2 else 'v1',
+        'stations': [{'key': 'lint', 'name': '원고 점검기', 'title': '코드 자동 점검'},
+                     {'key': 'autopilot', 'name': '자동 보완', 'title': '심사 지적 재작성'},
+                     {'key': 'release', 'name': '공개', 'title': '운영자 승인'}] if v2 else [],
     })
 
 

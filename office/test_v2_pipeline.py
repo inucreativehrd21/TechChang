@@ -153,3 +153,25 @@ class PublicLabPageTests(TestCase):
         self.assertEqual(ready['next_at'], timezone.localtime(at).isoformat())
         self.assertNotIn('공개 전 제목', body.content.decode())     # 공개 전 제목은 내보내지 않는다
 
+
+class ObservatoryBoardTests(TestCase):
+    """연구실 실시간 현황 '에이전트 팀' — 개편 구조면 검증 고리 배치, 스위치를 끄면 이전 4단 트리(2026-12-01)."""
+    def setUp(self):
+        otp = mock.patch('common.views._admin_otp_session_ok', return_value=True)
+        otp.start()
+        self.addCleanup(otp.stop)
+        self.client.force_login(User.objects.create_superuser('admin', '', 'x'))
+
+    def test_switch_picks_board(self):
+        from django.urls import reverse
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1'}):
+            html = self.client.get(reverse('office:observatory'), **UA).content.decode()
+        self.assertIn('data-layout="v2"', html)
+        for key in ('lint', 'autopilot', 'release'):
+            self.assertIn(f'data-agent="{key}"', html)
+        self.assertIn('lo-wiring-return', html)
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'}):
+            old = self.client.get(reverse('office:observatory'), **UA).content.decode()
+        self.assertIn('data-layout="v1"', old)
+        self.assertNotIn('data-agent="autopilot"', old)
+        self.assertIn('전문 검토', old)                     # 이전 4단 트리의 단 이름 그대로
