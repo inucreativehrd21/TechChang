@@ -224,20 +224,28 @@ def office_admin(request, *, decision_payload=None, decision_errors=None, decisi
     from .models import JobRequest
     from .draft_state import active_jobs, state_of
     from .revision_requests import selection_rows
+    from .autopilot import MARK
+    from .metrics import intervention_stats
     from . import revision_ledger as RL
     busy = active_jobs([d.pk for d in held + ready])       # 재작성이 대기열·실행 중인 원고는 입력·승인·반려를 숨긴다
     for d in held + ready:
         d.busy_job = busy.get(d.pk)
         d.busy_state = state_of(d, d.busy_job)
         d.feedback_refs = selection_rows(d)           # 지적 장부 상태(새·반복·회귀·해결 잠금)와 기본 선택 포함
+        for ref in d.feedback_refs:
+            ref['code_check'] = ref['kind'] == 'must_fix' and ref['text'].startswith('[원고 점검기] ')
+        report = d.qa_report or {}
+        d.revision_items = (report.get('admin_revision') or {}).get('items') or []
+        d.automatic_note = d.admin_note.startswith(MARK)
         d.busy_feedback = _picked_counts(d.busy_job, d.feedback_refs)
         ledger = RL.ledger_for(d)
         d.ledger_rounds = ledger.get('rounds') or []
         d.ledger_resolved = RL.resolved_items(ledger)
         d.ledger_keeps = ledger.get('keeps') or []
-        review = (d.qa_report or {}).get('title_review') or {}
+        review = report.get('title_review') or {}
         d.title_review = review if review.get('subject') == d.subject else {}   # 제목이 바뀐 뒤의 옛 후보는 숨겨요
     jobs = list(JobRequest.objects.select_related('draft').order_by('-created_at')[:30])
+    _decorate_autopilot(held + ready, jobs)
     for j in jobs:       # 작업 목록에는 명령어(office_revise --draft 9) 대신 사람이 읽는 이름과 원고 제목을 보인다
         j.action_label = JOB_LABEL.get((j.args or [''])[0], j.label or '작업')
     jobs_active = [j for j in jobs if j.status in ('pending', 'started', 'quarantined')]
@@ -301,6 +309,7 @@ def office_admin(request, *, decision_payload=None, decision_errors=None, decisi
     ]
     return render(request, 'office/admin.html', {
         'status': status, 'switch_groups': SW.panel(), 'switch_summary': SW.summary(),
+        'intervention': _intervention_display(intervention_stats()),
         'meetings': meetings, 'held': held, 'ready': ready, 'jobs': jobs, 'jobs_active': jobs_active, 'jobs_past': jobs_past,
         'recent_drafts': recent_drafts, 'logs': logs,
         'tasks': tasks, 'done_tasks': done_tasks, 'github_ok': github.available(),
@@ -312,6 +321,53 @@ def office_admin(request, *, decision_payload=None, decision_errors=None, decisi
                                   or (bool(getattr(settings, 'ANTHROPIC_API_KEY', ''))
                                       and os.environ.get('AI_ALLOW_PAID_API', 'false').lower() == 'true')),
     }, status=response_status)
+
+
+def _decorate_autopilot(drafts, jobs):
+    from .autopilot import VIA
+    from .models import JobRequest
+    from .switches import get
+
+    draft_ids = {d.pk for d in drafts} | {j.draft_id for j in jobs if j.requested_via == VIA}
+    latest, completed, labels = {}, {}, {}
+    maximum = get('autopilot_rounds')
+    for job_id, draft_id, status, created_at in (
+        JobRequest.objects.filter(draft_id__in=draft_ids, requested_via=VIA)
+        .order_by('created_at', 'pk').values_list('pk', 'draft_id', 'status', 'created_at')
+    ):
+        round_no = completed.get(draft_id, 0) + 1
+        # 설정의 최대 횟수가 줄어도 이미 예약한 회차는 실행될 수 있어요.
+        labels[job_id] = f'자동 보완 {round_no}/{maximum}회차' if maximum >= round_no else f'자동 보완 {round_no}회차'
+        latest[draft_id] = created_at
+        if status == 'completed':
+            completed[draft_id] = round_no
+    stopped = {}
+    for draft_id, created_at, reason in (
+        WorkLog.objects.filter(draft_id__in=[d.pk for d in drafts if not d.busy_state], action='hold',
+                               agent='lead', text__startswith='자동 보완을 멈추고')
+        .order_by('-created_at', '-pk').values_list('draft_id', 'created_at', 'text')
+    ):
+        if draft_id not in latest or created_at >= latest[draft_id]:
+            stopped.setdefault(draft_id, reason.partition(': ')[2] or reason)
+    for draft in drafts:
+        if draft.busy_job and draft.busy_job.requested_via == VIA:
+            draft.autopilot_label = labels.get(draft.busy_job.pk, '자동 보완')
+        if draft.status == ColumnDraft.STATUS_HOLD and not draft.busy_state:
+            draft.autopilot_stop = stopped.get(draft.pk, '')
+    for job in jobs:
+        if job.requested_via == VIA:
+            job.autopilot_label = labels.get(job.pk, '자동 보완')
+
+
+def _intervention_display(stats):
+    baseline = stats['baseline']
+    baseline_rate = baseline['no_intervention'] / baseline['published']
+    stats['baseline_percent'] = baseline_rate * 100
+    if stats['published']:
+        stats['no_intervention_percent'] = stats['no_intervention_rate'] * 100
+        stats['rate_delta'] = round(stats['no_intervention_percent'] - stats['baseline_percent'], 1)
+        stats['request_delta'] = stats['median_requests'] - baseline['median_requests']
+    return stats
 
 
 @admin_required
@@ -527,13 +583,18 @@ def admin_activity(request):
             'at': timezone.localtime(l.created_at).strftime('%m/%d %H:%M:%S'),
         })
     from django.db.models import Q
+    from .draft_state import active_jobs, state_of
     # 재작성이 아직 대기열에 있어 원고 상태가 검수 대기 그대로여도 '진행 중'이다 — 화면이 이 목록으로 자동 갱신을 판단한다
+    drafts = list(ColumnDraft.objects.filter(
+        Q(status=ColumnDraft.STATUS_REVISING)
+        | Q(status__in=(ColumnDraft.STATUS_HOLD, ColumnDraft.STATUS_READY),
+            job_requests__status__in=('pending', 'started'))).distinct())
+    jobs = active_jobs(d.pk for d in drafts)
     running = [
         {'id': d.id, 'subject': d.subject or d.brief, 'topic': TOPIC_LABEL.get(d.topic, ''),
-         'since': timezone.localtime(d.decided_at or d.created_at).strftime('%H:%M')}
-        for d in ColumnDraft.objects.filter(
-            Q(status=ColumnDraft.STATUS_REVISING)
-            | Q(status=ColumnDraft.STATUS_HOLD, job_requests__status__in=('pending', 'started'))).distinct()
+         'since': timezone.localtime(d.decided_at or d.created_at).strftime('%H:%M'),
+         'job': jobs[d.pk].pk if d.pk in jobs else None, 'state': state_of(d, jobs.get(d.pk))}
+        for d in drafts
     ]
     running += [
         {'id': f'T{t.id}', 'subject': t.title, 'topic': '정비',

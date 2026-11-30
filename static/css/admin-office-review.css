@@ -10,6 +10,22 @@
     --dr-soft: #f4f4f5;
 }
 
+.ad-console .oa .oa-intervention { order: 2; padding: 16px 20px; border: 1px solid var(--ad-line); border-radius: 12px; background: #fff; }
+.ad-console .oa .oa-intervention header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 10px; }
+.ad-console .oa .oa-intervention .oa-top-title, .ad-console .oa .oa-intervention-note { margin: 0; }
+.ad-console .oa .oa-intervention-note { color: var(--ad-muted); font-size: .78rem; }
+.ad-console .oa .oa-intervention-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.ad-console .oa .oa-intervention-stats > div { min-width: 0; padding: 9px 0 0; border-top: 1px solid var(--ad-line); }
+.ad-console .oa .oa-intervention-stats dt { font-size: .8rem; font-weight: 700; }
+.ad-console .oa .oa-intervention-stats dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.ad-console .oa .oa-intervention-stats b { font-size: 1.28rem; }
+.ad-console .oa .oa-intervention-stats small, .ad-console .oa .oa-intervention-change { color: var(--ad-muted); font-size: .76rem; }
+.ad-console .oa .oa-intervention-change.is-better { color: var(--dr-ok); font-weight: 700; }
+@media (max-width: 640px) {
+  .ad-console .oa .oa-intervention { padding: 14px 16px; }
+  .ad-console .oa .oa-intervention-stats { grid-template-columns: 1fr; }
+}
+
 /* ── 섹션 머리 ── */
 .ad-console .oa .dr-sec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 30px 0 12px; }
 .ad-console .oa .dr-sec:first-child { margin-top: 6px; }
@@ -32,6 +48,8 @@
 .ad-console .oa .dr-title { margin: 9px 0 5px; font-size: 1.12rem; font-weight: 800; line-height: 1.4; letter-spacing: -.015em; overflow-wrap: anywhere; }
 .ad-console .oa .dr-sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: .78rem; color: var(--ad-muted); }
 .ad-console .oa .dr-sub a { font-weight: 700; }
+.ad-console .oa .dr-autopilot-stop { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--dr-warn-line); border-radius: 8px; background: var(--dr-warn-wash); color: var(--ad-ink, var(--text-primary)); font-size: .86rem; overflow-wrap: anywhere; }
+.ad-console .oa .dr-autopilot-stop a { display: inline-block; margin-inline-start: 4px; font-weight: 700; }
 
 .ad-console .oa .dr-body { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 4px 22px; padding: 16px 20px 18px; }
 .ad-console .oa .dr-score { align-self: start; padding: 12px 14px; border: 1px solid var(--ad-line); border-radius: 10px; background: #fafafa; }
@@ -92,6 +110,12 @@
 .ad-console .oa .dr-label { font-size: .84rem; font-weight: 800; }
 .ad-console .oa .dr-hint { margin: -3px 0 0; font-size: .76rem; line-height: 1.5; color: var(--ad-muted); }
 .ad-console .oa .dr-revise textarea { width: 100%; min-height: 104px; padding: 10px 12px; border: 1px solid var(--ad-line); border-radius: 8px; font: inherit; font-size: .88rem; line-height: 1.55; resize: vertical; box-sizing: border-box; background: #fff; }
+.ad-console .oa .dr-revise textarea:disabled { background: var(--dr-soft); }
+.ad-console .oa .dr-scope { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin: 0 0 4px; padding: 0; border: 0; }
+.ad-console .oa .dr-scope legend { float: none; margin-bottom: 4px; }
+.ad-console .oa .dr-scope label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 9px; border: 1px solid var(--ad-line); border-radius: 8px; background: #fff; cursor: pointer; font-size: .8rem; }
+.ad-console .oa .dr-scope label:has(:checked) { border-color: var(--ad-accent); color: var(--ad-accent); background: var(--ad-wash); font-weight: 700; }
+.ad-console .oa .dr-scope input { accent-color: var(--ad-accent); }
 .ad-console .oa .dr-decide :is(select, input[type="text"], input:not([type])) { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--ad-line); border-radius: 8px; font: inherit; font-size: .86rem; box-sizing: border-box; background: #fff; }
 /* 직접 수정해 발행 — 재작성 두 번 뒤에도 심사 미통과 원고(office.manual_edit). 두 열 아래 전체 폭 */
 .ad-console .oa .dr-manual, .ad-console .oa .dr-manual-hint { grid-column: 1 / -1; margin-top: 16px; }
@@ -244,6 +268,9 @@
 }
 
 /* 재작성에 반영할 지적 고르기 — 종류(필수·팩트체크·제안)를 색으로 구분, 긴 지적도 읽히게 한 줄에 하나 */
+.ad-console .oa .dr-pick-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ad-console .oa .dr-pick-fields:disabled { opacity: .75; }
+.ad-console .oa .dr-pick-fields:disabled label { cursor: default; }
 .ad-console .oa .dr-pick-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .ad-console .oa .dr-pick-tools button { padding: 4px 10px; min-height: 0; font-size: .76rem; font-weight: 650; color: #3f3f46; background: #fff; border: 1px solid var(--ad-line); border-radius: 99px; }
 .ad-console .oa .dr-pick-tools button:hover { border-color: var(--ad-accent); color: var(--ad-accent); }
@@ -259,6 +286,7 @@
 .ad-console .oa .dr-kind.is-fact { color: #a16207; background: #fefce8; }
 .ad-console .oa .dr-kind.is-suggestion { color: var(--ad-accent); background: var(--ad-wash); }
 .ad-console .oa .dr-pick-text { line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.ad-console .oa .dr-state.is-code { color: var(--ad-accent); background: var(--ad-wash); }
 /* 지적 장부(2026-11-23) — 판을 넘은 상태: 새 지적·다시 남음·회귀·해결 잠금, 판별 점수 흐름, 해결·강점 목록 */
 .ad-console .oa .dr-kind.is-regressed, .ad-console .oa .dr-kind.is-keep { color: var(--dr-bad); background: var(--dr-bad-wash); }
 .ad-console .oa .dr-state { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 99px; font-size: .72rem; font-weight: 700; color: #52525b; background: var(--dr-soft); vertical-align: 1px; }

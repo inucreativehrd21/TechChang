@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -7,7 +8,7 @@ from django.utils import timezone
 
 from community.models import Category, Question
 from office.making import _event, _parse_critique, _parse_qa, build_making
-from office.models import ColumnDraft, Decision, Meeting, WorkLog
+from office.models import ColumnDraft, Decision, JobRequest, Meeting, StageRun, WorkLog
 
 ADMIN_SECRET = '운영자 비밀 지시문: 2023년 6월 공개는 근거가 없습니다'
 
@@ -108,6 +109,25 @@ class BuildAndViewTests(TestCase):
     def test_unpublished_draft_has_no_making(self):
         self.draft.status = ColumnDraft.STATUS_HOLD
         self.assertIsNone(build_making(self.draft))
+
+    def test_automatic_rounds_count_only_distinct_prepublication_decisions(self):
+        published_at = self.draft.logs.get(action='publish').created_at
+        for via, status, before_publish in (
+            ('autopilot', 'completed', True), ('admin', 'completed', True),
+            ('autopilot', 'failed', True), ('autopilot', 'completed', False),
+        ):
+            run_id = uuid4()
+            JobRequest.objects.create(draft=self.draft, requested_via=via, status=status,
+                                      run_after=published_at, checkpoint_run_id=run_id)
+            rows = [StageRun.objects.create(draft=self.draft, run_id=run_id, seq=seq, stage='revision_decision')
+                    for seq in (1, 2)]
+            if before_publish:
+                StageRun.objects.filter(pk__in=[row.pk for row in rows]).update(created_at=published_at - timedelta(seconds=1))
+        WorkLog.objects.create(draft=self.draft, agent='lead', action='admin_note',
+                               text='운영자 수정 지시 접수: [자동 보완] 지적을 반영해 주세요.')
+        mk = build_making(self.draft)
+        self.assertEqual(mk['automatic_rounds'], 1)
+        self.assertEqual(mk['human_steps'], 1)
 
     def test_making_page_is_staff_only_and_keeps_secrets_hidden(self):
         guest_res = self.client.get(f'/lab/making/{self.q.id}/', HTTP_USER_AGENT='Mozilla/5.0')

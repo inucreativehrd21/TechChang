@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 
 from office.agents import AGENTS
+from office.autopilot import MARK, VIA
 from office.picks import PREMIUM_SCORE
 
 # action → (단계 이름, 아이콘 키). 여기에 없는 action 은 보이지 않는다(허용 목록).
@@ -138,6 +139,10 @@ def _check_summary(text: str) -> tuple[str, str]:
 def _event(log) -> dict | None:
     action = log.action
     if action not in STAGES:
+        return None
+    if action == 'admin_note' and (log.text or '').startswith(f'운영자 수정 지시 접수: {MARK}'):
+        return None  # 자동 보완은 운영자 검토로 세지 않고 회차 수로 요약해요.
+    if action == 'hold' and (log.text or '').startswith('자동 보완을 멈추고'):
         return None
     stage, icon = STAGES[action]
     text = _ID.sub('', (log.text or '').strip())
@@ -325,6 +330,12 @@ def build_making(draft) -> dict | None:
         final_score = scores[-1] if scores else None
     check_report = draft.check_report or {}
     rounds = _rounds(events)
+    auto_runs = draft.job_requests.filter(requested_via=VIA, status='completed').values('checkpoint_run_id')
+    auto_decisions = draft.stages.filter(run_id__in=auto_runs, stage='revision_decision')
+    published_at = next((e['at'] for e in events if e['action'] == 'publish'), None)
+    if published_at:
+        auto_decisions = auto_decisions.filter(created_at__lte=published_at)
+    automatic_rounds = auto_decisions.order_by().values('run_id').distinct().count()
 
     # 발행 뒤 다듬기 — 최종 점수·루브릭·팩트체크는 마지막으로 반영된 판 기준
     from office.models import StageRun
@@ -368,6 +379,7 @@ def build_making(draft) -> dict | None:
         'premium_line': PREMIUM_SCORE,
         'reviews': sum(1 for e in events if e['action'] == 'qa'),
         'rewrites': sum(1 for e in events if e['action'] == 'revise'),
+        'automatic_rounds': automatic_rounds,
         'human_steps': sum(1 for e in events if e['action'] == 'admin_note'),
         'critiques': sum(1 for e in events if e['action'] == 'critique'),
         'agents': [a for a in agents if a['key'] != 'operator'],

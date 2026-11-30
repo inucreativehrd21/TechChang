@@ -46,6 +46,7 @@
 
     <section class="mk-section">
         <h2 class="mk-h2">제작 타임라인</h2>
+        {% if mk.automatic_rounds %}<p class="mk-sub"><strong>자동 보완 {{ mk.automatic_rounds }}회</strong> · 발행 전에 심사 지적을 반영하고 보완한 원고를 검토했어요.</p>{% endif %}
         <p class="mk-sub">편집 심사 한 번을 한 회차로 묶었습니다. 회차를 눌러 펼쳐 보세요.</p>
         {% for r in mk.rounds %}
         <details class="mk-round"{% if r.open %} open{% endif %}>

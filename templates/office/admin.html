@@ -38,6 +38,32 @@
     </section>
   </div>
 
+  <section class="oa-intervention" aria-labelledby="oa-intervention-title">
+    <header>
+      <h2 class="oa-top-title" id="oa-intervention-title">제작 성과</h2>
+      <p class="oa-intervention-note">최근 {{ intervention.days }}일에 시작한 단편 칼럼{% if intervention.published %} · 발행·공개 대기 {{ intervention.published }}편{% endif %}</p>
+    </header>
+    {% if not intervention.published %}<p class="oa-intervention-note">아직 집계할 발행이 없어요.</p>{% endif %}
+    <dl class="oa-intervention-stats">
+      {% if intervention.published %}
+      <div>
+        <dt>운영자 개입 없이 완료</dt>
+        <dd><b>{{ intervention.no_intervention_percent|floatformat:-1 }}%</b><small>기준선 {{ intervention.baseline_percent|floatformat:-1 }}%</small></dd>
+        <dd class="oa-intervention-change{% if intervention.rate_delta > 0 %} is-better{% endif %}">{% if intervention.rate_delta %}{% if intervention.rate_delta > 0 %}+{% endif %}{{ intervention.rate_delta|floatformat:-1 }}%p{% else %}기준선과 같아요{% endif %}</dd>
+      </div>
+      <div>
+        <dt>1편당 운영자 재작성 중앙값</dt>
+        <dd><b>{{ intervention.median_requests|floatformat:-1 }}회</b><small>기준선 {{ intervention.baseline.median_requests }}회</small></dd>
+        <dd class="oa-intervention-change{% if intervention.request_delta < 0 %} is-better{% endif %}">{% if intervention.request_delta %}{% if intervention.request_delta > 0 %}+{% endif %}{{ intervention.request_delta|floatformat:-1 }}회{% else %}기준선과 같아요{% endif %}</dd>
+      </div>
+      {% endif %}
+      <div>
+        <dt>자동 보완 작업</dt>
+        <dd><b>{{ intervention.autopilot_completed }}건</b><small>완료</small> <b>{{ intervention.autopilot_failed }}건</b><small>실패</small></dd>
+      </div>
+    </dl>
+  </section>
+
   <div class="panel tabs-panel">
     <div class="tabs" role="tablist" aria-label="연구실 관리">
       <button type="button" class="tab active" data-tab="decisions" role="tab">안건 결정 {% for m in meetings %}{% if m.status == 'open' and forloop.first %}<span class="badge-n">{{ m.pending_count }}</span>{% endif %}{% endfor %}</button>
@@ -297,34 +323,58 @@
       setTimeout(function () { card.classList.add('is-sending'); card.setAttribute('aria-busy', 'true'); }, 0);
     });
   });
-  // 재작성에 반영할 지적 고르기 — 고른 수를 보이고, 하나도 고르지 않으면 추가 지시를 필수로 바꾼다(빈 요청 방지)
-  document.querySelectorAll('[data-pick-root]').forEach(function (root) {
-    var card = root.closest('.dr'), form = card.querySelector('form.dr-revise'), note = form && form.querySelector('textarea');
-    var boxes = root.querySelectorAll('input[name=feedback]'), reopen = root.querySelectorAll('input[name=reopen]');
-    function count(list) { return Array.prototype.filter.call(list, function (b) { return b.checked; }).length; }
-    function picked() { return count(boxes) + count(reopen); }
+  document.querySelectorAll('form.dr-revise').forEach(function (form) {
+    var card = form.closest('.dr'), note = form.elements.note, scope = form.elements.scope;
+    var title = form.elements.title_pick, help = form.querySelector('[data-revise-help]');
+    var root = card.querySelector('[data-pick-root]');
+    var fields = root && root.querySelector('[data-pick-fields]');
+    var boxes = root ? Array.from(root.querySelectorAll('input[name=feedback]')) : [];
+    var picks = root ? Array.from(root.querySelectorAll('input[name=feedback], input[name=reopen]')) : [];
+    var pickCount = root && root.querySelector('[data-pick-count]');
+    function picked() { return picks.filter(function (b) { return b.checked; }).length; }
     function sync() {
-      var n = picked();
-      root.querySelector('[data-pick-count]').textContent = n + '건 선택' + (n > 20 ? ' · 20건까지만 보낼 수 있어요' : '');
-      var total = card.querySelector('[data-pick-total]'); if (total) total.textContent = n;
-      if (note) {
-        note.required = n === 0;
-        note.placeholder = n === 0 ? '지적을 하나도 고르지 않았어요. 수정 지시를 적어 주세요.' : '추가 지시 (선택) — 예) 사례를 국내 중심으로 바꿔 주세요.';
+      var titleOnly = scope.value === 'title', hasTitle = !!(title && title.value), n = titleOnly ? 0 : picked();
+      if (fields) fields.disabled = titleOnly;
+      if (pickCount) {
+        pickCount.textContent = titleOnly ? '제목만 요청' : n + '건 선택' + (n > 20 ? ' · 20건까지만 보낼 수 있어요' : '');
       }
+      note.disabled = titleOnly && hasTitle;
+      note.required = !hasTitle && n === 0;
+      note.placeholder = titleOnly ? '예) 제목에 핵심 비교 대상을 넣어 주세요.' : '예) 사례를 국내 중심으로 바꿔 주세요.';
+      help.textContent = titleOnly
+        ? (hasTitle ? '고른 제목으로 변경을 요청해요.' : '바꿀 제목이나 제목을 다듬을 방향을 적어 주세요.')
+        : (n ? '고른 지적 ' + n + '건을 반영해요. 추가 지시도 적을 수 있어요.' : '반영할 지적을 고르거나 수정 지시를 적어 주세요.');
     }
-    boxes.forEach(function (b) { b.addEventListener('change', sync); });
-    reopen.forEach(function (b) { b.addEventListener('change', sync); });
-    root.querySelectorAll('[data-pick]').forEach(function (btn) {
+    card.addEventListener('change', function (e) {
+      if (e.target.form !== form || !['feedback', 'reopen', 'scope', 'title_pick'].includes(e.target.name)) return;
+      if (e.target.name === 'title_pick' && e.target.value) scope.value = 'title';
+      form.dataset.edited = '1';
+      sync();
+    });
+    card.querySelectorAll('[data-pick]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        boxes.forEach(function (b) { b.checked = btn.dataset.pick === 'all' || (btn.dataset.pick === 'required' && b.dataset.kind !== 'suggestion') || (btn.dataset.pick === 'default' && b.dataset.default === '1'); });
+        boxes.forEach(function (b) { b.checked = btn.dataset.pick === 'all' || (btn.dataset.pick === 'default' && b.dataset.default === '1'); });
+        form.dataset.edited = '1';
         sync();
       });
     });
     // 20건을 넘으면 보내지 않는다 — 잠금 스크립트보다 먼저(capture) 막아야 카드가 잠기지 않는다
-    if (form) form.addEventListener('submit', function (e) {
-      if (picked() > 20) { e.preventDefault(); e.stopImmediatePropagation(); sync(); root.open = true; }
+    form.addEventListener('submit', function (e) {
+      if (scope.value === 'picked' && picked() > 20) {
+        e.preventDefault(); e.stopImmediatePropagation(); root.open = true;
+        root.querySelector('summary').focus();
+      }
     }, true);
     sync();
+  });
+  document.querySelectorAll('[data-draft-action]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      var target = document.getElementById(link.hash.slice(1));
+      e.preventDefault();
+      if (target.tagName === 'DETAILS') { target.open = true; target = target.querySelector('summary'); }
+      target.focus({preventScroll: true});
+      target.scrollIntoView({block: 'center'});
+    });
   });
   // 뒤로가기로 잠긴 채 되살아난 화면은 서버 상태로 다시 그린다
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
@@ -366,10 +416,14 @@
   // 설정: 켜고 끄기는 바로 적용(되돌리기 쉬운 쪽만 확인 없이), 비용·구성이 바뀌는 쪽은 한 번 묻는다
   document.querySelectorAll('.oa-sw-ctl').forEach(function(f){
     var box = f.querySelector('input[type=checkbox]'), sel = f.querySelector('select');
+    var initialChecked = box && box.checked;
     f.addEventListener('submit', function(e){
-      if (e.submitter && e.submitter.name === 'reset') return;
       var turningOn = (box && box.checked) || (sel && sel.value === 'b' && sel.dataset.initial !== 'b');
-      if (f.dataset.warn && turningOn && !confirm(f.dataset.warn)) { e.preventDefault(); if (box) box.checked = !box.checked; }
+      var resetting = e.submitter && e.submitter.name === 'reset';
+      var confirmChange = f.hasAttribute('data-warn-toggle')
+        ? initialChecked !== (resetting ? f.dataset.warnToggle === 'on' : box.checked)
+        : !resetting && turningOn;
+      if (f.dataset.warn && confirmChange && !confirm(f.dataset.warn)) { e.preventDefault(); if (box) box.checked = initialChecked; }
     });
     if (sel) sel.dataset.initial = sel.value;
     if (box && !box.disabled) {
@@ -391,7 +445,8 @@
   var timer = null;
 
   function typing() {
-    return Array.prototype.some.call(document.querySelectorAll('.dr-revise textarea, .dr-reason input'), function (x) { return x.value.trim(); });
+    return document.querySelector('.dr-revise[data-edited]') ||
+      Array.prototype.some.call(document.querySelectorAll('.dr-revise textarea, .dr-reason input'), function (x) { return x.value.trim(); });
   }
 
   function renderLogs(data) {
@@ -414,13 +469,15 @@
     if (jobEl && data.job_log) jobEl.textContent = data.job_log;
     document.querySelectorAll('[data-progress]').forEach(function (el) {
       var id = el.dataset.progress, text = el.querySelector('[data-progress-text]');
-      var mine = data.logs.filter(function (l) { return String(l.draft_id) === String(id); })[0];
+      var task = data.running.find(function (r) { return String(r.id) === id; });
+      var same = task && task.state === el.dataset.progressState && String(task.job || '') === el.dataset.progressJob;
+      var mine = data.logs.find(function (l) { return String(l.draft_id) === id; });
       // 대기열에 있는 동안은 옛 작업 로그가 남아 있어 진행처럼 보이므로, 실제로 재작성 중일 때만 한 줄을 갈아 끼운다
-      if (mine && text && el.hasAttribute('data-progress-live')) text.textContent = mine.name + ': ' + mine.text;
-      if (data.running.some(function (r) { return String(r.id) === String(id); })) return;
+      if (mine && text && same && el.hasAttribute('data-progress-live')) text.textContent = mine.name + ': ' + mine.text;
+      if (same) return;
       if ((window.officeMeetingReview && window.officeMeetingReview.dirty()) || typing()) {
         // 다른 칸에 쓰던 글을 새로고침으로 지우지 않는다 — 끝났다는 것만 알리고 보낸 뒤 새로고침하게 둔다
-        if (text) text.textContent = '재작성이 끝났어요. 작성 중인 내용을 보낸 뒤 새로고침하면 결과를 볼 수 있어요.';
+        if (text) text.textContent = '작업 상태가 바뀌었어요. 작성 중인 내용을 보낸 뒤 새로고침해 주세요.';
         return;
       }
       location.reload();

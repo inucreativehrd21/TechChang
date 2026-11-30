@@ -23,7 +23,7 @@
         </p>
       </div>
       <form method="post" action="{% url 'office:switch_set' i.spec.key %}" class="oa-sw-ctl"
-            {% if i.spec.warn %}data-warn="{{ i.spec.warn }}"{% endif %}>
+            {% if i.spec.warn %}data-warn="{{ i.spec.warn }}"{% endif %}{% if i.spec.key == 'pipeline_v2' %} data-warn-toggle="{{ i.spec.default|yesno:'on,off' }}"{% endif %}>
         {% csrf_token %}
         {% if i.spec.kind == 'bool' %}
           <label class="oa-toggle">

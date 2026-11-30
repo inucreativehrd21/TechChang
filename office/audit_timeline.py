@@ -53,6 +53,9 @@ def describe(event, actor):
             out['facts'].append(('반영할 지적', ' · '.join(f'{k} {n}' for k, n in kinds.items())))
         if p.get('reopened'):
             out['facts'].append(('다시 연 해결 지적', ', '.join(p['reopened'])))
+    elif action == 'autopilot_queued':
+        out.update(label='자동 보완', title=f"{p.get('round', '?')}회차 자동 보완을 예약했어요")
+        out['facts'].extend([('작업', _job(p)), ('반영할 지적', f"{len(p.get('feedback') or [])}건")])
     elif action == 'job_started':
         out.update(label='연구팀 작업', title='재작성을 시작했어요')
         out['facts'].append(('작업', _job(p)))

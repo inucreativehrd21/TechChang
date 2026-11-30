@@ -5,8 +5,8 @@
 <article class="dr{% if d.busy_state %} is-busy is-{{ d.busy_state }}{% endif %}" data-draft="{{ d.id }}" aria-labelledby="dr-title-{{ d.id }}">
   <header class="dr-head">
     <div class="dr-chips">
-      {% if d.busy_state == 'queued' %}<span class="dr-chip is-state is-live">재작성 대기</span>
-      {% elif d.busy_state == 'running' %}<span class="dr-chip is-state is-live">재작성 중</span>
+      {% if d.busy_state == 'queued' %}<span class="dr-chip is-state is-live">{% if d.autopilot_label %}{{ d.autopilot_label }} · 대기{% else %}재작성 대기{% endif %}</span>
+      {% elif d.busy_state == 'running' %}<span class="dr-chip is-state is-live">{% if d.autopilot_label %}{{ d.autopilot_label }} · 실행 중{% else %}재작성 중{% endif %}</span>
       {% elif d.busy_state == 'attention' %}<span class="dr-chip is-attention">종료 확인 필요</span>
       {% elif kind == 'ready' %}<span class="dr-chip is-ready">{% if d.publish_at %}{{ d.publish_at|date:"m/d H:i" }} 공개 예정{% else %}공개 대기 · 수동 공개{% endif %}</span>
       {% else %}<span class="dr-chip is-state">검수 대기</span>{% endif %}
@@ -19,6 +19,13 @@
       <span>재작성 {{ d.revisions }}회</span>
       <a href="{% url 'office:audit_view' d.id %}">감사 기록 보기</a>
     </p>
+    {% if d.autopilot_stop %}
+    <p class="dr-autopilot-stop"><strong>자동 보완을 멈췄어요.</strong> {{ d.autopilot_stop }}
+      {% if d.manual_open %}<a href="#manual-{{ d.id }}" data-draft-action>직접 수정하기</a>
+      {% elif d.approval_blocker %}<a href="#note-{{ d.id }}" data-draft-action>재작성 요청하기</a>
+      {% else %}<a href="#approval-mode-{{ d.id }}" data-draft-action>검수 결정하기</a>{% endif %}
+    </p>
+    {% endif %}
   </header>
 
   <div class="dr-body">
@@ -47,8 +54,9 @@
     {% comment %}재작성에 넘길 지적을 고른다 — 체크박스는 아래 재작성 폼(form 속성)으로 함께 전송된다. 제안도 고르면 반드시 반영할 요구가 된다.
        기본 선택은 필수 수정·팩트체크·회귀·사라진 강점뿐이다. 해결이 확인된 지적은 '다시 열기'로만 보낼 수 있다(office.revision_ledger).{% endcomment %}
     <details class="dr-fold dr-pick" open data-pick-root>
-      <summary>재작성에 반영할 지적 <em data-pick-count>선택 확인 중</em></summary>
+      <summary>재작성에 반영할 지적 <em data-pick-count aria-live="polite">선택 확인 중</em></summary>
       <div class="dr-fold-body">
+        <fieldset class="dr-pick-fields" data-pick-fields aria-label="반영할 지적">
         <p class="dr-hint">체크한 지적은 하나씩 수정 요구가 되고, 재작성 뒤 항목마다 반영됐는지 확인해요. 빠진 지적이 있으면 보완본을 채택하지 않아요. 필수 수정·팩트체크·회귀만 기본으로 골라 뒀어요. 제안은 꼭 필요한 것만 더해 주세요.</p>
         <div class="dr-pick-tools" role="group" aria-label="지적 한꺼번에 고르기">
           <button type="button" data-pick="default">기본 선택</button><button type="button" data-pick="all">모두 선택</button><button type="button" data-pick="none">모두 해제</button>
@@ -59,14 +67,15 @@
             {% if r.locked %}
             <label><input type="checkbox" name="reopen" value="{{ r.id }}" form="revise-{{ d.id }}">
               <span class="dr-kind is-{{ r.kind }}">{{ r.label }} <small>{{ r.id }}</small></span>
-              <span class="dr-pick-text"><span class="dr-state is-locked">해결됨 · 체크하면 다시 열기</span>{{ r.text }}<small class="dr-pick-note">{{ r.resolved_note }}. 이번에 다시 지적됐지만 해결 근거가 본문에 남아 있어요. 정말 다시 고쳐야 할 때만 체크해 다시 여세요.</small></span></label>
+              <span class="dr-pick-text">{% if r.code_check %}<span class="dr-state is-code">코드 점검</span>{% endif %}<span class="dr-state is-locked">해결됨 · 체크하면 다시 열기</span>{{ r.text }}<small class="dr-pick-note">{{ r.resolved_note }}. 이번에 다시 지적됐지만 해결 근거가 본문에 남아 있어요. 정말 다시 고쳐야 할 때만 체크해 다시 여세요.</small></span></label>
             {% else %}
             <label><input type="checkbox" name="feedback" value="{{ r.id }}" form="revise-{{ d.id }}" data-kind="{{ r.kind }}" data-default="{% if r.default %}1{% else %}0{% endif %}"{% if r.default %} checked{% endif %}>
-              <span class="dr-kind is-{{ r.kind }}">{{ r.label }} <small>{{ r.id }}</small></span><span class="dr-pick-text">{% if r.state_label %}<span class="dr-state is-{{ r.state }}">{{ r.state_label }}{% if r.state == 'repeat' and r.rounds_open > 1 %} · {{ r.rounds_open }}판째{% endif %}</span>{% endif %}{{ r.text }}</span></label>
+              <span class="dr-kind is-{{ r.kind }}">{{ r.label }} <small>{{ r.id }}</small></span><span class="dr-pick-text">{% if r.code_check %}<span class="dr-state is-code">코드 점검</span>{% endif %}{% if r.state_label %}<span class="dr-state is-{{ r.state }}">{{ r.state_label }}{% if r.state == 'repeat' and r.rounds_open > 1 %} · {{ r.rounds_open }}판째{% endif %}</span>{% endif %}{{ r.text }}</span></label>
             {% endif %}
           </li>
           {% endfor %}
         </ul>
+        </fieldset>
       </div>
     </details>
     {% elif d.qa_report.issues %}
@@ -99,7 +108,7 @@
       <div class="dr-fold-body">
         {% if d.title_review.current %}<p class="dr-hint">현재 제목 「{{ d.subject }}」 — 점검 {{ d.title_review.current.passed }}/{{ d.title_review.current.total }}{% if d.title_review.current.misses %} · 아쉬운 점: {{ d.title_review.current.misses|join:", " }}{% endif %}</p>{% endif %}
         {% if kind == 'held' and not d.busy_state %}
-        <fieldset class="dr-titles"><legend class="dr-hint">후보를 고르면 재작성 요청에 제목 변경이 함께 들어가요. 제목을 바꾸면 사실 검증과 심사를 다시 받아요.</legend>
+        <fieldset class="dr-titles"><legend class="dr-hint">후보를 고르면 ‘제목만 바꾸기’로 전환해요. 제목을 바꾸면 사실 검증과 심사를 다시 받아요.</legend>
           <label><input type="radio" name="title_pick" value="" form="revise-{{ d.id }}" checked> 현재 제목 유지</label>
           {% for c in d.title_review.candidates %}<label><input type="radio" name="title_pick" value="{{ c.title }}" form="revise-{{ d.id }}"> {{ c.title }} <small>{{ c.style_label }} · 점검 {{ c.passed }}/{{ c.total }}</small></label>{% endfor %}
         </fieldset>
@@ -116,12 +125,13 @@
         {% if revision.candidate_score != None %}<em>심사 {{ revision.previous_score|default_if_none:"?" }} → {{ revision.candidate_score }}점</em>{% endif %}
         {% else %}보낸 수정 지시{% endif %}</summary>
       <div class="dr-fold-body">
-        {% if d.admin_note %}<blockquote class="dr-quote"><span>운영자 지시</span>{{ d.admin_note }}</blockquote>{% endif %}
+        {% if d.admin_note %}<blockquote class="dr-quote"><span>{% if d.automatic_note %}자동 보완 지시{% else %}운영자 지시{% endif %}</span>{{ d.admin_note }}</blockquote>{% endif %}
         {% if revision %}
+          {% if revision.score_tolerated %}<p class="dr-hint">필수 수정이 줄어 점수 소폭 하락을 받아들였어요.</p>{% endif %}
           {% if revision.reasons %}<ul>{% for reason in revision.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
           {% if revision.pairwise %}<p class="dr-hint">나란히 비교(순서 바꿔 두 번) — {% if revision.pairwise.winner == 'b' %}두 번 모두 보완본이 나았어요{% elif revision.pairwise.winner == 'a' %}두 번 모두 기존 원고가 나았어요{% else %}판정이 엇갈려 점수 규칙으로 정했어요{% endif %}.</p>{% endif %}
           {% if revision.selected_feedback %}<p class="dr-hint">고른 지적 {{ revision.selected_feedback|length }}건 — 요구마다 연결된 지적 번호가 붙어 있어요.</p>{% endif %}
-          {% if revision.items %}<ol class="dr-items">{% for item in revision.items %}<li><strong{% if '미' in item.status_label %} class="is-bad"{% endif %}>{{ item.status_label }}</strong>{% if item.reference_ids %}<span class="dr-refs">{{ item.reference_ids|join:" · " }}</span>{% endif %}{{ item.request }}<br>{{ item.reason }}{% if item.evidence %}<blockquote>{{ item.evidence }}</blockquote>{% endif %}</li>{% endfor %}</ol>{% endif %}
+          {% if d.revision_items %}<ol class="dr-items">{% for item in d.revision_items %}<li><strong{% if '미' in item.status_label %} class="is-bad"{% endif %}>{{ item.status_label }}</strong>{% if item.reference_ids %}<span class="dr-refs">{{ item.reference_ids|join:" · " }}</span>{% endif %}{{ item.request }}<br>{{ item.reason }}{% if item.evidence %}<blockquote>{{ item.evidence }}</blockquote>{% endif %}</li>{% endfor %}</ol>{% endif %}
           {% if revision.candidate_content %}<details class="dr-fold"><summary>미채택 보완본 보기</summary><p>{{ revision.candidate_subject }}</p><div class="preview">{{ revision.candidate_content|linebreaksbr }}</div></details>{% endif %}
         {% endif %}
       </div>
@@ -135,25 +145,25 @@
 
   {% if d.busy_state %}
   <footer class="dr-status{% if d.busy_state == 'attention' %} is-attention{% endif %}" role="status"
-          {% if d.busy_state != 'attention' %}data-progress="{{ d.id }}"{% endif %}{% if d.busy_state == 'running' %} data-progress-live{% endif %}>
+          {% if d.busy_state != 'attention' %}data-progress="{{ d.id }}" data-progress-state="{{ d.busy_state }}" data-progress-job="{{ d.busy_job.pk|default:'' }}"{% endif %}{% if d.busy_state == 'running' %} data-progress-live{% endif %}>
     {% if d.busy_state == 'attention' %}<span class="dr-warn-mark" aria-hidden="true">!</span>{% else %}<span class="dr-spin" aria-hidden="true"></span>{% endif %}
     <div class="dr-status-text">
       {% if d.busy_state == 'queued' %}
-        <b>재작성 요청을 보냈어요</b>
+        <b>{% if d.autopilot_label %}자동 보완이 차례를 기다리고 있어요{% else %}재작성 요청을 보냈어요{% endif %}</b>
         <p data-progress-text>연구팀 차례를 기다리고 있어요. 시작하면 이 화면이 저절로 갱신돼요. 그동안 수정 지시·승인·반려는 잠가 뒀어요.</p>
       {% elif d.busy_state == 'running' %}
-        <b>연구팀이 재작성 중이에요</b>
+        <b>{% if d.autopilot_label %}원고를 자동으로 보완하고 있어요{% else %}연구팀이 재작성 중이에요{% endif %}</b>
         <p data-progress-text>진행 상황은 작업 로그에 실시간으로 올라와요. 끝나면 이 화면이 저절로 갱신돼요.</p>
       {% else %}
-        <b>작업 종료 확인이 필요해요</b>
+        <b>{% if d.autopilot_label %}{{ d.autopilot_label }} · {% endif %}작업 종료 확인이 필요해요</b>
         <p>멈춘 작업이 정말 끝났는지 확인되기 전에는 원고를 건드릴 수 없어요. 오른쪽 버튼으로 종료를 확인해 주세요.</p>
       {% endif %}
-      {% if d.admin_note and d.busy_state != 'attention' %}<blockquote class="dr-sent"><span>보낸 수정 지시</span>{{ d.admin_note }}</blockquote>{% endif %}
+      {% if d.admin_note and d.busy_state != 'attention' and not d.autopilot_label %}<blockquote class="dr-sent"><span>보낸 수정 지시</span>{{ d.admin_note }}</blockquote>{% endif %}
       {% if d.busy_feedback and d.busy_state != 'attention' %}<p class="dr-sent-picks">반영할 지적 {% for label, n in d.busy_feedback %}<span>{{ label }} {{ n }}</span>{% endfor %}</p>{% endif %}
     </div>
     {% if d.busy_job and d.busy_state == 'queued' %}
     <form method="post" action="{% url 'office:job_cancel' d.busy_job.id %}">{% csrf_token %}
-      <button type="submit" class="dr-link" data-confirm="대기 중인 재작성 요청을 취소할까요? 수정 지시는 사라지고 원고는 그대로 남아요.">요청 취소</button></form>
+      <button type="submit" class="dr-link" data-confirm="{% if d.autopilot_label %}대기 중인 자동 보완을 취소할까요?{% else %}대기 중인 재작성 요청을 취소할까요? 수정 지시는 사라지고 원고는 그대로 남아요.{% endif %}">요청 취소</button></form>
     {% elif d.busy_job and d.busy_state == 'attention' %}
     <form method="post" action="{% url 'office:job_cancel' d.busy_job.id %}">{% csrf_token %}
       <button type="submit" class="dr-btn" data-confirm="작업이 정말 멈췄는지 확인하고 종료할까요?">종료 확인</button></form>
@@ -164,15 +174,14 @@
   <footer class="dr-actions{% if kind == 'ready' %} is-single{% endif %}">
     {% if kind == 'held' %}
     <form class="dr-revise" id="revise-{{ d.id }}" method="post" action="{% url 'office:draft_revise' d.id %}" data-lock>{% csrf_token %}
-      {% if d.feedback_refs %}
-      <label class="dr-label" for="note-{{ d.id }}">재작성 요청</label>
-      <p class="dr-hint">위에서 체크한 지적 <b data-pick-total>{{ d.feedback_refs|length }}</b>건을 반영해요. 더 바라는 점이 있으면 아래에 적어 주세요. 미반영이나 점수 하락이 있으면 기존 원고를 유지해요.</p>
-      <textarea id="note-{{ d.id }}" name="note" rows="3" placeholder="추가 지시 (선택) — 예) 사례를 국내 중심으로 바꿔 주세요."></textarea>
-      {% else %}
+      <fieldset class="dr-scope">
+        <legend class="dr-label">재작성 범위</legend>
+        <label><input type="radio" name="scope" value="picked" checked> 고른 지적 반영</label>
+        <label><input type="radio" name="scope" value="title"> 제목만 바꾸기</label>
+      </fieldset>
       <label class="dr-label" for="note-{{ d.id }}">수정 지시</label>
-      <p class="dr-hint">요청별로 반영됐는지 확인해요. 미반영이나 점수 하락이 있으면 기존 원고를 유지해요.</p>
-      <textarea id="note-{{ d.id }}" name="note" rows="4" placeholder="예) 사례를 국내 중심으로 바꾸고, 3번 섹션의 통계는 최신 조사로 교체해 주세요. 분량은 조금 더 늘려도 됩니다." required></textarea>
-      {% endif %}
+      <p class="dr-hint" id="revise-help-{{ d.id }}" data-revise-help aria-live="polite">재작성 뒤 요청을 반영했는지 확인해요.</p>
+      <textarea id="note-{{ d.id }}" name="note" rows="3" aria-describedby="revise-help-{{ d.id }}" placeholder="예) 사례를 국내 중심으로 바꿔 주세요."></textarea>
       <button type="submit" class="dr-btn">재작성 요청</button>
     </form>
     <div class="dr-decision">
@@ -192,7 +201,7 @@
     </form>
     </div>
     {% if d.manual_open %}
-    <details class="dr-manual" data-manual="{{ d.id }}"{% if d.manual_saved %} open{% endif %}>
+    <details class="dr-manual" id="manual-{{ d.id }}" data-manual="{{ d.id }}"{% if d.manual_saved %} open{% endif %}>
       <summary>직접 수정해 발행 <span>재작성 요청 두 번 뒤에도 심사를 통과하지 못했어요</span></summary>
       <form method="post" action="{% url 'office:draft_manual_publish' d.id %}" data-lock>{% csrf_token %}
         <input type="hidden" name="version" value="{{ d.approval_version }}">
