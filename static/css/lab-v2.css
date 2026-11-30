@@ -1,0 +1,208 @@
+/**
+ * 공개 연구실 — 개편 구조(pipeline_v2) 화면 전용(tc-lw- 접두사).
+ * 토큰은 home.css(.tc-labpage)의 --tc-* 를 그대로 쓴다. 새 색을 들이지 않는다:
+ * 픽셀 무대 테두리는 home.css 의 --tc-board(밤 인디고), 진행 표시는 --tc-accent.
+ * 픽셀 모티프(계단형 모서리·네모 표식)는 무대와 단계 표식 두 곳에만 쓴다.
+ * 스위치를 끄면 이 파일은 로드되지 않는다(office/office.html).
+ */
+
+/* 무대 테두리 — 홈 야구 전광판(.tc-ball --tc-board)과 같은 밤 인디고. 그 변수는 .tc-ball 안에만 있어 여기서 다시 둔다. */
+.tc-lw { --tc-lw-frame: #15183d; }
+
+/* ── 머리 ── */
+.tc-lw .tc-lw-head h1 { max-width: 13em; word-break: keep-all; }
+.tc-lw .tc-ls-weekly { word-break: keep-all; }   /* 모바일 좁은 칸에서 "위/클리"로 끊기지 않게 */
+
+/* ── 픽셀 무대 — 계단형 모서리(바깥 4px 테두리를 그림자 네 겹으로) ── */
+.tc-lw-stage .tc-ls-studio {
+    border: 0;
+    border-radius: 0;
+    margin: 4px;
+    box-shadow:
+        0 -4px 0 0 var(--tc-lw-frame),
+        0 4px 0 0 var(--tc-lw-frame),
+        -4px 0 0 0 var(--tc-lw-frame),
+        4px 0 0 0 var(--tc-lw-frame),
+        0 18px 40px -12px rgba(21, 24, 61, .28);
+}
+.tc-lw-stage .tc-ls-toolbar { border-top-color: var(--tc-line); }
+/* 포스터와 캔버스가 같은 픽셀 격자를 쓰고 이름표는 HTML로 겹쳐요. */
+.tc-lw-pixel,
+.tc-lw-stage [data-engine="wizard"] canvas { image-rendering: pixelated; }
+.tc-lw-stage [data-engine="wizard"] .tc-ls-world { background: var(--tc-lw-frame); }
+.tc-lw-stage [data-engine="wizard"] .tc-ls-viewport { aspect-ratio: 1.5; min-height: 0; }
+.tc-lw-stage [data-engine="wizard"] .tc-ls-status {
+    z-index: 8;
+    top: .75rem;
+    padding: .375rem .625rem;
+    border: 1px solid #a5b4fc66;
+    background: var(--tc-lw-frame);
+    color: #fff;
+    word-break: keep-all;
+    pointer-events: none;
+}
+.tc-lw-stage [data-engine="wizard"][data-state="running"] .tc-ls-status > span:first-child {
+    background: #a5b4fc;
+}
+.tc-lw-stage [data-engine="wizard"] .tc-ls-help { color: #e1e6ff; }
+.tc-lw-wizard #lab-canvas { pointer-events: none; }
+.tc-lw-wizard .tc-ls-labels { z-index: 1; overflow: visible; }
+.tc-lw-wizard .tc-lp-person { pointer-events: auto; }
+.tc-lw-wizard .tc-lp-person::after { border-color: #a5b4fc; animation: none; }
+.tc-lw-wizard .tc-lp-name { border-radius: 2px; }
+@media (max-width: 760px) {
+    .tc-lw-stage [data-engine="wizard"] .tc-ls-status {
+        position: relative;
+        inset: auto;
+        max-width: none;
+        min-height: 2.75rem;
+        border: 0;
+        border-bottom: 1px solid #a5b4fc40;
+        padding: .5rem 1rem;
+    }
+}
+
+/* ── 제작 과정 ── */
+.tc-lw-process-head { max-width: 46em; margin-bottom: 1.5rem; }
+.tc-lw-process-head p { margin: .5rem 0 0; font-size: .9375rem; line-height: 1.7; color: var(--tc-ink-3); word-break: keep-all; }
+
+.tc-lw-flow, .tc-lw-track, .tc-lw-return, .tc-lw-exit { list-style: none; margin: 0; padding: 0; }
+.tc-lw-flow { display: grid; gap: 1.75rem; }
+
+/* 한 단계(줄) = 단계 이름 칸 + 내용 */
+.tc-lw-phase { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: start; gap: 1rem; }
+.tc-lw-phase.is-loop { grid-template-columns: 6.5rem minmax(0, 1fr) 11.5rem; }
+.tc-lw-phase-name {
+    margin: 0;
+    padding-top: .875rem;
+    font-size: .875rem;
+    font-weight: 700;
+    color: var(--tc-ink-3);
+}
+
+.tc-lw-track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .625rem; }
+
+/* 단계 카드 — 네모 픽셀 표식 + 이름 + 한 줄 설명 */
+.tc-lw-step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr);
+    column-gap: .625rem;
+    row-gap: .1875rem;
+    align-content: start;
+    padding: .8125rem .875rem .875rem;
+    background: var(--tc-bg);
+    border: 1px solid var(--tc-line);
+    border-radius: var(--tc-r-sm);
+    transition: border-color .3s ease, background-color .3s ease;
+}
+.tc-lw-step::before {
+    content: "";
+    grid-row: 1;
+    align-self: center;
+    width: 10px;
+    height: 10px;
+    background: var(--tc-line);
+}
+.tc-lw-step b { grid-column: 2; font-size: .9375rem; font-weight: 700; color: var(--tc-ink); word-break: keep-all; }
+.tc-lw-step small { grid-column: 2; font-size: .8125rem; line-height: 1.5; color: var(--tc-ink-3); word-break: keep-all; }
+
+/* 다음 단계로 — 줄 안의 꺾쇠 */
+.tc-lw-track > .tc-lw-step + .tc-lw-step::after {
+    content: "";
+    position: absolute;
+    left: -.5rem;
+    top: 1.125rem;
+    width: 6px;
+    height: 6px;
+    border-top: 2px solid var(--tc-ink-4);
+    border-right: 2px solid var(--tc-ink-4);
+    transform: translateX(-50%) rotate(45deg);
+}
+
+/* 검증 고리 — 첫 칸(검증)과 끝 칸(편집 심사) 아래를 잇는 점선 U자, 바닥 가운데에 자동 보완 */
+.tc-lw-loop { position: relative; display: grid; row-gap: 1.25rem; }
+.tc-lw-loop::before {
+    content: "";
+    position: absolute;
+    left: 12.5%;
+    right: 12.5%;
+    top: 2rem;                       /* 카드 뒤에서 시작해 카드 아래로 이어진다 */
+    bottom: 1.5rem;                  /* 자동 보완 카드의 가운데 높이 */
+    border: 2px dashed var(--tc-accent-line);
+    border-top: 0;
+    border-radius: 0 0 var(--tc-r-lg) var(--tc-r-lg);
+    pointer-events: none;
+}
+.tc-lw-loop .tc-lw-track, .tc-lw-return { position: relative; z-index: 1; }
+.tc-lw-return { justify-self: center; width: min(19rem, 60%); }
+.tc-lw-step.is-refine { background: var(--tc-accent-wash); border-color: var(--tc-accent-line); }
+.tc-lw-step.is-refine::before { background: var(--tc-accent-2); }
+
+/* 통과하면 공개 — 고리 밖 오른쪽. 편집 심사에서 이어지는 화살표 */
+.tc-lw-exit { position: relative; padding-left: .25rem; }
+.tc-lw-exit::before {
+    content: "통과하면";
+    display: block;
+    margin: -1.375rem 0 .375rem;
+    font-size: .75rem;
+    color: var(--tc-ink-4);
+}
+.tc-lw-exit .tc-lw-step::after {
+    content: "";
+    position: absolute;
+    left: -.75rem;
+    top: 1.125rem;
+    width: 6px;
+    height: 6px;
+    border-top: 2px solid var(--tc-ink-2);
+    border-right: 2px solid var(--tc-ink-2);
+    transform: translateX(-50%) rotate(45deg);
+}
+.tc-lw-step.is-publish { border-color: var(--tc-ink-2); }
+.tc-lw-step.is-publish::before { background: var(--tc-ink); }
+
+/* 라이브 표시 (office/live.py → /lab/live.json, lab-studio.js 가 is-done·is-active·is-waiting 를 붙인다) */
+.tc-lw-step.is-done::before { background: var(--tc-accent); }
+.tc-lw-step.is-done b { color: var(--tc-ink-2); }
+.tc-lw-step.is-active { border-color: var(--tc-accent); box-shadow: 0 0 0 3px var(--tc-accent-wash); }
+.tc-lw-step.is-active::before { background: var(--tc-accent); animation: tc-lw-blink 1s steps(2, jump-none) infinite; }
+.tc-lw-step.is-waiting { border-style: dashed; border-color: var(--tc-accent); }
+@keyframes tc-lw-blink { 50% { background: var(--tc-accent-line); } }
+
+.tc-lw-live { margin-top: 1.25rem; }
+
+/* 새 구조를 설명하는 세 줄 */
+.tc-lw-rules {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin: 2rem 0 0;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--tc-line);
+}
+.tc-lw-rules dt { margin-bottom: .375rem; font-size: .9375rem; font-weight: 700; color: var(--tc-ink); }
+.tc-lw-rules dd { margin: 0; font-size: .875rem; line-height: 1.7; color: var(--tc-ink-3); word-break: keep-all; }
+
+/* ── 좁은 화면: 줄을 세로로 ── */
+@media (max-width: 980px) {
+    .tc-lw-phase, .tc-lw-phase.is-loop { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+    .tc-lw-phase-name { padding-top: 0; }
+    .tc-lw-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tc-lw-track > .tc-lw-step + .tc-lw-step::after { display: none; }
+    .tc-lw-loop { row-gap: .625rem; }
+    .tc-lw-loop::before { display: none; }
+    .tc-lw-return { justify-self: stretch; width: auto; }
+    .tc-lw-step.is-refine small::before { content: "↺ "; color: var(--tc-accent); }
+    .tc-lw-exit { margin-top: .25rem; padding-left: 0; }
+    .tc-lw-exit::before { margin-top: 0; }
+    .tc-lw-exit .tc-lw-step::after { display: none; }
+    .tc-lw-rules { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+}
+@media (max-width: 560px) {
+    .tc-lw-track { grid-template-columns: minmax(0, 1fr); }
+    .tc-lw-stage .tc-ls-studio { margin: 3px; box-shadow: 0 -3px 0 0 var(--tc-lw-frame), 0 3px 0 0 var(--tc-lw-frame), -3px 0 0 0 var(--tc-lw-frame), 3px 0 0 0 var(--tc-lw-frame); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tc-lw-step.is-active::before { animation: none; }
+}

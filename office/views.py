@@ -150,7 +150,14 @@ def office_home(request):
                 decisions.append(item)
     for d in recent_drafts:
         d.topic_name = TOPIC_LABEL.get(d.topic, '')
-    return render(request, 'office/office.html', {
+    from . import switches as SW
+    from django.contrib.staticfiles import finders
+    v2 = bool(SW.get('pipeline_v2'))
+    # 개편 구조면 새 공개 화면. 마법사 장면(Codex 제작 자산)이 아직 없으면 같은 틀에 기존 입체 연구실을 띄운다.
+    wizard = v2 and bool(finders.find('img/lab/wizard/layout.json'))
+    return render(request, 'office/office_v2.html' if v2 else 'office/office.html', {
+        'lab_scene': 'wizard' if wizard else 'plate',
+        'autopilot_rounds': SW.get('autopilot_rounds'),
         'roster_groups': public_roster_groups(),
         'roster': public_roster(),
         'agent_count': len(AGENTS),

@@ -110,3 +110,33 @@ class CodexBlockedTests(SimpleTestCase):
             claude.ask('질문')
         self.assertEqual([c.kwargs['allow_fallback'] for c in ask.call_args_list], [False, True])
 
+
+class PublicLabPageTests(TestCase):
+    """공개 연구실 — 개편 구조면 새 화면, 스위치를 끄면 이전 화면 그대로(2026-11-30)."""
+    def test_switch_picks_page(self):
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1'}),                 mock.patch('django.contrib.staticfiles.finders.find', return_value=None):
+            html = self.client.get('/lab/', **UA).content.decode()
+        self.assertIn('id="lab-flow"', html)
+        self.assertIn('data-step="refine"', html)
+        self.assertIn('data-engine="plate"', html)        # 마법사 장면 자산이 없으면 기존 입체 연구실
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'}):
+            old = self.client.get('/lab/', **UA).content.decode()
+        self.assertIn('연구가 글이 되는 공간', old)
+        self.assertNotIn('data-step="refine"', old)
+        self.assertNotIn('lab-v2.css', old)
+
+    def test_wizard_scene_turns_on_when_its_layout_exists(self):
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1'}),                 mock.patch('django.contrib.staticfiles.finders.find', return_value='/static/img/lab/wizard/layout.json'):
+            html = self.client.get('/lab/', **UA).content.decode()
+        self.assertIn('data-engine="wizard"', html)
+        self.assertIn('img/lab/wizard/poster.png', html)
+
+    def test_refine_step_folds_into_draft_when_switch_off(self):
+        import tempfile, pathlib
+        from django.test import override_settings
+        from office import live
+        with tempfile.TemporaryDirectory() as tmp, override_settings(OFFICE_LIVE_PATH=str(pathlib.Path(tmp) / 'live.json')):
+            for flag, step in (('1', 'refine'), ('0', 'draft')):
+                with self.subTest(flag=flag), mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': flag}):
+                    live.mark('refine', 'hrd', 'hrd')
+                    self.assertEqual(live._read()['step'], step)

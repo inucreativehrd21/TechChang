@@ -1,6 +1,8 @@
 /* 공개 기록만 읽는 장면 컨트롤러. 모델 실행과 DB 쓰기는 하지 않아요. */
 const root = document.getElementById('lab-studio');
 const $ = id => document.getElementById(id);
+const engine = root.dataset.engine;
+const isWizard = engine === 'wizard';
 const roster = JSON.parse($('lab-roster')?.textContent || '[]');
 const people = new Map(roster.map(a => [a.key, a]));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -43,7 +45,7 @@ selectButtons.forEach(b => b.addEventListener('click', () => {
   const rect = panel.getBoundingClientRect();
   if (rect.bottom < 0 || rect.top > innerHeight) panel.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'});
 }));
-$('lab-show-all').addEventListener('click', () => select(''));
+$('lab-show-all').addEventListener('click', () => { select(''); if (isWizard) scene?.reset(); });
 
 function renderLive(data) {
   live = data;
@@ -101,6 +103,7 @@ function startPolling() { stopPolling(); if (visible && !document.hidden) { poll
 
 function renderMotion() {
   const button = $('lab-motion');
+  if (isWizard) button.disabled = !scene || reduced.matches;
   button.textContent = paused ? '움직임 재생' : '움직임 정지';
   button.setAttribute('aria-pressed', String(paused));
   scene?.setPaused(paused);
@@ -112,13 +115,14 @@ async function start3D() {
   button.disabled = true;
   button.querySelector('b').textContent = '연구실을 여는 중…';
   try {
-    const plate = root.dataset.engine === 'plate';
-    const sceneURL = new URL(plate ? './lab-plate.js' : './lab-scene.js', import.meta.url);
+    const plate = engine === 'plate';
+    const modulePath = isWizard ? './lab-wizard.js' : plate ? './lab-plate.js' : './lab-scene.js';
+    const sceneURL = new URL(modulePath, import.meta.url);
     sceneURL.search = new URL(import.meta.url).search;
     const {createLabScene} = await import(sceneURL.href);
     scene = await createLabScene({canvas: $('lab-canvas'), labels: $('lab-labels'), roster,
       onSelect: select, reducedMotion: reduced.matches, onFailure: fallback});
-    root.dataset.renderer = plate ? 'plate' : 'webgl';
+    root.dataset.renderer = isWizard ? 'wizard' : plate ? 'plate' : 'webgl';
     $('lab-canvas').hidden = plate;
     $('lab-poster').hidden = true;
     button.hidden = true;
@@ -155,7 +159,10 @@ $('lab-reset').addEventListener('click', () => { select(''); scene?.reset(); });
 $('lab-zoom-in').addEventListener('click', () => scene?.zoom(.88));
 $('lab-zoom-out').addEventListener('click', () => scene?.zoom(1.14));
 $('lab-motion').addEventListener('click', () => { paused = !paused; renderMotion(); });
-reduced.addEventListener('change', e => { if (e.matches) { paused = true; renderMotion(); pauseReplay(); } });
+reduced.addEventListener('change', e => {
+  if (e.matches) { paused = true; pauseReplay(); }
+  renderMotion();
+});
 
 function transcript() { return (state.meeting?.transcript || []).filter(t => people.has(t.agent) && t.text); }
 function scheduleReplay() {
@@ -212,8 +219,9 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', e => { stopPolling(); clearTimeout(replayTimer); scene?.setVisible(false); if (!e.persisted) { scene?.dispose(); observer.disconnect(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) { scene?.setVisible(visible); startPolling(); scheduleReplay(); } });
-// 모바일·동작 줄이기·데이터 절약은 사용자가 선택했을 때만 GPU 모듈을 내려받아요.
-if (root.dataset.engine === 'plate') {
+// 고정 시점 장면은 포스터 위에 컨트롤을 바로 열어요.
+// WebGL은 모바일·동작 줄이기·데이터 절약에서 사용자가 선택할 때 불러와요.
+if (engine === 'plate' || isWizard) {
   start3D();
 } else {
   $('lab-start').hidden = false;

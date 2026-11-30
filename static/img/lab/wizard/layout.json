@@ -1,0 +1,128 @@
+{
+  "version": 2,
+  "width": 1536,
+  "height": 1024,
+  "pixelScale": 4,
+  "people": {
+    "lead": {
+      "x": 564,
+      "y": 228,
+      "width": 208,
+      "height": 228,
+      "layer": 2
+    },
+    "editor": {
+      "x": 832,
+      "y": 256,
+      "width": 208,
+      "height": 228,
+      "layer": 2
+    },
+    "hrd": {
+      "x": 336,
+      "y": 308,
+      "width": 208,
+      "height": 228,
+      "layer": 2
+    },
+    "checker": {
+      "x": 1032,
+      "y": 312,
+      "width": 208,
+      "height": 228,
+      "layer": 2
+    },
+    "data": {
+      "x": 256,
+      "y": 496,
+      "width": 208,
+      "height": 228,
+      "layer": 4
+    },
+    "charter": {
+      "x": 1080,
+      "y": 492,
+      "width": 208,
+      "height": 228,
+      "layer": 4
+    },
+    "coding": {
+      "x": 388,
+      "y": 688,
+      "width": 208,
+      "height": 228,
+      "layer": 5
+    },
+    "critic": {
+      "x": 932,
+      "y": 684,
+      "width": 208,
+      "height": 228,
+      "layer": 5
+    }
+  },
+  "fx": {
+    "meeting": {
+      "x": 520,
+      "y": 0,
+      "width": 496,
+      "height": 320
+    },
+    "brief": {
+      "x": 520,
+      "y": 0,
+      "width": 496,
+      "height": 320
+    },
+    "draft": {
+      "x": 640,
+      "y": 448,
+      "width": 288,
+      "height": 216
+    },
+    "check": {
+      "x": 680,
+      "y": 396,
+      "width": 424,
+      "height": 232
+    },
+    "critique": {
+      "x": 672,
+      "y": 512,
+      "width": 400,
+      "height": 352
+    },
+    "chart": {
+      "x": 704,
+      "y": 416,
+      "width": 440,
+      "height": 288
+    },
+    "review": {
+      "x": 688,
+      "y": 412,
+      "width": 224,
+      "height": 224
+    },
+    "refine": {
+      "x": 476,
+      "y": 412,
+      "width": 688,
+      "height": 512
+    },
+    "publish": {
+      "x": 656,
+      "y": 196,
+      "width": 736,
+      "height": 444
+    }
+  },
+  "paper": {
+    "x": 688,
+    "y": 496
+  },
+  "owl": {
+    "x": 724,
+    "y": 808
+  }
+}

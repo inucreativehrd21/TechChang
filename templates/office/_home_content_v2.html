@@ -1,0 +1,192 @@
+{% load static %}
+{# 개편 구조(pipeline_v2) 공개 연구실. 스위치를 끄면 office/_home_content.html(이전 화면)을 그대로 쓴다. #}
+<main class="tc-labpage tc-lw" id="lab-main">
+
+  <header class="tc-section tc-ls-head tc-lw-head">
+    <div>
+      <h1>연구원들이 칼럼을 빚는 연구실</h1>
+      <p>AI 연구원 {{ agent_count }}명이 자료를 모으고, 쓰고, 서로의 글을 검증해요.<br>심사에서 고칠 점이 나오면 스스로 다듬어 다시 검증받아요.</p>
+    </div>
+    <a class="tc-ls-weekly" href="{% url 'newsletter_list' %}">연구실 위클리 <i class="fa-regular fa-newspaper" aria-hidden="true"></i></a>
+  </header>
+
+  {# ===== 무대 — 마법사 장면(Codex 자산)이 있으면 wizard, 없으면 기존 입체 연구실(plate) ===== #}
+  <section class="tc-section tc-ls-section tc-lw-stage" aria-label="연구실 장면">
+    {% if lab_scene == 'wizard' %}
+    <div class="tc-ls-studio" id="lab-studio" data-engine="wizard" data-layout-url="{% static 'img/lab/wizard/layout.json' %}?v={{ STATIC_VERSION }}" data-state-url="{% url 'office:state' %}" data-live-url="{% url 'office:live' %}">
+    {% else %}
+    <div class="tc-ls-studio" id="lab-studio" data-engine="plate" data-layout-url="{% static 'img/lab/plate/layout.json' %}?v={{ STATIC_VERSION }}" data-state-url="{% url 'office:state' %}" data-live-url="{% url 'office:live' %}">
+    {% endif %}
+      <div class="tc-ls-world">
+        <div class="tc-ls-status"><span aria-hidden="true"></span><span id="lab-studio-status" role="status">연구실 상태를 불러오는 중…</span></div>
+        <div class="tc-ls-viewport" id="lab-viewport">
+          {% if lab_scene == 'wizard' %}
+          <img id="lab-poster" class="tc-ls-poster tc-lw-pixel" src="{% static 'img/lab/wizard/poster.png' %}?v={{ STATIC_VERSION }}" width="1536" height="1024" alt="달빛이 드는 연구실에서 마법사 여덟 명이 둥근 탁자에 모여 떠 있는 양피지를 둘러보고 있어요." fetchpriority="high">
+          {% else %}
+          <img id="lab-poster" class="tc-ls-poster" src="{% static 'img/lab/plate/plate-seated.webp' %}?v={{ STATIC_VERSION }}" srcset="{% static 'img/lab/plate/plate-seated-mobile.webp' %}?v={{ STATIC_VERSION }} 960w, {% static 'img/lab/plate/plate-seated.webp' %}?v={{ STATIC_VERSION }} 1536w" sizes="(max-width: 760px) 390px, 1100px" width="1536" height="1024" alt="자료 서가와 세 집필석, 중앙 회의 테이블이 있는 테크창의 입체 연구실" fetchpriority="high">
+          {% endif %}
+          <canvas id="lab-canvas" tabindex="0" aria-label="연구실 화면. 연구원은 아래 이름 버튼으로 고를 수 있어요." aria-describedby="lab-scene-help" hidden></canvas>
+          <div class="tc-ls-labels" id="lab-labels" aria-hidden="true"></div>
+          <button class="tc-ls-start" id="lab-start" type="button" hidden><span class="tc-ls-start-icon" aria-hidden="true">◇</span><b>연구실 둘러보기</b><small>연구원을 선택해 보세요</small></button>
+          {% if lab_scene != 'wizard' %}<span class="tc-ls-space-caption">테크창 연구실</span>{% endif %}
+        </div>
+        <p id="lab-scene-help" class="tc-ls-help">연구원을 눌러 보세요. 확대한 뒤 드래그하거나 방향키로 이동할 수 있어요. <span id="lab-scene-note">연구실을 여는 중이에요.</span></p>
+      </div>
+      <aside class="tc-ls-detail" id="lab-person-detail" aria-labelledby="lab-person-name">
+        <p class="tc-ls-person-role" id="lab-person-role">함께 만드는 연구</p>
+        <h2 id="lab-person-name">연구원을 만나 보세요</h2>
+        <p id="lab-person-duty">자료를 찾는 순간부터 글이 공개될 때까지, 각자 맡은 일이 있어요.</p>
+        <div class="tc-ls-activity"><h3 id="lab-activity-title">이 공간에서는</h3><p id="lab-person-activity" aria-live="polite">연구원이나 아래 이름을 선택하면 맡은 역할과 최근 활동을 읽을 수 있어요.</p><span id="lab-activity-age"></span></div>
+        <button id="lab-show-all" class="tc-ls-text-btn" type="button" hidden>연구실 전체 보기</button>
+      </aside>
+      <div class="tc-ls-toolbar" role="group" aria-label="연구실 보기 설정">
+        <div class="tc-ls-camera-tools">
+          <button type="button" id="lab-reset" aria-label="전체 보기" title="전체 보기" disabled><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+          <button type="button" id="lab-zoom-in" aria-label="확대" title="확대" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+          <button type="button" id="lab-zoom-out" aria-label="축소" title="축소" disabled><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+          <button type="button" id="lab-motion" aria-pressed="false" disabled>움직임 정지</button>
+        </div>
+        <div class="tc-ls-replay-tools"><button type="button" id="lab-replay" disabled><i class="fa-regular fa-comments" aria-hidden="true"></i> 최근 회의 요약</button><button type="button" id="lab-replay-stop" hidden>재생 종료</button></div>
+      </div>
+    </div>
+    <div id="lab-replay-panel" class="tc-ls-transcript" hidden>
+      <div><b id="lab-replay-heading">공개 회의 요약</b><span id="lab-replay-progress"></span></div>
+      <p id="lab-replay-text" aria-live="polite"></p>
+      <div><button type="button" id="lab-replay-prev">이전 발언</button><button type="button" id="lab-replay-next">다음 발언</button><button type="button" id="lab-replay-pause" aria-pressed="false">자동 넘김 정지</button></div>
+    </div>
+    <p class="tc-ls-boundary">{% if lab_scene == 'wizard' %}마법 장면은 연구실 일을 그림으로 옮긴 연출이에요. {% else %}빛의 흐름과 강조 표시는 공간 연출이에요. {% endif %}단계 표시와 최근 활동은 실제 제작 기록이고, 회의 요약에는 내부 원문을 싣지 않아요. 공개는 운영자가 결정해요.</p>
+  </section>
+
+  {# ===== 제작 과정 — 일직선이 아니라 고리: 심사를 통과할 때까지 검증부터 다시 ===== #}
+  <section class="tc-section tc-lw-process" aria-labelledby="lab-process-title">
+    <div class="tc-lw-process-head">
+      <h2 class="tc-section-title" id="lab-process-title">한 편이 완성되기까지</h2>
+      <p>심사에서 고칠 점이 나오면 연구원이 원고를 다듬어 검증부터 다시 받아요. 자동 보완은 최대 {{ autopilot_rounds }}번이고, 그래도 남는 문제는 운영자가 직접 확인해요.</p>
+    </div>
+
+    <ol class="tc-lw-flow" id="lab-flow" data-live-url="{% url 'office:live' %}">
+      <li class="tc-lw-phase">
+        <h3 class="tc-lw-phase-name">준비</h3>
+        <ol class="tc-lw-track">
+          <li class="tc-lw-step" data-step="meeting"><b>편집회의</b><small>이번 주에 쓸 주제를 골라요</small></li>
+          <li class="tc-lw-step" data-step="decision"><b>운영자 결정</b><small>운영자가 주제를 확정해요</small></li>
+          <li class="tc-lw-step" data-step="brief"><b>기획</b><small>근거 자료와 설계도를 준비해요</small></li>
+          <li class="tc-lw-step" data-step="draft"><b>집필과 원고 점검</b><small>초안을 쓰고 코드 점검기로 바로 고쳐요</small></li>
+        </ol>
+      </li>
+      <li class="tc-lw-phase is-loop">
+        <h3 class="tc-lw-phase-name">검증 고리</h3>
+        <div class="tc-lw-loop">
+          <ol class="tc-lw-track">
+            <li class="tc-lw-step" data-step="check"><b>검증</b><small>수치와 출처를 원문과 대조해요</small></li>
+            <li class="tc-lw-step" data-step="critique"><b>평론</b><small>독자 입장에서 읽어요</small></li>
+            <li class="tc-lw-step" data-step="chart"><b>시각화</b><small>본문 수치로 도표를 그려요</small></li>
+            <li class="tc-lw-step" data-step="review"><b>편집 심사</b><small>발행 기준을 넘는지 판정해요</small></li>
+          </ol>
+          <ol class="tc-lw-return" aria-label="심사를 통과하지 못했을 때">
+            <li class="tc-lw-step is-refine" data-step="refine"><b>자동 보완</b><small>지적을 고쳐 검증으로 돌아가요(최대 {{ autopilot_rounds }}번)</small></li>
+          </ol>
+        </div>
+        <ol class="tc-lw-exit" aria-label="심사를 통과했을 때">
+          <li class="tc-lw-step is-publish" data-step="publish"><b>공개</b><small>운영자가 승인한 글만 공개돼요</small></li>
+        </ol>
+      </li>
+    </ol>
+
+    <p class="tc-lb-live tc-lw-live" id="lab-flow-status" role="status" aria-live="polite">
+      <span class="tc-lb-live-dot" aria-hidden="true"></span><span class="tc-lb-live-text">연구실 상태를 불러오는 중…</span>
+    </p>
+
+    <dl class="tc-lw-rules">
+      <div><dt>원고 점검기</dt><dd>같은 문장 반복, 빈 목록, 계산 없이 결과만 가리키는 문장처럼 코드로 판별되는 결함은 집필 직후 바로 고쳐요.</dd></div>
+      <div><dt>나아진 판만 남겨요</dt><dd>다듬은 원고는 같은 기준으로 다시 검증하고, 기존 판보다 나을 때만 바꿔요.</dd></div>
+      <div><dt>공개는 사람이 결정해요</dt><dd>자동 보완으로도 남는 문제는 운영자가 직접 확인하고, 승인한 글만 공개해요.</dd></div>
+    </dl>
+  </section>
+
+  {# ===== 연구원 — 이름 버튼(data-agent)은 장면 선택과 연결돼요(lab-studio.js) ===== #}
+  <section class="tc-section" aria-labelledby="lab-team-title">
+    <div class="tc-section-head">
+      <h2 class="tc-section-title" id="lab-team-title">연구원</h2>
+    </div>
+    <div class="tc-lb-team">
+      {% for g in roster_groups %}
+      <div class="tc-lb-group">
+        <h3 class="tc-lb-group-name">{{ g.name }}</h3>
+        <ul class="tc-lb-members">
+          {% for a in g.members %}
+          <li class="tc-lb-member">
+            <div>
+              <div class="tc-lb-who"><button class="tc-lb-person" type="button" data-agent="{{ a.key }}" aria-controls="lab-person-detail">{{ a.name }}</button><span class="tc-lb-role">{{ a.title }}</span></div>
+              <p class="tc-lb-duty">{{ a.duty }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ===== 회의 · 칼럼 · 활동 (이전 화면과 같은 내용) ===== #}
+  <section class="tc-section">
+    <div class="tc-lb-grid">
+      <article class="tc-lb-panel">
+        <h2 class="tc-lb-panel-title">최근 편집회의{% if meeting %}<small>{{ meeting.held_at|date:"n월 j일" }}</small>{% endif %}</h2>
+        {% if meeting %}
+          {% if meeting.public_summary %}<p class="tc-lb-lead">{{ meeting.public_summary }}</p>{% endif %}
+          {% if public_decisions %}
+          <h3 class="tc-lb-sub-title">다음에 나올 글</h3>
+          <ul class="tc-lb-next">
+            {% for d in public_decisions %}
+            <li class="tc-lb-next-{{ d.kind }}">
+              <p class="tc-lb-next-meta">{% if d.topic_name %}<span class="tc-lb-tag">{{ d.topic_name }}</span>{% endif %}<span class="tc-lb-kind">{% if d.kind == 'series' %}{{ d.episode|default:"다음 회" }}{% else %}{{ d.kind_label }}{% endif %}</span></p>
+              {% if d.url %}<a class="tc-lb-headline" href="{{ d.url }}">{{ d.title }}</a>{% else %}<span class="tc-lb-headline">{{ d.title }}</span>{% endif %}
+              {% if d.note %}<span class="tc-lb-note">{{ d.note }}</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% elif not meeting.public_summary %}
+          <p class="tc-lb-empty">이번 회의 결과를 정리하고 있어요.</p>
+          {% endif %}
+        {% else %}
+          <p class="tc-lb-empty">아직 열린 회의가 없어요. 회의는 일요일 저녁에 열려요.</p>
+        {% endif %}
+      </article>
+
+      <div class="tc-lb-side">
+        <article class="tc-lb-panel">
+          <h2 class="tc-lb-panel-title">발행한 칼럼</h2>
+          {% if recent_drafts %}
+          <ul class="tc-lb-cols">
+            {% for d in recent_drafts %}
+            {# 편집 심사 점수는 내부 기록이라 공개하지 않는다 #}
+            <li><a href="{% url 'community:detail' d.question.id %}">
+              <b>{{ d.subject }}</b>
+              <small>{{ d.topic_name }}{% if d.chart_path %} · 도표 포함{% endif %} · {{ d.created_at|date:"m.d" }}</small>
+            </a></li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="tc-lb-empty">아직 발행한 칼럼이 없어요.</p>{% endif %}
+        </article>
+
+        <article class="tc-lb-panel">
+          <h2 class="tc-lb-panel-title">연구실 활동</h2>
+          <ul class="tc-lb-feed">
+            {% for l in logs %}
+            <li>
+              <div class="tc-lb-feed-text">
+                <b>{{ l.agent_name }}</b><span class="tc-lb-tag">{{ l.label }}</span>{% if l.url %}<a href="{{ l.url }}">{{ l.text }}</a>{% else %}{{ l.text }}{% endif %}
+                <time datetime="{{ l.created_at|date:'c' }}">{{ l.created_at|date:"m.d H:i" }}</time>
+              </div>
+            </li>
+            {% empty %}
+            <li><p class="tc-lb-empty">아직 활동 기록이 없어요.</p></li>
+            {% endfor %}
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+</main>
