@@ -140,3 +140,16 @@ class PublicLabPageTests(TestCase):
                 with self.subTest(flag=flag), mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': flag}):
                     live.mark('refine', 'hrd', 'hrd')
                     self.assertEqual(live._read()['step'], step)
+
+    def test_state_exposes_ready_columns_without_titles(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        at = timezone.now() + timedelta(hours=9)
+        ColumnDraft.objects.create(topic='hrd', subject='공개 전 제목', content='본문', status='ready', publish_at=at)
+        ColumnDraft.objects.create(topic='data', subject='보류 원고', content='본문', status='hold')
+        body = self.client.get('/lab/state.json', **UA)
+        ready = body.json()['ready']
+        self.assertEqual((ready['count'], [i['topic'] for i in ready['items']]), (1, ['HRD']))
+        self.assertEqual(ready['next_at'], timezone.localtime(at).isoformat())
+        self.assertNotIn('공개 전 제목', body.content.decode())     # 공개 전 제목은 내보내지 않는다
+

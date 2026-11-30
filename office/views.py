@@ -11,6 +11,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -178,10 +179,23 @@ def office_live(request):
     return res
 
 
+def _ready_columns() -> dict:
+    """공개 대기(심사·승인을 마친) 칼럼 — 연구실 장면이 탁자 위에 떠 있는 주문서로 보여 줘요.
+    공개 전이라 제목·본문은 내보내지 않고 편수·분야·공개 예정 시각만."""
+    rows = list(ColumnDraft.objects.filter(status=ColumnDraft.STATUS_READY)
+                .order_by(F('publish_at').asc(nulls_last=True)).values('topic', 'series_key', 'publish_at')[:5])
+    items = [{'topic': '연재' if r['series_key'] else TOPIC_LABEL.get(r['topic'], ''),
+              'publish_at': timezone.localtime(r['publish_at']).isoformat() if r['publish_at'] else None}
+             for r in rows]
+    return {'count': ColumnDraft.objects.filter(status=ColumnDraft.STATUS_READY).count(),
+            'next_at': next((i['publish_at'] for i in items if i['publish_at']), None), 'items': items}
+
+
 def office_state(request):
     meeting = Meeting.objects.prefetch_related('decisions').first()
     return JsonResponse({
         'now': timezone.localtime().isoformat(),
+        'ready': _ready_columns(),
         'agents': _agent_status(),
         'meeting': _public_meeting(meeting),
         'recent_logs': [{'agent': r['agent'], 'name': r['agent_name'], 'action': r['action'],

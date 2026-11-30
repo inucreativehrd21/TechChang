@@ -30,7 +30,7 @@
           <button class="tc-ls-start" id="lab-start" type="button" hidden><span class="tc-ls-start-icon" aria-hidden="true">◇</span><b>연구실 둘러보기</b><small>연구원을 선택해 보세요</small></button>
           {% if lab_scene != 'wizard' %}<span class="tc-ls-space-caption">테크창 연구실</span>{% endif %}
         </div>
-        <p id="lab-scene-help" class="tc-ls-help">연구원을 눌러 보세요. 확대한 뒤 드래그하거나 방향키로 이동할 수 있어요. <span id="lab-scene-note">연구실을 여는 중이에요.</span></p>
+        <p id="lab-scene-help" class="tc-ls-help">연구원을 눌러 보세요. 확대한 뒤 드래그하거나 방향키로 이동할 수 있어요. <span id="lab-scene-note"><span id="lab-scene-hint">연구실을 여는 중이에요.</span>{% if lab_scene == 'wizard' %}<span id="lab-ready-status" class="tc-lw-ready" role="status"></span>{% endif %}</span></p>
       </div>
       <aside class="tc-ls-detail" id="lab-person-detail" aria-labelledby="lab-person-name">
         <p class="tc-ls-person-role" id="lab-person-role">함께 만드는 연구</p>

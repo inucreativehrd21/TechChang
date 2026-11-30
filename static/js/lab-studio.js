@@ -9,9 +9,27 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let scene, loading = false, selected = '', live = {}, state = {}, stateFailed = false;
 let paused = reduced.matches, visible = true, stateTimer, liveTimer, replayTimer;
 let replayIndex = -1, replayAuto = !reduced.matches, priorSelection = '';
-let pollingEpoch = 0;
+let pollingEpoch = 0, stateRequest = 0, liveRequest = 0;
 const selectButtons = [...document.querySelectorAll('button[data-agent]')];
 const controls = ['lab-reset', 'lab-zoom-in', 'lab-zoom-out', 'lab-motion'];
+const sceneHint = $('lab-scene-hint') || $('lab-scene-note');
+const readyStatus = $('lab-ready-status');
+const seoul = {timeZone: 'Asia/Seoul'};
+const publishDay = new Intl.DateTimeFormat('ko-KR', {...seoul, dateStyle: 'long'});
+const publishTime = new Intl.DateTimeFormat('ko-KR', {...seoul, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+
+function readyText({ready, now}) {
+  if (!ready?.count) return '';
+  const at = ready.next_at ? new Date(ready.next_at) : null;
+  const count = `공개를 기다리는 칼럼 ${ready.count}편`;
+  if (!at || !Number.isFinite(at.getTime())) return `${count} · 공개 준비 완료`;
+  const serverNow = Date.parse(now);
+  const today = Number.isFinite(serverNow) ? serverNow : Date.now();
+  const scheduledDay = publishDay.format(at);
+  const day = scheduledDay === publishDay.format(today) ? '오늘'
+    : scheduledDay === publishDay.format(today + 86400000) ? '내일' : scheduledDay;
+  return `${count} · ${day} ${publishTime.format(at)} 공개`;
+}
 
 function ageText(minutes) {
   if (minutes == null) return '';
@@ -72,31 +90,52 @@ async function json(url) {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
-async function loadState() {
+async function loadState(epoch) {
+  const request = ++stateRequest;
+  const current = () => epoch === pollingEpoch && request === stateRequest;
   try {
-    state = await json(root.dataset.stateUrl);
+    const nextState = await json(root.dataset.stateUrl);
+    if (!current()) return;
+    // The state and live polls can finish in either order around a publication.
+    if (isWizard && (nextState.ready?.count ?? 0) < (state.ready?.count ?? 0)) {
+      await loadLive(epoch);
+      if (!current()) return;
+    }
+    state = nextState;
     stateFailed = false;
+    scene?.setReady?.(state.ready);
+    if (readyStatus) {
+      const message = readyText(state);
+      if (readyStatus.textContent !== message) readyStatus.textContent = message;
+    }
     $('lab-replay').disabled = !(state.meeting?.transcript?.length);
     $('lab-replay').title = $('lab-replay').disabled ? '공개된 회의 요약이 아직 없어요.' : '지난 회의의 공개 요약을 보여줘요.';
     renderPerson();
   } catch {
+    if (!current()) return;
     stateFailed = true;
     renderPerson();
   }
 }
-async function loadLive() {
-  try { renderLive(await json(root.dataset.liveUrl)); }
+async function loadLive(epoch) {
+  const request = ++liveRequest;
+  try {
+    const data = await json(root.dataset.liveUrl);
+    if (epoch === pollingEpoch && request === liveRequest) renderLive(data);
+  }
   catch {
-    renderLive({state:'unknown',message:'현재 상태를 확인하지 못했어요. 잠시 후 다시 확인해요.'});
+    if (epoch === pollingEpoch && request === liveRequest) {
+      renderLive({state:'unknown',message:'현재 상태를 확인하지 못했어요. 잠시 후 다시 확인해요.'});
+    }
   }
 }
 function stopPolling() { pollingEpoch++; clearTimeout(stateTimer); clearTimeout(liveTimer); }
 async function pollState(epoch) {
-  await loadState();
+  await loadState(epoch);
   if (epoch === pollingEpoch && visible && !document.hidden) stateTimer = setTimeout(() => pollState(epoch), 60000);
 }
 async function pollLive(epoch) {
-  await loadLive();
+  await loadLive(epoch);
   if (epoch === pollingEpoch && visible && !document.hidden) liveTimer = setTimeout(() => pollLive(epoch), live.state === 'running' ? 10000 : 60000);
 }
 function startPolling() { stopPolling(); if (visible && !document.hidden) { pollState(pollingEpoch); pollLive(pollingEpoch); } }
@@ -121,16 +160,18 @@ async function start3D() {
     sceneURL.search = new URL(import.meta.url).search;
     const {createLabScene} = await import(sceneURL.href);
     scene = await createLabScene({canvas: $('lab-canvas'), labels: $('lab-labels'), roster,
-      onSelect: select, reducedMotion: reduced.matches, onFailure: fallback});
+      onSelect: select, reducedMotion: reduced.matches, onFailure: fallback,
+      onPublishFinished: () => { if (visible && !document.hidden) loadState(pollingEpoch); }});
     root.dataset.renderer = isWizard ? 'wizard' : plate ? 'plate' : 'webgl';
     $('lab-canvas').hidden = plate;
     $('lab-poster').hidden = true;
     button.hidden = true;
     controls.forEach(id => $(id).disabled = false);
-    $('lab-scene-note').textContent = '아래 이름으로도 연구원을 선택할 수 있어요.';
+    sceneHint.textContent = '아래 이름으로도 연구원을 선택할 수 있어요.';
     scene.select(selected);
     scene.setActive(live.state === 'running' ? live.agent : '');
     scene.setLive?.(live);
+    scene.setReady?.(state.ready);
     if (replayIndex >= 0) {
       const turn = transcript()[replayIndex];
       scene.setMeeting(turn?.agent || '');
@@ -151,7 +192,7 @@ function fallback() {
   $('lab-start').disabled = false;
   $('lab-start').querySelector('b').textContent = '연구실 다시 열기';
   $('lab-start').querySelector('small').textContent = '미리보기와 아래 연구원 정보는 계속 볼 수 있어요';
-  $('lab-scene-note').textContent = '연구실 이미지를 불러오지 못했어요. 아래 이름으로 연구원 정보를 볼 수 있어요.';
+  sceneHint.textContent = '연구실 이미지를 불러오지 못했어요. 아래 이름으로 연구원 정보를 볼 수 있어요.';
   controls.forEach(id => $(id).disabled = true);
 }
 $('lab-start').addEventListener('click', start3D);

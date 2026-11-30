@@ -1,5 +1,5 @@
 /* The poster stays under the optional animation and keyboard-accessible names. */
-export async function createLabScene({canvas, labels, roster, onSelect, reducedMotion, onFailure}) {
+export async function createLabScene({canvas, labels, roster, onSelect, reducedMotion, onFailure, onPublishFinished}) {
   const viewport = canvas.parentElement;
   const root = canvas.closest('[data-engine]');
   const layoutURL = new URL(root.dataset.layoutUrl, location.href);
@@ -19,7 +19,11 @@ export async function createLabScene({canvas, labels, roster, onSelect, reducedM
     return img;
   }
 
-  const layout = await readJSON(layoutURL);
+  const ambientModule = new URL('./lab-wizard-ambient.js', import.meta.url);
+  ambientModule.search = layoutURL.search;
+  const [layout, {createAmbience, createAuras}] = await Promise.all([
+    readJSON(layoutURL), import(ambientModule.href),
+  ]);
   const {width, height, pixelScale} = layout;
   const actors = Object.entries(layout.people).sort((a, b) => a[1].layer - b[1].layer);
   const context = canvas.getContext('2d');
@@ -134,95 +138,195 @@ export async function createLabScene({canvas, labels, roster, onSelect, reducedM
   });
 
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const FRAME_MS = 125;
   let paused = reducedMotion, visible = true, inView = false;
-  let timer, sequence = 0, live = {}, cue = '', key = '', index = 0, lintFrame = -1;
-  let roomAssets;
+  let timer, sequence = 0, live = {}, cue = '', key = '', cueStarted, lint = false, effectFinished = false;
+  let pendingReadyCount = 0, readyCount = 0, readyStarted = 0, readyAssets, readyArt;
+  let roomAssets, clock = 0, clockAt = null, lastFrameAt = -Infinity, scenePainted = false;
   const effects = new Map();
+  const auras = createAuras(context);
+  const sceneTime = now => clock + (clockAt === null ? 0 : now - clockAt);
+  const px = value => Math.round(value / pixelScale);
+
   function loadRoom() {
     roomAssets ??= Promise.all([
-      image('room.png'), image('props.png'),
+      image('room-base.png'), image('props.png'), loadSheet('ambient'),
       Promise.all(actors.map(async ([agent]) => [agent, await image(`people/${agent}.png`)])),
-    ]).then(([room, props, people]) => ({room, props, people: new Map(people)}));
+    ]).then(([room, props, ambient, people]) => ({
+      room, props, people: new Map(people),
+      ambience: createAmbience(context, ambient.sheet, ambient.data.frames, layout.ambient, actors),
+    }));
     return roomAssets;
+  }
+  async function loadSheet(path) {
+    const [data, sheet] = await Promise.all([readJSON(asset(`${path}.json`)), image(`${path}.png`)]);
+    return {data, sheet};
   }
   function loadEffect(step) {
     if (!effects.has(step)) {
-      effects.set(step, Promise.all([readJSON(asset(`fx/${step}.json`)), image(`fx/${step}.png`)])
-        .then(([data, sheet]) => ({frames: data.frames, loop: data.meta.pixelfx.loop, sheet})));
+      const entry = {};
+      effects.set(step, entry);
+      loadSheet(`fx/${step}`).then(({data, sheet}) => {
+        entry.art = {
+          frames: data.frames, loop: data.meta.pixelfx.loop, sheet,
+          duration: data.frames.reduce((total, sprite) => total + sprite.duration, 0),
+        };
+      }).catch(error => {
+        entry.error = error;
+      });
     }
     return effects.get(step);
   }
-  const px = value => Math.round(value / pixelScale);
-  function clear() {
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    delete frame.dataset.effect;
+  function loadReady() {
+    readyAssets ??= loadSheet('scroll-float').then(({data, sheet}) => {
+      const tags = Object.fromEntries(data.meta.frameTags.map(({name, from, to}) => {
+        const frames = data.frames.slice(from, to + 1);
+        return [name, {frames, duration: frames.reduce((total, frame) => total + frame.duration, 0)}];
+      }));
+      if (signal.aborted || !tags.single?.duration || !tags.stack?.duration) return;
+      readyArt = {sheet, tags};
+      updateMotion();
+    }).catch(() => {
+      // The optional sprite can fail independently of the room and stage effects.
+    });
   }
-  function paintRoom(assets, working, number, paper, owlWorking = false) {
-    context.drawImage(assets.room, 0, 0);
-    for (const [agent, box] of actors) {
-      const w = px(box.width), h = px(box.height);
-      const pose = agent === working && Math.floor(number / 4) % 2 === 0 ? w : 0;
-      context.drawImage(assets.people.get(agent), pose, 0, w, h, px(box.x), px(box.y), w, h);
+  function markFrame(name, value) {
+    if (value && frame.dataset[name] !== value) frame.dataset[name] = value;
+    else if (!value && frame.dataset[name]) delete frame.dataset[name];
+  }
+  function clear() {
+    if (!scenePainted) return;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    scenePainted = false;
+    for (const name of ['effect', 'readyCount', 'aura', 'ambientEvent']) markFrame(name, '');
+  }
+  function applyReady(animate, time) {
+    if (cue === 'publish' && !effectFinished && animate && pendingReadyCount < readyCount) return;
+    if (!readyCount && pendingReadyCount) readyStarted = time;
+    readyCount = pendingReadyCount;
+  }
+  function spriteAt(frames, elapsed) {
+    for (const sprite of frames) {
+      if (elapsed < sprite.duration) return sprite;
+      elapsed -= sprite.duration;
     }
+  }
+  function stageAt(time, animate) {
+    if (!animate || !cue || effectFinished) return null;
+    const entry = loadEffect(cue);
+    if (entry.error) throw entry.error;
+    const art = entry.art;
+    if (!art) return null;
+    cueStarted ??= time;
+    const lintDuration = lint ? 600 : 0;
+    const elapsed = time - cueStarted;
+    if (elapsed < lintDuration) return {key: 'lint', number: Math.floor(elapsed / 100)};
+    const phase = elapsed - lintDuration;
+    const looping = art.loop && live.state === 'running';
+    if (!looping && phase >= art.duration) {
+      effectFinished = true;
+      applyReady(animate, time);
+      if (cue === 'publish') onPublishFinished?.();
+      return null;
+    }
+    return {key: cue, sheet: art.sheet, sprite: spriteAt(art.frames, phase % art.duration)};
+  }
+  function paintRoom(assets, {working, stage, time, animate, floating}) {
+    const subdued = live.state === 'running' || Boolean(stage);
+    const visualTime = animate ? time : 0;
+    context.drawImage(assets.room, 0, 0);
+    const event = assets.ambience.paint(visualTime, {animate, quiet: live.state === 'idle', subdued});
+    markFrame('ambientEvent', event?.type);
+    if (floating) {
+      const {x} = layout.paperFloat;
+      const shadowX = px(x) + 12;
+      const shadowY = px(layout.paper.y) + 15;
+      context.fillStyle = '#6366f133';
+      context.fillRect(shadowX, shadowY, 22, 1);
+      context.fillRect(shadowX - 3, shadowY + 1, 28, 2);
+      context.fillRect(shadowX + 2, shadowY + 3, 18, 1);
+    }
+    for (const [, box] of actors) assets.ambience.shadow(px(box.x), px(box.y));
+    for (const [i, [agent, box]] of actors.entries()) {
+      const w = px(box.width), h = px(box.height), x = px(box.x);
+      const y = px(box.y) - assets.ambience.lift(i, visualTime, subdued);
+      const sheet = assets.people.get(agent);
+      if (agent === working) {
+        const elapsed = animate ? Math.max(0, time - (cueStarted ?? time)) : 0;
+        const pose = animate ? Math.floor(elapsed / 400) % 2 : 0;
+        auras.draw(agent, sheet, pose, x, y, w, h, elapsed, animate);
+      } else context.drawImage(sheet, 0, 0, w, h, x, y, w, h);
+    }
+    const stageKey = stage?.key;
+    const paper = stageKey !== 'refine' && stageKey !== 'publish'
+      && (!floating || (working && stageKey !== 'meeting' && stageKey !== 'brief'));
     const owlY = px(layout.owl.y), paperY = px(layout.paper.y);
     if (paper) context.drawImage(assets.props, 0, 0, 42, 28, px(layout.paper.x), paperY, 42, 28);
-    context.drawImage(assets.props, owlWorking ? 64 : 42, 0, 22, 20,
-      px(layout.owl.x), owlWorking ? paperY + 29 - Math.round(18 * Math.sin(number * Math.PI / 6)) : owlY, 22, 20);
+    if (!assets.ambience.owl(event, visualTime, px(layout.owl.x), owlY)) {
+      const owlWorking = stageKey === 'lint';
+      context.drawImage(assets.props, owlWorking ? 64 : 42, 0, 22, 20,
+        px(layout.owl.x), owlWorking ? paperY + 29 - Math.round(18 * Math.sin(stage.number * Math.PI / 6)) : owlY, 22, 20);
+    }
   }
-  function paintLint(assets) {
-    frame.dataset.effect = 'lint';
-    paintRoom(assets, '', lintFrame, true, true);
-    context.fillStyle = '#6366f1';
-    context.fillRect(px(layout.paper.x) + 13, px(layout.paper.y) + 9 + lintFrame * 2, 16, 1);
-  }
-  function paintEffect(assets, effect) {
-    frame.dataset.effect = cue;
-    paintRoom(assets, live.agent, index, !['refine', 'publish'].includes(cue));
-    const box = layout.fx[cue];
-    const {x, y, w, h} = effect.frames[index].frame;
-    context.drawImage(effect.sheet, x, y, w, h, px(box.x), px(box.y), px(box.width), px(box.height));
-  }
-  function schedule(fn, delay) { timer = setTimeout(fn, delay); }
-  function idle() {
-    clear();
-    if (live.state !== 'idle') return;
-    // A quiet glint in the window, entirely on top of the poster.
-    schedule(() => {
-      context.fillStyle = '#e1e6ff';
-      context.fillRect(328, 79, 1, 5);
-      context.fillRect(326, 81, 5, 1);
-      schedule(idle, 240);
-    }, 4600);
-  }
-  async function play(current) {
-    const [assets, effect] = await Promise.all([loadRoom(), loadEffect(cue)]);
-    if (current !== sequence) return;
-    if (lintFrame >= 0) {
-      paintLint(assets);
-      lintFrame = lintFrame < 5 ? lintFrame + 1 : -1;
-      schedule(() => tick(current), 100);
+  function paintStage(stage) {
+    if (stage.key === 'lint') {
+      context.fillStyle = '#6366f1';
+      context.fillRect(px(layout.paper.x) + 13, px(layout.paper.y) + 9 + stage.number * 2, 16, 1);
       return;
     }
-    if (index >= effect.frames.length) {
-      if (effect.loop && live.state === 'running') index = 0;
-      else { clear(); return; }
-    }
-    paintEffect(assets, effect);
-    const delay = effect.frames[index].duration;
-    index++;
-    schedule(() => tick(current), delay);
+    const box = layout.fx[stage.key];
+    const {x, y, w, h} = stage.sprite.frame;
+    context.drawImage(stage.sheet, x, y, w, h, px(box.x), px(box.y), px(box.width), px(box.height));
   }
-  function tick(current) {
-    play(current).catch(() => { if (current === sequence && !signal.aborted) onFailure?.(); });
+  function paintReady(time, animate) {
+    const {frames, duration} = readyArt.tags[readyCount > 1 ? 'stack' : 'single'];
+    const elapsed = animate ? Math.max(0, time - readyStarted) % duration : 0;
+    const {x, y, w, h} = spriteAt(frames, elapsed).frame;
+    context.drawImage(readyArt.sheet, x, y, w, h, px(layout.paperFloat.x), px(layout.paperFloat.y), w, h);
+  }
+  async function play(current, animate, working) {
+    const assets = await loadRoom();
+    if (current !== sequence) return;
+    const now = performance.now();
+    const delay = FRAME_MS - (now - lastFrameAt);
+    if (animate && delay > 0) {
+      timer = setTimeout(() => tick(current, animate, working), delay);
+      return;
+    }
+    lastFrameAt = now;
+    if (animate) clockAt ??= now;
+    const time = Math.floor(sceneTime(now) / FRAME_MS) * FRAME_MS;
+    const stage = stageAt(time, animate);
+    const floating = Boolean(readyCount && readyArt);
+    paintRoom(assets, {working, stage, time, animate, floating});
+    scenePainted = true;
+    if (stage) paintStage(stage);
+    if (floating) paintReady(time, animate);
+    markFrame('effect', stage?.key);
+    markFrame('aura', working);
+    markFrame('readyCount', floating ? String(readyCount) : '');
+    if (animate) timer = setTimeout(() => tick(current, animate, working), FRAME_MS);
+  }
+  function tick(current, animate, working) {
+    play(current, animate, working).catch(() => { if (current === sequence && !signal.aborted) onFailure?.(); });
   }
   function updateMotion() {
     clearTimeout(timer);
     sequence++;
-    const stopped = paused || motionPreference.matches || !visible || !inView;
-    frame.dataset.paused = String(stopped);
-    if (stopped) { clear(); return; }
-    if (cue) tick(sequence);
-    else idle();
+    const animate = !paused && !motionPreference.matches;
+    const onScreen = visible && inView;
+    const now = performance.now();
+    if ((!animate || !onScreen) && clockAt !== null) {
+      clock = sceneTime(now);
+      clockAt = null;
+    }
+    frame.dataset.paused = String(!animate || !onScreen);
+    applyReady(animate, sceneTime(now));
+    if (!onScreen) return;
+    if (readyCount && layout.paperFloat) loadReady();
+    const working = live.state === 'running' && buttons.has(live.agent) ? live.agent : '';
+    if (animate || working || (readyCount && readyArt)) tick(sequence, animate, working);
+    else clear();
   }
   const observer = new IntersectionObserver(([entry]) => {
     inView = entry.isIntersecting;
@@ -258,9 +362,15 @@ export async function createLabScene({canvas, labels, roster, onSelect, reducedM
       if (key === nextKey) return;
       key = nextKey;
       cue = next;
-      index = 0;
-      lintFrame = fromDraft && !paused && !motionPreference.matches && inView && visible ? 0 : -1;
-      clear();
+      cueStarted = undefined;
+      effectFinished = false;
+      lint = fromDraft && !paused && !motionPreference.matches && inView && visible;
+      updateMotion();
+    },
+    setReady(data) {
+      const count = data?.count ?? 0;
+      if (pendingReadyCount === count) return;
+      pendingReadyCount = count;
       updateMotion();
     },
     setVisible(value) { if (visible !== value) { visible = value; updateMotion(); } },

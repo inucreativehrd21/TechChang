@@ -45,11 +45,26 @@
     background: #a5b4fc;
 }
 .tc-lw-stage [data-engine="wizard"] .tc-ls-help { color: #e1e6ff; }
+.tc-lw-ready:not(:empty) {
+    margin-top: .5rem;
+    color: #fff;
+    font-weight: 700;
+    word-break: keep-all;
+}
 .tc-lw-wizard #lab-canvas { pointer-events: none; }
 .tc-lw-wizard .tc-ls-labels { z-index: 1; overflow: visible; }
 .tc-lw-wizard .tc-lp-person { pointer-events: auto; }
 .tc-lw-wizard .tc-lp-person::after { border-color: #a5b4fc; animation: none; }
+.tc-lw-wizard[data-aura] .tc-lp-person.is-active::after { opacity: 0; }
 .tc-lw-wizard .tc-lp-name { border-radius: 2px; }
+/* Keep the names flanking the scroll clear of its silhouette. */
+.tc-lw-wizard[data-ready-count] [data-person="editor"] .tc-lp-name { left: 30%; }
+.tc-lw-wizard[data-ready-count] [data-person="checker"] .tc-lp-name {
+    bottom: auto;
+    top: 12%;
+    left: 100%;
+    transform: none;
+}
 @media (max-width: 760px) {
     .tc-lw-stage [data-engine="wizard"] .tc-ls-status {
         position: relative;
