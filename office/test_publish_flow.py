@@ -31,6 +31,8 @@ def qa(verdict, score):
             'notes': '', 'scores': {}}
 
 
+# 제작 안 패치 보완(이전 방식) — 개편 구조를 끄면 이 경로가 그대로 돈다(안전장치, 2026-11-30)
+@mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'})
 class PublishFlowTests(TestCase):
     """제작 명령의 재작성·재검증·단계 기록 (모델 호출은 가짜)."""
 

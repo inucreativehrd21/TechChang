@@ -11,7 +11,7 @@ from django.utils import timezone
 from community.models import Category, Question
 from office import pipeline as P
 from office import schedule as S
-from office.models import ColumnDraft, WorkLog
+from office.models import ColumnDraft, JobRequest, WorkLog
 from office.publiclog import public_line
 from office.test_publish_flow import column, qa
 from office.recorder import digest
@@ -169,6 +169,7 @@ class PrepareFlowTests(TestCase):
         research.refresh_from_db()
         self.assertEqual(research.qa_report['score'], 88)
 
+    @mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'})      # 이전 방식 — 보류면 바로 운영자 알림
     def test_prepare_hold_alerts_operator_and_blocks_retry(self):
         left = {**qa('minor', 70), 'must_fix': [{'where': '서두', 'problem': '조건 개수 불일치', 'fix': '다섯 개로'}]}
         _out, alert = self.run_cmd([qa('minor', 66), left, left], prepare=True)
@@ -177,6 +178,16 @@ class PrepareFlowTests(TestCase):
         alert.assert_called_once()
         out2, _ = self.run_cmd([], prepare=True)                  # 보류 중이면 22시 재시도도 건너뛴다(운영자 차례)
         self.assertIn('이미 있습니다', out2)
+
+    @mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1', 'OFFICE_AUTOPILOT_ROUNDS': '2'})
+    def test_v2_prepare_hold_queues_autopilot_instead_of_alert(self):
+        left = {**qa('minor', 70), 'must_fix': [{'where': '서두', 'problem': '조건 개수 불일치', 'fix': '다섯 개로'}]}
+        _out, alert = self.run_cmd([left], prepare=True)          # 제작 안 보완 없이 첫 심사 한 번
+        d = ColumnDraft.objects.latest('id')
+        self.assertEqual(d.status, ColumnDraft.STATUS_HOLD)
+        alert.assert_not_called()                                 # 자동 보완이 멈출 때 알린다(office.autopilot)
+        job = JobRequest.objects.get(draft=d)
+        self.assertEqual((job.requested_via, job.args[0]), ('autopilot', 'office_revise'))
 
     def test_if_missing_publishes_immediately_when_nothing_was_prepared(self):
         Category.objects.get_or_create(name='데이터분석')

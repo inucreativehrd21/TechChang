@@ -17,7 +17,9 @@ def request_count(draft) -> int:
     """운영자 재작성 요청 횟수. 관리 화면 요청은 감사 기록, 메일 재심 요청은 작업 기록에만 남아 둘 중 큰 값을 쓴다."""
     from .models import AuditEvent, WorkLog
     audit = AuditEvent.objects.filter(draft_id=draft.pk, action='revision_requested').count()
-    logged = WorkLog.objects.filter(draft_id=draft.pk, action='admin_note').count()
+    from .autopilot import MARK
+    logged = (WorkLog.objects.filter(draft_id=draft.pk, action='admin_note')
+              .exclude(text__contains=MARK).count())      # 자동 보완 회차는 운영자 요청이 아니에요
     return max(audit, logged)
 
 

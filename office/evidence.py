@@ -163,13 +163,60 @@ def _sentences(content: str):
                 yield i, sent.strip()
 
 
+_OPS = {'×': '*', 'x': '*', 'X': '*', '*': '*', '÷': '/', '/': '/', '+': '+', '-': '-', '−': '-'}
+
+
+def derived(text: str) -> set[str]:
+    """'a×b=c'·'a+b=c' 처럼 같은 문장 안에서 산수로 검산되는 결과값 c 의 원래 표기.
+
+    결과값은 근거 묶음에 있을 수 없다 — 작가가 근거 값으로 계산한 값이다. 2026-11-30 #76: 편집장이
+    '30명×50만 원=1,500만 원'을 보이라고 했는데 잠금이 1,500·160 을 근거 없는 새 수치로 보고 세 줄을 지워,
+    재작성 아홉 번이 같은 지적에 걸렸다. 피연산자는 여전히 근거와 대조한다(계산 결과만 면제)."""
+    from decimal import Decimal
+    qs = quantities(text)
+    out = set()
+    for eq in [m.start() for m in re.finditer('=', text)]:
+        right = next((q for q in qs if q.start > eq), None)
+        if right is None or re.search(r'\d', text[eq + 1:right.start]) or len(text[eq + 1:right.start].strip()) > 3:
+            continue
+        left = [q for q in qs if q.end <= eq]
+        if not left or len(text[left[-1].end:eq].strip()) > 3:
+            continue
+        terms, ops = [Decimal(left[-1].value)], []
+        for prev, cur in zip(reversed(left[:-1]), reversed(left)):      # 오른쪽에서 왼쪽으로 연산자로 이어진 만큼
+            gap = text[prev.end:cur.start]
+            found = [c for c in gap if c in _OPS]
+            if len(found) != 1 or len(gap) > 8 or re.search(r'[\d=]', gap):
+                break
+            terms.insert(0, Decimal(prev.value))
+            ops.insert(0, _OPS[found[0]])
+        if not ops:
+            continue
+        expr = [terms[0]]                                               # 곱셈·나눗셈 먼저
+        for op, t in zip(ops, terms[1:]):
+            if op in '*/':
+                expr[-1] = expr[-1] * t if op == '*' else (expr[-1] / t if t else Decimal('NaN'))
+            else:
+                expr += [op, t]
+        value = expr[0]
+        for op, t in zip(expr[1::2], expr[2::2]):
+            value = value + t if op == '+' else value - t
+        target = Decimal(right.value)
+        if value.is_finite() and abs(value - target) <= abs(target) * Decimal('0.005'):
+            out.add(right.raw)
+    return out
+
+
 def significant(sentence: str, stats_only: bool = False) -> list[str]:
-    """대조할 수치(원래 표기). 연도·날짜·표 번호·작은 정수·%p·배는 뺀다. stats_only 면 통계 단위가 붙은 것만."""
+    """대조할 수치(원래 표기). 연도·날짜·표 번호·작은 정수·%p·배·검산되는 계산 결과는 뺀다. stats_only 면 통계 단위가 붙은 것만."""
     if _EXEMPT.search(sentence):
         return []
     out = []
     text = _clean(sentence)
+    results = derived(text)
     for m in _NUM.finditer(text):
+        if m.group(0).strip() in results:
+            continue
         if stats_only and not (m.group(1) == '%' or _STAT_UNIT.match(text, m.end())):
             continue
         raw, unit = m.group(0), m.group(1)
@@ -190,8 +237,13 @@ def unmatched(content: str, pack: str, *, stats_only: bool = False) -> list[tupl
         from .model_router import profile
         if profile() != 'b':
             return []
+    sentences = list(_sentences(content))
+    for _i, sent in sentences:      # 앞 줄에서 검산된 계산 결과는 다음 계산의 피연산자로 써도 된다(#76 '1,500만+160만=1,660만')
+        text = _clean(sent)
+        results = derived(text)
+        have |= {q.key for q in quantities(text) if q.raw in results}
     out = []
-    for _i, sent in _sentences(content):
+    for _i, sent in sentences:
         wanted = set(significant(sent, stats_only))
         for q in quantities(_clean(sent)):
             if q.raw in wanted and q.key not in have:
@@ -223,6 +275,8 @@ def drop_sentences(content: str, nums: list[str], *, stats_only: bool = False) -
             else:
                 kept.append(sent)
         if len(kept) != len(_sentence_parts(body)):
+            if all(re.fullmatch(r'\d+[.)]', k) for k in kept):    # 번호 목록 표시만 남으면 줄째 지운다(#76 '1.\n2.\n3.')
+                kept = []
             lines[i] = (prefix + quote + ' '.join(kept)) if kept else ''
     text = re.sub(r'\n{3,}', '\n\n', '\n'.join(lines))
     return text, removed

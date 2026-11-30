@@ -49,6 +49,15 @@ GROUPS = (
 )
 
 SWITCHES = (
+    Switch('pipeline_v2', 'OFFICE_PIPELINE_V2', 'bool', True, '개편 구조(자동 보완·원고 점검기)',
+           '첫 심사 뒤 운영자 재작성과 같은 검증 경로로 지적을 자동 보완하고(최대 횟수는 아래 설정), 코드로 판별되는 '
+           '글쓰기 결함을 집필 직후 잡아요. 재작성 중 Claude 한도에 걸리면 Codex로 넘기지 않고 기다려요. '
+           '끄면 2026-11-30 이전 방식(제작 안 1회 패치 보완·폴백 허용)으로 돌아가요.',
+           'mode', warn='개편 구조를 바꾸면 다음 제작·재작성부터 적용돼요. 바꿀까요?'),
+    Switch('autopilot_rounds', 'OFFICE_AUTOPILOT_ROUNDS', 'int', 2, '자동 보완 최대 횟수',
+           '개편 구조에서 첫 심사 뒤 운영자 대신 돌리는 재작성 횟수예요. 채택되지 않거나 남은 필수 수정이 없으면 '
+           '그 전에 멈추고 운영자 검수로 넘겨요. 한 번에 재작성 호출 최대 40회예요.',
+           'mode', minimum=0, maximum=3, unit='회'),
     Switch('profile', 'OFFICE_MODEL_PROFILE', 'choice', 'a', '제작 프로필',
            'A는 지금 운영 중인 방식이에요. B는 Codex가 원고를 독립 검증해요(한 편에 Codex 약 20만~40만 토큰).',
            'mode', choices=(('a', 'A · 운영 기본'), ('b', 'B · 독립 검증'), ('legacy', '이전 방식')),
@@ -183,6 +192,7 @@ def panel() -> list[dict]:
     """관리 화면 설정 탭 — 묶음별 스위치와 지금 값·출처·쓰임 여부."""
     profile_b = get('profile') == 'b'
     genres_on = bool(get('genres'))
+    pipeline_v2 = get('pipeline_v2')
     rows = _rows()
     groups = []
     for gkey, title, intro in GROUPS:
@@ -194,6 +204,11 @@ def panel() -> list[dict]:
                 idle.append('제작 프로필이 B일 때만 쓰여요')
             if spec.needs_genres and not genres_on:
                 idle.append('장르별 구성이 켜져 있어야 쓰여요')
+            if spec.key == 'autopilot_rounds':
+                if not pipeline_v2:
+                    idle.append('개편 구조를 켜면 쓰여요')
+                if profile_b:
+                    idle.append('제작 프로필 B에서는 독립 검증을 써요')
             row = rows.get(spec.key) if source == 'admin' else None
             items.append({
                 'spec': spec, 'value': value, 'source': source, 'idle': ' · '.join(idle),

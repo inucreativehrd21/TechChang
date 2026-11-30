@@ -343,6 +343,11 @@ class Command(BaseCommand):
             # 기준 미달이면 — 보류든 수정 요청이든 — 자동으로 MAX_AUTO_REVISIONS 번까지 다시 쓴다.
             # 편집장 지적·팩트체크·평론을 함께 물려 준다. 그 뒤로는 사람이 /lab/admin/ 에서 지시한다.
             max_rev = P.MAX_AUTO_REVISIONS + (1 if prepare and profile() != 'b' else 0)
+            from office import autopilot
+            if autopilot.enabled() and not dry:
+                # 개편 구조: 보완은 별도 실행(운영자 재작성과 같은 검증 경로·자기 예산)으로 넘긴다. 이 실행 안의
+                # 패치 보완은 첫 실행 43%에서 예산 부족으로 시작도 못 했다(2026-11-30, 28회 중 12회).
+                max_rev = 0
             hold = P.early_hold(qa, check) if profile() == 'b' and qa['verdict'] in ('minor', 'major') else ''
             if hold:
                 # 수정 1회로 수렴할 가망이 낮으면 수정·재검증에 구독 한도를 쓰지 않고 운영자 검수로 넘긴다
@@ -510,7 +515,10 @@ class Command(BaseCommand):
                 why = '발행 생략(--no-publish)' if qa['verdict'] == 'accept' else '운영자 검수 대기'
                 rec('lead', 'hold', f'보류({qa["verdict"]}, {qa["score"]}점): {subject} — {why}')
                 out(self.style.WARNING(f'보류 [{label}] {subject} — /lab/admin/ 에서 검수'))
-                if slot is not None and qa['verdict'] != 'accept':
+                queued = autopilot.start(draft) if qa['verdict'] != 'accept' else None
+                if queued:
+                    rec('lead', 'hold', '첫 심사 지적을 자동 보완으로 이어서 고쳐요. 끝나면 결과를 알려 드려요.')
+                elif slot is not None and qa['verdict'] != 'accept':
                     S.alert_not_ready(draft, label, f'심사를 통과하지 못했습니다({qa["score"]}점)')
 
             # 이번에 쌓인 활동 기록을 공개용 말투로 다듬어 둔다. 연구실 페이지가 폴링하므로

@@ -157,3 +157,26 @@ class SeriesStatsOnlyTests(SimpleTestCase):
         qa = {'must_fix': [{'where': '리드', 'problem': '버전 구분',
                             'fix': "'최신 정식 버전은 6.1.2이며, 이 글은 지원 중인 LTS인 5.2 문서를 기준으로 한다'를 넣으세요."}]}
         self.assertEqual(R.flag_numbers(qa, PACK), 0)
+
+
+class DerivedArithmeticTests(SimpleTestCase):
+    """2026-11-30 #76: 편집장이 요구한 계산 줄을 수치 잠금이 지워 '1.\n2.\n3.' 빈 목록이 남았다."""
+    BASE = '- 기존 대상자 30명과 신규채용 2명이라면 도입 지원 월 50만 원, 신규채용 월 80만 원입니다.\n'
+    PACK = '[운영자 확인] 도입 지원 월 50만 원, 20~49인 신규채용 월 80만 원. 월 합계 1,660만 원'
+
+    def test_checked_calculation_lines_survive_lock(self):
+        cand = ('1. 도입 지원: 30명×월 50만 원=월 1,500만 원\n2. 신규채용 지원: 2명×월 80만 원=월 160만 원\n'
+                '3. 월 합계: 1,500만 원+160만 원=월 1,660만 원\n')
+        new, dropped = P.lock_numbers(cand, self.PACK, baseline=self.BASE)
+        self.assertEqual((new, dropped), (cand, []))
+
+    def test_wrong_arithmetic_and_unverified_operand_are_still_locked(self):
+        wrong = '1. 도입 지원: 30명×월 50만 원=월 1,800만 원\n'
+        self.assertIn('1,800', [n for n, _ in E.unmatched(wrong, self.PACK)])
+        made_up = '1. 도입 지원: 30명×월 70만 원=월 2,100만 원\n'
+        self.assertIn('70', [n for n, _ in E.unmatched(made_up, self.PACK)])
+
+    def test_dropped_numbered_item_leaves_no_bare_marker(self):
+        text, removed = E.drop_sentences('1. 도입 지원은 월 999만 원입니다.\n2. 다음 항목이에요.\n', ['999'])
+        self.assertEqual(text.strip(), '2. 다음 항목이에요.')
+        self.assertEqual(len(removed), 1)

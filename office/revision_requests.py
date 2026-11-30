@@ -46,7 +46,9 @@ already_resolved는 앞선 판에서 이미 해결한 지적이에요. 그 해�
 VERIFY_RULE = '''작성자와 독립적으로 관리자 수정 요청이 반영됐는지 검사해요. 원래 요청 전체를 읽고
 요구 목록에 빠진 요구, 일부만 수행한 요구, 수정 과정에서 사라진 근거·예제·조건을 찾아요.
 원래 요청이 기존 심사·팩트체크 지적을 참조하면 referenced_feedback에 있는 실제 지적도 함께 대조해요.
-특정 부분만 수정하라는 요청에는 참조 지적 전체를 추가 요구로 강제하지 않아요.
+특정 부분만 수정하라는 요청에는 참조 지적 전체를 추가 요구로 강제하지 않아요. 단, referenced_feedback 항목에
+kind가 있으면 운영자가 이번 요청에 포함하라고 직접 고른 지적이에요. 그 지적은 요청 문장과 관계없이 요청 범위이고,
+그 지적을 고치려고 바뀐 부분은 unrelated_changes가 아니에요(작성 규칙과 같은 기준).
 작성자의 완료 주장을 믿지 말고 수정 전후 본문을 대조해요. 새 취향이나 점수 기준을 추가하지 않아요.
 출력 JSON:
 {"coverage_complete": true, "missing_requests": [],
@@ -67,6 +69,7 @@ followup_review_notes가 있으면 관리자 요청 반영 뒤 파이프라인�
 
 
 MAX_REQUIREMENTS = 24
+SCORE_TOLERANCE = 5     # 루브릭 한 칸(심층성·근거 가중 0.25 × 20점)
 MAX_SELECTED_FEEDBACK = 20
 KIND_LABEL = {'must_fix': '필수 수정', 'fact': '팩트체크', 'suggestion': '편집 제안',
               'regressed': '회귀', 'keep': '사라진 강점'}
@@ -204,7 +207,7 @@ class RevisionRequests:
         self.allow_followup(notes)
         from common.services.claude import call_tags
         from . import live
-        live.mark('revise', self.writer, self.draft.topic)
+        live.mark('refine', self.writer, self.draft.topic)
         with call_tags(stage='revision_repair', attempt=self.quality_attempt):
             value = ask_agent_json(self.writer, EDIT_RULE+'\n'+json.dumps({
                 **self._data(subject, content), 'guidance': self.guide,
@@ -477,8 +480,16 @@ class RevisionRequests:
         previous_score, score = self.qa.get('score'), qa.get('score')
         if type(previous_score) in (int, float) and type(score) not in (int, float):
             reasons.append('새 심사 점수가 없어 품질 보존을 확인할 수 없어요.')
+        tolerated = False
         if type(previous_score) in (int, float) and type(score) in (int, float) and score < previous_score:
-            reasons.append(f'심사 점수가 {previous_score}→{score}점으로 내려가 기존 원고를 유지했어요.')
+            # 점수는 판마다 루브릭 한 칸(최대 5점)씩 흔들린다. 남은 필수 수정이 줄었으면 그 폭의 하락은 개선으로 본다.
+            # 2026-11-30 #75: 필수 수정 2건→0건·팩트체크 통과 후보가 '88→86' 하나로 버려졌다.
+            from .review_protocol import must_fix_items, unresolved
+            open_before = len(must_fix_items(self.qa)) + unresolved(self.qa)
+            open_after = len(must_fix_items(qa)) + unresolved(qa)
+            tolerated = open_after < open_before and previous_score - score <= SCORE_TOLERANCE
+            if not tolerated:
+                reasons.append(f'심사 점수가 {previous_score}→{score}점으로 내려가 기존 원고를 유지했어요.')
         new_fatal = set(qa.get('fatal') or []) - set(self.qa.get('fatal') or [])
         if new_fatal:
             reasons.append('새 치명 결함: '+', '.join(sorted(new_fatal)))
@@ -490,6 +501,12 @@ class RevisionRequests:
         from .quality import meta_notes
         if set(meta_notes(content)) - set(meta_notes(self.content)):
             reasons.append('수정 후 본문에 작성 메모가 새로 생겼어요.')
+        from . import lint
+        if lint.enabled():
+            new_lint = lint.blocking_kinds(content) - lint.blocking_kinds(self.content)
+            if new_lint:
+                reasons.append('수정 후 원고 점검기 결함이 새로 생겼어요: '
+                               + ' / '.join(m for m in lint.blocking(content) if m)[:400])
         pairwise = None if reasons else self._pairwise(subject, content)
         if pairwise and pairwise['winner'] == 'a':
             reasons.append('나란히 비교(순서 바꿔 두 번)에서 두 번 모두 기존 원고가 낫다고 판정했어요: '
@@ -497,7 +514,8 @@ class RevisionRequests:
         self.report = {**report, 'status': 'retained' if reasons else 'adopted', 'reasons': reasons,
                        **({'pairwise': pairwise} if pairwise else {}),
                        'verified': report['verified'] and all(r['met'] is True for r in deferred),
-                       'previous_score': previous_score, 'candidate_score': score}
+                       'previous_score': previous_score, 'candidate_score': score,
+                       **({'score_tolerated': True} if tolerated else {})}
         from .run_context import current
         context = current()
         self.stages.record('revision_decision', 'editor', {

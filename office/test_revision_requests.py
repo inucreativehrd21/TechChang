@@ -435,3 +435,30 @@ class AdminRevisionFlowTests(TestCase):
         self.assertContains(response, '미채택 보완본 보기')
         self.assertContains(response, '&lt;script&gt;candidateSecret()&lt;/script&gt;')
         self.assertNotContains(response, '<script>candidateSecret()</script>')
+
+
+@patch.dict('os.environ', {'OFFICE_PAIRWISE_GUARD': '0', 'OFFICE_TITLE_LAB': '0'})
+class ScoreToleranceTests(SimpleTestCase):
+    """2026-11-30 #75: 필수 수정 2건→0건 후보가 '88→86' 하나로 버려졌다."""
+    def session(self):
+        draft = SimpleNamespace(subject='기존 제목', content=BEFORE, check_report={'verdict': 'pass'},
+            qa_report={'score': 88, 'must_fix': [{'where': '도입', 'problem': '범위 안내 중복'},
+                                                 {'where': '방법', 'problem': '첫 단계 누락'}]},
+            chart_path='', chart_note='', revisions=2, STATUS_HOLD='hold', save=Mock(), admin_note='')
+        session = RevisionRequests(draft, NOTE, 'hrd', Mock())
+        session.commit = nullcontext
+        session._parse(plan())
+        return session
+
+    @patch('office.revision_requests.ask_agent_json', return_value=verified())
+    def test_small_drop_with_fewer_must_fix_is_adopted(self, ask):
+        qa = {'score': 86, 'fatal': [], 'must_fix': []}
+        self.assertTrue(self.session().finish('기존 제목', AFTER, qa, {'verdict': 'pass'}))
+        self.assertTrue(qa['admin_revision']['score_tolerated'])
+
+    @patch('office.revision_requests.ask_agent_json', return_value=verified())
+    def test_large_drop_or_no_fewer_must_fix_is_retained(self, ask):
+        for qa in ({'score': 80, 'fatal': [], 'must_fix': []},
+                   {'score': 86, 'fatal': [], 'must_fix': [{'where': 'a', 'problem': 'b'}, {'where': 'c', 'problem': 'd'}]}):
+            with self.subTest(score=qa['score']):
+                self.assertFalse(self.session().finish('기존 제목', AFTER, qa, {'verdict': 'pass'}))

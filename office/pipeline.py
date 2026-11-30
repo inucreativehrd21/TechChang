@@ -932,6 +932,9 @@ def precheck_draft(content: str, pack: str = '', genre: str | None = None) -> li
     loose = E.unmatched(content, pack)
     if loose:
         issues.append(E.note_line(loose))
+    from . import lint
+    if lint.enabled():
+        issues += lint.findings(content)
     return issues
 
 
@@ -1358,6 +1361,12 @@ def step_review(subject: str, content: str, check: dict, chart_rel: str,
         qa['must_fix'] += [{'where': '코드 예제 실행', 'problem': f,
                             'fix': '실행 확인 결과의 실제 값으로 기대값을 고치거나 코드를 고치세요. 확인하지 않은 값은 쓰지 마세요.',
                             'done_when': '같은 테스트가 실행 확인에서 통과'} for f in code_failures(verified)]
+    from . import lint
+    if lint.enabled():
+        # 코드로 판별되는 결함 — 모델이 놓쳐도 필수 수정(차단), 넓은 규칙은 제안(경고)
+        qa['must_fix'] += [{'where': '원고 점검기', 'problem': f, 'fix': '', 'done_when': '원고 점검기 통과'}
+                           for f in lint.blocking(content)]
+        qa['suggestions'] = list(qa.get('suggestions') or []) + lint.warnings(content)
     R.require_check(qa, check, content, subject)
     return R.finalize(qa, previous)
 

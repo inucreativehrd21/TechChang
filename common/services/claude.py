@@ -127,6 +127,7 @@ def ask(
            # 보낸 프롬프트 크기 — 입력 토큰이 이보다 훨씬 크면 도구 결과(웹 열람)가 맥락을 불린 거예요(토큰 관찰)
            'prompt_chars': len(prompt or '') + len(system or '')}
     started = time.monotonic()
+    allow_codex = allow_codex and _codex_allowed.get()
     # 기본값이 아닐 때만 넘긴다 — 기존 호출·테스트의 _cli_ask(prompt, system=, model=) 형태를 유지
     cli_extra = {'timeout': timeout} if timeout else {}
     if tools:
@@ -236,6 +237,22 @@ def call_tags(**tags):
         yield
     finally:
         _call_tags.reset(token)
+
+
+_codex_allowed: contextvars.ContextVar[bool] = contextvars.ContextVar('claude_codex_allowed', default=True)
+
+
+@contextmanager
+def codex_blocked():
+    """블록 안의 ask()는 Codex 구독으로 넘기지 않는다 — Claude 한도면 ProviderUnavailable 로 멈춘다.
+
+    연구실 재작성(개편 구조)이 쓴다: 같은 원고를 Claude 와 Codex 가 번갈아 판정하면 기준이 달라 비교가 무의미했다
+    (2026-11-30 #75: Claude 팩트체크 확인 필요 0건이던 본문이 30분 뒤 Codex 폴백에서 10건)."""
+    token = _codex_allowed.set(False)
+    try:
+        yield
+    finally:
+        _codex_allowed.reset(token)
 
 
 @contextmanager

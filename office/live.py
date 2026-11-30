@@ -22,21 +22,24 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-STEPS = ['meeting', 'decision', 'brief', 'draft', 'check', 'critique', 'chart', 'review', 'publish']
+# 'refine'(자동 보완)은 개편 구조(pipeline_v2)의 공개 화면에만 있는 칸 — 스위치를 끄면 mark() 가 'draft' 로 접는다
+STEPS = ['meeting', 'decision', 'brief', 'draft', 'check', 'critique', 'chart', 'review', 'refine', 'publish']
 STEP_LABEL = {
     'meeting': '편집회의', 'decision': '운영자 결정', 'brief': '기획', 'draft': '집필', 'check': '검증',
-    'critique': '평론', 'chart': '시각화', 'review': '편집 심사', 'publish': '발행',
+    'critique': '평론', 'chart': '시각화', 'review': '편집 심사', 'refine': '자동 보완', 'publish': '발행',
 }
 STEP_VERB = {
     'meeting': '편집회의를 하고 있습니다', 'brief': '집필 의뢰서를 쓰고 있습니다', 'draft': '원고를 쓰고 있습니다',
     'check': '수치와 출처를 확인하고 있습니다', 'critique': '독자 입장에서 읽고 있습니다',
     'chart': '도표를 만들고 있습니다', 'review': '편집 심사를 하고 있습니다', 'publish': '칼럼을 발행했습니다',
+    'refine': '심사 지적을 반영해 원고를 다듬고 있습니다',
 }
 # 내부 단계 → 공개 단계
 STAGE_TO_STEP = {
     'brief': 'brief', 'draft': 'draft', 'fix': 'draft', 'revise': 'draft', 'editor_revise': 'draft',
     'precheck': 'check', 'check': 'check', 'recheck': 'check', 'reverify': 'check',
     'critique': 'critique', 'chart': 'chart', 'review': 'review', 'publish': 'publish', 'meeting': 'meeting',
+    'refine': 'refine',
 }
 TOPIC_LABEL = {'hrd': 'HRD', 'data': '데이터분석', 'coding': '프로그래밍'}
 
@@ -77,6 +80,10 @@ def _read() -> dict:
 def mark(stage: str, agent: str = '', topic: str = '') -> None:
     """단계 시작을 알린다. stage 는 내부 단계명(fix·recheck 등)도 받는다."""
     step = STAGE_TO_STEP.get(stage, stage)
+    if step == 'refine':
+        from . import switches as SW
+        if not SW.get('pipeline_v2'):
+            step = 'draft'          # 이전 화면에는 '자동 보완' 칸이 없다
     if step not in STEPS:
         return
     prev = _read()

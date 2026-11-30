@@ -565,6 +565,10 @@ def draft_revise(request, draft_id):
     reopened = set(request.POST.getlist('reopen'))
     picked |= reopened            # '다시 열기'는 그 해결 지적을 이번 재작성에 넣겠다는 뜻이에요
     title_pick = request.POST.get('title_pick', '').strip()
+    if request.POST.get('scope') == 'title':
+        # 제목만 바꾸는 요청 — 기본 체크된 지적이 함께 가면 작성자는 본문을 고치고 검증자는 '무관한 변경'으로
+        # 막았다(2026-11-30 #76: 85·84점 후보 폐기). 지적은 넘기지 않는다.
+        picked, reopened = set(), set()
     with transaction.atomic():
         draft = ColumnDraft.objects.select_for_update().get(pk=draft_id)
         busy = guard(draft, '재요청')

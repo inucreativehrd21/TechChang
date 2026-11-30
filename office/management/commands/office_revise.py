@@ -51,7 +51,12 @@ class Command(BaseCommand):
         try:
             from office.editorial import use_track
             track = ColumnDraft.objects.filter(pk=opts['draft']).values_list('column_track', flat=True).first() or ''
-            with use_track(track):
+            from common.services.claude import codex_blocked
+            from office import switches as SW
+            from office.model_router import profile
+            # 개편 구조: 재작성의 집필·검증·심사를 같은 제공자로 — Claude 한도면 Codex 로 넘기지 않고 멈춰 다시 시도한다
+            same_provider = SW.get('pipeline_v2') and profile() != 'b'
+            with use_track(track), (codex_blocked() if same_provider else nullcontext()):
                 return self._run(*args, **opts)
         finally:
             live.finish()
@@ -117,7 +122,7 @@ class Command(BaseCommand):
                 # 요청에 연결된 편집만 적용하고, 독립 검증으로 빠진 요구를 확인한다.
                 from office.revision_requests import RevisionRequests
                 genre = G.genre_for(topic_key, content=draft.content)
-                live.mark('revise', writer, topic_key)
+                live.mark('refine', writer, topic_key)
                 from common.management.commands.auto_write_series import selected_feedback
                 revision = RevisionRequests(draft, admin_note, writer, stages, selected=selected_feedback(opts.get('feedback')),
                     guide=G.structure(genre)+'\n'+P.writing_standard(topic_key, genre)
