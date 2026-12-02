@@ -2,18 +2,18 @@
 <!doctype html>
 <html lang="ko"><body style="margin:0;padding:24px;background:#f4f4f5;font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#18181b;">
 <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;">
-  <h1 style="margin:0 0 4px;font-size:20px;">회원 댓글 정리</h1>
+  <h1 style="margin:0 0 4px;font-size:20px;">회원 답변·댓글 정리</h1>
   <p style="margin:0 0 20px;font-size:13px;color:#71717a;">{{ start|date:"Y-m-d H:i" }} ~ {{ end|date:"Y-m-d H:i" }}{% if not include_staff %} · 운영진·연구팀 댓글 제외{% endif %}</p>
   {% if not total %}
-  <p style="margin:0;font-size:15px;">이 기간에 새 회원 댓글이 없어요.</p>
+  <p style="margin:0;font-size:15px;">이 기간에 새 회원 답변·댓글이 없어요.</p>
   {% else %}
   <table role="presentation" style="width:100%;border-collapse:collapse;margin-bottom:20px;">
     <tr>
-      <td style="padding:12px;background:#eef2ff;border-radius:8px;text-align:center;"><div style="font-size:22px;font-weight:700;color:#4f46e5;">{{ total }}</div><div style="font-size:12px;color:#3f3f46;">댓글</div></td>
+      <td style="padding:12px;background:#eef2ff;border-radius:8px;text-align:center;"><div style="font-size:22px;font-weight:700;color:#4f46e5;">{{ total }}</div><div style="font-size:12px;color:#3f3f46;">답변 {{ answers }} · 댓글 {{ comments }}</div></td>
       <td style="width:8px;"></td>
       <td style="padding:12px;background:#f4f4f5;border-radius:8px;text-align:center;"><div style="font-size:22px;font-weight:700;">{{ people }}</div><div style="font-size:12px;color:#3f3f46;">쓴 회원</div></td>
       <td style="width:8px;"></td>
-      <td style="padding:12px;background:#f4f4f5;border-radius:8px;text-align:center;"><div style="font-size:22px;font-weight:700;">{{ post_count }}</div><div style="font-size:12px;color:#3f3f46;">댓글이 달린 글</div></td>
+      <td style="padding:12px;background:#f4f4f5;border-radius:8px;text-align:center;"><div style="font-size:22px;font-weight:700;">{{ post_count }}</div><div style="font-size:12px;color:#3f3f46;">글</div></td>
     </tr>
   </table>
   <p style="margin:0 0 24px;font-size:13px;color:#3f3f46;">많이 쓴 회원: {% for name, count in top %}{{ name }}({{ count }}건){% if not forloop.last %}, {% endif %}{% endfor %}</p>
@@ -22,8 +22,8 @@
     <a href="{{ post.url }}" style="font-size:15px;font-weight:700;color:#18181b;text-decoration:none;">{{ post.title }}</a>
     <span style="font-size:12px;color:#71717a;"> · 댓글 {{ post.comments|length }}건</span>
     {% for c in post.comments %}
-    <div style="margin-top:10px;padding:10px 12px;background:#fafafa;border-left:3px solid {% if c.on_answer %}#a1a1aa{% else %}#4f46e5{% endif %};border-radius:4px;">
-      <div style="font-size:12px;color:#71717a;margin-bottom:4px;"><b style="color:#3f3f46;">{{ c.author }}</b> · {{ c.at|date:"m.d H:i" }} · {% if c.on_answer %}답변에 단 댓글{% else %}글에 단 댓글{% endif %}{% if c.image %} · 이미지 첨부{% endif %} · <a href="{{ c.url }}" style="color:#4f46e5;">보기</a></div>
+    <div style="margin-top:10px;padding:10px 12px;background:#fafafa;border-left:3px solid {% if c.kind == '답변' %}#4f46e5{% else %}#a1a1aa{% endif %};border-radius:4px;">
+      <div style="font-size:12px;color:#71717a;margin-bottom:4px;"><b style="color:#3f3f46;">{{ c.author }}</b> · {{ c.at|date:"m.d H:i" }} · {{ c.kind }}{% if c.image %} · 이미지 첨부{% endif %} · <a href="{{ c.url }}" style="color:#4f46e5;">보기</a></div>
       <div style="font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">{{ c.text }}</div>
     </div>
     {% endfor %}
