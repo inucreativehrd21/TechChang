@@ -122,13 +122,16 @@ class MeetingDecisionReviewTests(TestCase):
         a.refresh_from_db()
         self.assertEqual((a.chosen_key, a.note), ('a', '다른 화면의 의견'))
 
-    def test_already_saved_unused_choice_can_be_reconsidered(self):
-        a = self.decisions[0]
+    def test_saved_choice_is_locked_once_decided(self):
+        # 2026-12-02 운영자 요청: 한 번 정한 안건은 다시 풀리지 않는다(예전엔 쓰이기 전까지 다시 고를 수 있었다).
+        a, b = self.decisions[0], self.decisions[1]
         self.post(self.payload({a.pk: 'a'}))
         response, _ = self.post(self.payload({a.pk: 'b'}, {a.pk: '대안의 한계를 더 살펴봐요.'}))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 409)
         a.refresh_from_db()
-        self.assertEqual(a.chosen_key, 'b')
+        self.assertEqual((a.chosen_key, a.note), ('a', ''))
+        response, _ = self.post(self.payload({b.pk: 'a'}))      # 아직 정하지 않은 안건은 그대로 정할 수 있다
+        self.assertEqual(response.status_code, 302)
 
     def test_used_or_in_production_choice_is_locked_including_legacy_endpoint(self):
         a = self.decisions[0]
