@@ -1105,7 +1105,9 @@ def _check_body(subject, content, recent, verified, exclude_question_id, previou
                                extra=similarity_block(content, exclude_question_id=exclude_question_id)
                                + link_block(links), web_tools=WEB_TOOLS)
     else:
-        scope = scope_check(subject, content, previous_content, previous) if profile() == 'b' else None
+        # 변경분만 검증: B 는 늘, 개편 구조(v2)는 재작성 회차가 직전 검증을 넘길 때(previous) — 보수적 조건은 scope_check
+        delta_ok = profile() == 'b' or (previous is not None and delta_check_enabled())
+        scope = scope_check(subject, content, previous_content, previous) if delta_ok else None
         checked_content = scope['content'] if scope else content
         check = ask_agent_json('checker', CHECK_PROMPT.format(
             titles='\n'.join(f'- {t}' for t in recent) or '(없음)', subject=subject, content=checked_content,
@@ -1128,6 +1130,11 @@ def _check_body(subject, content, recent, verified, exclude_question_id, previou
     if not in_worker():
         ledger.record(check)
     return check
+
+
+def delta_check_enabled() -> bool:
+    from . import switches as SW
+    return bool(SW.get('pipeline_v2'))
 
 
 def verification_hash(content: str) -> str:

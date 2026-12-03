@@ -175,3 +175,61 @@ class ObservatoryBoardTests(TestCase):
         self.assertIn('data-layout="v1"', old)
         self.assertNotIn('data-agent="autopilot"', old)
         self.assertIn('전문 검토', old)                     # 이전 4단 트리의 단 이름 그대로
+
+
+@mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1', 'OFFICE_MODEL_PROFILE': 'a'})
+class LeanRewriteTests(SimpleTestCase):
+    """2026-12-03 토큰 누수 대응 — 바뀐 문단만 팩트체크, 보완·검증 프롬프트에서 본문 두 벌·보고서 전문 빼기."""
+    FILL = '\n\n'.join(f'{n}번째 설명 문단이에요. 이 문단은 바뀌지 않아요.' for n in range(3, 9))
+    BEFORE = '첫 문단이에요.\n\n둘째 문단이에요.\n\n' + FILL + '\n\n끝 문단에 확인된 수치 30%가 있어요.'
+    AFTER = BEFORE.replace('첫 문단이에요.', '첫 문단을 고쳤어요.')
+
+    def test_profile_a_rewrite_checks_only_changed_paragraphs(self):
+        from office.delta_review import scope_check
+        previous = {'verdict': 'pass', 'subject': '제목',
+                    'claims': [{'claim': '끝 문단에 확인된 수치 30%가 있어요', 'status': 'verified'}]}
+        scope = scope_check('제목', self.AFTER, self.BEFORE, previous)
+        self.assertIsNotNone(scope)
+        self.assertIn('첫 문단을 고쳤어요', scope['content'])
+        self.assertNotIn('끝 문단', scope['content'])                 # 바뀌지 않은 문단은 다시 검증하지 않는다
+        self.assertEqual([c['claim'] for c in scope['preserved']], ['끝 문단에 확인된 수치 30%가 있어요'])
+        self.assertIsNone(scope_check('제목', self.AFTER, self.BEFORE, {**previous, 'verdict': 'revise'}))  # 직전 미통과면 전체
+
+    def test_repair_and_verify_prompts_drop_second_body_and_full_reports(self):
+        from types import SimpleNamespace
+        from office.revision_requests import RevisionRequests
+        draft = SimpleNamespace(subject='제목', content=self.BEFORE, topic='hrd', qa_report={'score': 80}, check_report={'verdict': 'pass'},
+                                chart_path='', chart_note='', revisions=0, STATUS_HOLD='hold', save=mock.Mock(), admin_note='')
+        s = RevisionRequests(draft, '첫 문단을 고쳐 주세요.', 'hrd', mock.Mock())
+        self.assertTrue(s.lean)
+        data = s._data('제목', self.AFTER, before=False, diff=True)
+        self.assertNotIn('before', data)
+        self.assertIn('+첫 문단을 고쳤어요.', data['diff'])
+        self.assertIn('-첫 문단이에요.', data['diff'])
+        s.requirements = [{'id': 'R1', 'request': '첫 문단 수정', 'done_when': '고침', 'kind': 'body'}]
+        with mock.patch('office.revision_requests.ask_agent_json', return_value={}) as ask:
+            s.repair('제목', self.AFTER, {'score': 78, 'must_fix': [{'where': '도입', 'problem': '모호'}]},
+                     {'verdict': 'pass', 'claims': []})
+        sent = ask.call_args.args[1]
+        self.assertNotIn('baseline_review', sent)
+        self.assertNotIn('"before"', sent)
+        self.assertIn('[도입] 모호', sent)
+
+    def test_web_budget_only_in_v2(self):
+        from office.evidence import _web_budget
+        self.assertIn('WebFetch 2회', _web_budget())
+        with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'}):
+            self.assertEqual(_web_budget(), '')
+
+    def test_first_run_blocks_codex_in_v2(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from common.services import claude
+        seen = []
+        with mock.patch('office.management.commands.office_publish.Command._handle_one',
+                        side_effect=lambda *a, **k: seen.append(claude._codex_allowed.get())):
+            call_command('office_publish', '--topic', 'hrd', '--track', 'research', stdout=StringIO())
+            with mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '0'}):
+                call_command('office_publish', '--topic', 'hrd', '--track', 'research', stdout=StringIO())
+        self.assertEqual(seen, [False, True])
+

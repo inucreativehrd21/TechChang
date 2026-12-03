@@ -27,6 +27,7 @@ cron (예약 공개 — office/schedule.py):
 import json
 import time
 
+from contextlib import nullcontext
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -90,7 +91,14 @@ class Command(BaseCommand):
         for track in tracks:
             self.stdout.write(f"{LABELS[track]} — 제작 확인")
             try:
-                self._handle_one(*args, **{**opts, 'track': track})
+                from common.services.claude import codex_blocked
+                from office import switches as SW
+                from office.model_router import profile
+                # 개편 구조: 첫 제작도 한 제공자로 판정한다. 2026-12-03 토큰 집계에서 Codex 폴백 호출이 같은 일에
+                # Claude 의 3~6배(설계도·팩트체크 호출당 35만~46만)를 썼다. Claude 한도면 멈추고 13·22·4시 재시도가 잇는다.
+                same = bool(SW.get('pipeline_v2')) and profile() != 'b'
+                with (codex_blocked() if same else nullcontext()):
+                    self._handle_one(*args, **{**opts, 'track': track})
             except Exception as exc:
                 if len(tracks) == 1:
                     raise

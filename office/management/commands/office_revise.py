@@ -135,10 +135,21 @@ class Command(BaseCommand):
                 subject, content = candidate
                 rec(writer, 'revise', f'요청별 편집 후보 검증: {subject} ({P.body_length(content)}자)')
 
+            # 개편 구조(v2): 회차마다 원고 전체를 다시 재지 않는다 — 바뀐 문단만 팩트체크하고(office.delta_review,
+            # 링크·코드가 바뀌거나 직전 검증이 통과가 아니면 전체), 평론은 첫 심사 것을 둔다. 2026-12-03 토큰 집계:
+            # 재작성 입력의 30%가 회차별 전체 팩트체크, 14%가 회차별 평론이었다(평론은 매번 새 지적도 만들었다).
+            from office import switches as SW
+            from office.model_router import profile as _profile
+            lean = bool(SW.get('pipeline_v2')) and _profile() != 'b'
+            last = {'check': prev_check or None, 'content': draft.content}
+            from common.services.claude import call_tags
+
             def evaluate(subject, content):
                 nonlocal pack
                 # 2) 팩트체크
-                check = P.step_check(subject, content, recent, verified=pack)
+                delta = {'previous': last['check'], 'previous_content': last['content']} if lean else {}
+                check = P.step_check(subject, content, recent, verified=pack, **delta)
+                checked = content
                 stages.record('check', 'checker', check)
                 bad = [c for c in check.get('claims', []) if c.get('status') in P.BAD_CLAIMS]
                 rec('checker', 'check', f"팩트체크 {check.get('verdict')}: 확인 필요 {len(bad)}건")
@@ -178,15 +189,23 @@ class Command(BaseCommand):
                     keywords = P.headline_keywords((draft.decision.chosen or {}) if draft.decision else {})
                     subject, _why = P.step_headline(subject, content, keywords=keywords, recent=recent)
                 if check.get('subject') != subject or check.get('verification_hash') != P.verification_hash(content):
-                    check = P.step_check(subject, content, recent, verified=pack)
+                    delta = {'previous': check, 'previous_content': checked} if lean else {}
+                    check = P.step_check(subject, content, recent, verified=pack, **delta)
                     stages.record('recheck', 'checker', check)
+                last.update(check=check, content=content)
 
                 # 4) 재심
-                critique = P.step_critique(subject, content)
-                rec('critic', 'critique', f"평론 {critique['verdict']} · 지적 {len(critique.get('issues') or [])}건: "
-                                          f"{critique.get('reason', '')[:100]}")
-                qa = P.step_review(subject, content, check, chart_rel, visual_report, critique, verified=pack,
-                                   previous=draft.qa_report or None, previous_content=draft.content)
+                if lean:
+                    critique = None
+                    rec('critic', 'critique', '재작성 회차라 평론은 첫 심사 것을 유지하고 편집 심사만 다시 받아요.')
+                else:
+                    with call_tags(stage='critique'):
+                        critique = P.step_critique(subject, content)
+                    rec('critic', 'critique', f"평론 {critique['verdict']} · 지적 {len(critique.get('issues') or [])}건: "
+                                              f"{critique.get('reason', '')[:100]}")
+                with call_tags(stage='review'):          # 토큰 탭이 심사 호출을 요구 검증으로 잘못 세지 않게
+                    qa = P.step_review(subject, content, check, chart_rel, visual_report, critique, verified=pack,
+                                       previous=draft.qa_report or None, previous_content=draft.content)
                 return subject, content, qa, check, chart_rel, chart_note
 
             while True:

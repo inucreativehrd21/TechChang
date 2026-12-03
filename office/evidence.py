@@ -310,6 +310,16 @@ def _check_item(c: dict) -> dict:
     return c
 
 
+def _web_budget() -> str:
+    """개편 구조: 근거 확인 호출의 웹 왕복 상한. 2026-12-03 집계에서 설계도 확인 한 호출이 46턴·입력 49.5만 토큰까지 갔다
+    (턴마다 맥락 전체를 다시 보낸다). 하드 상한(--max-turns)은 묶음 전체를 실패시켜 확인한 주장까지 잃으므로 지시로 둔다."""
+    from . import switches as SW
+    if not SW.get('pipeline_v2'):
+        return ''
+    return ('\n\n[웹 사용 상한] 주장 하나에 WebSearch 2회·WebFetch 2회까지만 써요. 그 안에 원문 문장을 찾지 못하면 '
+            '더 찾지 말고 unverifiable 로 두세요 — 이미 확인한 주장의 결과를 먼저 지켜요.')
+
+
 def gather(claims: list, *, ask_json, tools: tuple = (), extra: str = '') -> list[dict]:
     """주장 목록을 BATCH 개씩 나눠 동시에 확인한다. 반환: 판정 목록(입력 순서). 실패한 묶음은 unverifiable."""
     from .concurrency import fan_out
@@ -329,7 +339,7 @@ def gather(claims: list, *, ask_json, tools: tuple = (), extra: str = '') -> lis
                       + json.dumps(scope, ensure_ascii=False)) if strict else ''
         return lambda: ask_json('checker', GATHER_PROMPT.format(
             n=len(chunk), claims='\n'.join(f'{i}. {t}' for i, t in enumerate(chunk, 1)),
-            extra=f'{extra}\n\n' if extra else '') + (C.RULE if strict else '') + scope_hint,
+            extra=f'{extra}\n\n' if extra else '') + (C.RULE if strict else '') + scope_hint + _web_budget(),
             max_tokens=5000, tools=tools)
 
     outcomes = fan_out({str(i): task(ch) for i, ch in enumerate(chunks)}, workers=2 if strict else None)

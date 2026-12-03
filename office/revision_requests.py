@@ -68,6 +68,10 @@ followup_review_notes가 있으면 관리자 요청 반영 뒤 파이프라인�
 '''
 
 
+# 개편 구조에서 요구 검증은 수정 전 본문 대신 diff 를 받는다 — 지운 근거도 diff 의 '-' 줄로 보인다.
+LEAN_VERIFY_NOTE = ("\nbefore 본문 대신 diff(수정 전→후, 첫 줄은 제목)를 줘요. '-'는 지운 줄, '+'는 새 줄이에요. "
+                    'unrelated_changes·regressions 는 diff 에서 판정하고, evidence 는 after 본문에서 그대로 인용해요.\n')
+
 MAX_REQUIREMENTS = 24
 SCORE_TOLERANCE = 5     # 루브릭 한 칸(심층성·근거 가중 0.25 × 20점)
 MAX_SELECTED_FEEDBACK = 20
@@ -183,6 +187,11 @@ class RevisionRequests:
             self.report['selected_feedback'] = [dict(r, label=KIND_LABEL[r['kind']]) for r in self.references]
         self.cached_verification = None
         self.candidate = None
+        # 개편 구조(v2): 수정 전 본문 대신 바뀐 부분(diff)을, 보완 지시엔 보고서 전문 대신 남은 문제만 넘긴다
+        # (2026-12-03 토큰 집계: 보완 프롬프트 중앙값 6.6만 자 — 본문 두 벌 + 심사·팩트체크·기준 심사 JSON 전부).
+        from . import switches as SW
+        from .model_router import profile
+        self.lean = bool(SW.get('pipeline_v2')) and profile() != 'b'
         self.followup = []
         self.quality_attempt = 0
         self.finds = []
@@ -208,15 +217,24 @@ class RevisionRequests:
         from common.services.claude import call_tags
         from . import live
         live.mark('refine', self.writer, self.draft.topic)
+        if self.lean:
+            from .pipeline import check_text
+            report = {'reasons': self.report.get('reasons') or [],
+                      'unmet': [{k: r.get(k) for k in ('id', 'request', 'reason')}
+                                for r in self.report.get('items') or [] if r.get('met') is False]}
+            extra = {'final_verification': report,
+                     'current_review': {'score': qa.get('score'), 'must_fix': revision_notes(qa)},
+                     'fact_check': check_text(check)}
+        else:
+            extra = {'final_verification': self.report, 'current_review': qa, 'fact_check': check,
+                     'baseline_review': {k: v for k, v in self.qa.items() if k != 'admin_revision'}}
         with call_tags(stage='revision_repair', attempt=self.quality_attempt):
             value = ask_agent_json(self.writer, EDIT_RULE+'\n'+json.dumps({
-                **self._data(subject, content), 'guidance': self.guide,
+                **self._data(subject, content, before=not self.lean), 'guidance': self.guide,
                 'repair_instructions': 'after 원고 위에서 아래 미이행·품질 하락만 보완해요. '
                     '완료한 요구·근거·예제·조건을 유지해요. requirements는 주어진 목록을 그대로 반환해요. '
                     'find는 after 본문에서 찾아요. 점수만 높이려 의미를 바꾸지 않아요.',
-                'final_verification': self.report, 'current_review': qa, 'fact_check': check,
-                'baseline_review': {k: v for k, v in self.qa.items() if k != 'admin_revision'},
-                'minimum_score': self.qa.get('score')}, ensure_ascii=False),
+                **extra, 'minimum_score': self.qa.get('score')}, ensure_ascii=False),
                 max_tokens=24000, tools=WEB_TOOLS)
         try:
             candidate = self._parse(value, base=(subject, content), fixed_requirements=True)
@@ -262,11 +280,16 @@ class RevisionRequests:
                 raise ValueError('수정 작업 중 원고가 달라졌어요. 다른 편집 결과를 덮어쓰지 않아요.')
             yield
 
-    def _data(self, subject, content):
+    def _data(self, subject, content, *, before=True, diff=False):
         data = {'original_request': self.note, 'requirements': self.requirements,
                 'referenced_feedback': self.references,
-                'before': {'title': self.subject, 'content': self.content},
                 'after': {'title': subject, 'content': content}}
+        if before:
+            data['before'] = {'title': self.subject, 'content': self.content}
+        if diff:
+            data['diff'] = '\n'.join(difflib.unified_diff(
+                [self.subject] + self.content.splitlines(), [subject] + content.splitlines(),
+                'before', 'after', n=1, lineterm=''))
         from .revision_ledger import guidance
         data.update(guidance(self.ledger, self.content))
         if self.followup:
@@ -365,8 +388,9 @@ class RevisionRequests:
         # (2026-11-13 #59·#60: reason 은 멀쩡한데 evidence 가 전부 빈 문자열). 요구 수에 맞춰 늘린다.
         verify_tokens = max(5000, 900 * len(self.requirements))
         with call_tags(stage='revision_verify'):
-            raw = ask_agent_json('editor', VERIFY_RULE+'\n'+json.dumps(self._data(subject, content), ensure_ascii=False),
-                                 max_tokens=verify_tokens)
+            rule = VERIFY_RULE + (LEAN_VERIFY_NOTE if self.lean else '')
+            data = self._data(subject, content, before=not self.lean, diff=self.lean)
+            raw = ask_agent_json('editor', rule+'\n'+json.dumps(data, ensure_ascii=False), max_tokens=verify_tokens)
         reasons, items = [], []
         if not isinstance(raw, dict):
             raw = {}
