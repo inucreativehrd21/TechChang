@@ -233,3 +233,59 @@ class LeanRewriteTests(SimpleTestCase):
                 call_command('office_publish', '--topic', 'hrd', '--track', 'research', stdout=StringIO())
         self.assertEqual(seen, [False, True])
 
+
+class LimitResumeTests(TestCase):
+    """2026-12-03: 관리자 재작성이 Claude 한도로 멈추면 기록된 리셋 시각 5분 뒤에 같은 요청을 잇는다."""
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from office.models import AiProviderState
+        self.now = timezone.now()
+        self.admin = User.objects.create_superuser('admin', '', 'x')
+        self.draft = ColumnDraft.objects.create(topic='hrd', subject='제목', content='본문', status='hold')
+        self.args = ['office_revise', '--draft', str(self.draft.pk), '--note', '도입을 고쳐 주세요.', '--by', 'admin',
+                     '--feedback', 'E1']
+        self.reset = self.now + timedelta(hours=2)
+        AiProviderState.objects.create(provider='claude', failure_kind='limit', retry_at=self.reset,
+                                       reason='usage limit · resets 3pm (Asia/Seoul)')
+
+    def failed_job(self, via='admin', started=None):
+        job = JobRequest.objects.create(kind=JobRequest.KIND_RERUN, args=self.args, label='재작성', draft=self.draft,
+                                        run_after=self.now, requested_via=via, requested_by=self.admin,
+                                        status='failed', started_at=started or self.now)
+        return job
+
+    def test_limit_failure_resumes_same_request_five_minutes_after_reset(self):
+        from datetime import timedelta
+        from office import resume
+        from office.models import WorkLog
+        job = self.failed_job()
+        resume.after_job(job)
+        new = JobRequest.objects.get(draft=self.draft, status='pending')
+        self.assertEqual((new.args, new.requested_via, new.requested_by), (self.args, 'admin', self.admin))
+        self.assertEqual(new.run_after, self.reset + timedelta(minutes=5))
+        self.assertTrue(new.note.startswith(resume.MARK))
+        self.assertTrue(WorkLog.objects.filter(draft=self.draft, text__contains='이어서 진행해요').exists())
+
+    def test_no_resume_without_active_limit_or_for_other_jobs_and_capped(self):
+        from datetime import timedelta
+        from office import resume
+        from office.models import AiProviderState
+        resume.after_job(self.failed_job(via='autopilot'))                   # 자동 보완은 autopilot 이 맡는다
+        resume.after_job(self.failed_job(started=self.reset + timedelta(minutes=1)))  # 리셋 뒤 시작한 작업의 실패는 한도 탓이 아니다
+        self.assertFalse(JobRequest.objects.filter(status='pending').exists())
+        for _ in range(resume.MAX_RESUMES + 1):
+            resume.after_job(self.failed_job())
+            JobRequest.objects.filter(status='pending').update(status='failed', active_key=None)
+        self.assertEqual(JobRequest.objects.filter(note__startswith=resume.MARK).count(), resume.MAX_RESUMES)
+        AiProviderState.objects.all().delete()
+        resume.after_job(self.failed_job())
+        self.assertFalse(JobRequest.objects.filter(status='pending').exists())
+
+    @mock.patch.dict('os.environ', {'OFFICE_PIPELINE_V2': '1', 'OFFICE_MODEL_PROFILE': 'a'})
+    def test_autopilot_retry_waits_for_reset_too(self):
+        from datetime import timedelta
+        from office import autopilot
+        job = self.failed_job(via='autopilot')
+        retry = autopilot._retry(job)
+        self.assertEqual(retry.run_after, self.reset + timedelta(minutes=5))

@@ -106,9 +106,11 @@ def work(out=print):
     append('job_finished', draft_id=job.draft_id, payload={'job': job.pk, 'execution': str(execution),
            'status': job.status, 'exit_code': job.exit_code, 'business_result': job.business_result})
     out(f'작업 #{job.pk}: {job.status}')
-    try:
-        from .autopilot import after_job
-        after_job(job)           # 자동 보완 회차 이어 가기·재시도·멈춤(개편 구조) — 실패해도 실행기는 계속
-    except Exception:  # noqa: BLE001
-        import logging
-        logging.getLogger(__name__).exception('자동 보완 후속 처리 실패: 작업 #%s', job.pk)
+    from . import autopilot, resume
+    for follow in (autopilot.after_job, resume.after_job):
+        try:
+            # 자동 보완 회차 잇기 / 운영자 재작성의 한도 리셋 뒤 재개 — 실패해도 실행기는 계속
+            follow(job)
+        except Exception:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).exception('작업 후속 처리 실패(%s): 작업 #%s', follow.__module__, job.pk)

@@ -56,6 +56,10 @@ def describe(event, actor):
     elif action == 'autopilot_queued':
         out.update(label='자동 보완', title=f"{p.get('round', '?')}회차 자동 보완을 예약했어요")
         out['facts'].extend([('작업', _job(p)), ('반영할 지적', f"{len(p.get('feedback') or [])}건")])
+    elif action == 'resume_scheduled':
+        out.update(tone='warn', label='한도 대기', title='Claude 사용 한도가 풀린 뒤 이어서 진행하도록 예약했어요')
+        out['facts'].extend([('작업', _job(p)), ('리셋', str(p.get('reset_at', ''))[:16].replace('T', ' ')),
+                             ('다시 시작', str(p.get('run_after', ''))[:16].replace('T', ' '))])
     elif action == 'job_started':
         out.update(label='연구팀 작업', title='재작성을 시작했어요')
         out['facts'].append(('작업', _job(p)))

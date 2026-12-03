@@ -81,8 +81,9 @@ def _max_rounds() -> int:
 
 def _retry(job):
     from .jobs import enqueue
-    from .jobmail import limited_until
-    when = max(limited_until() or timezone.now(), timezone.now()) + RETRY_AFTER
+    from .resume import claude_resume_at
+    # Claude 한도로 실패했으면 기록된 리셋 5분 뒤에(2026-12-02 #78: 20분 간격 재시도 3번이 모두 한도 안에서 실패)
+    when = claude_resume_at(job.started_at) or timezone.now() + RETRY_AFTER
     retry = enqueue(list(job.args), by=VIA, draft=job.draft, via=VIA)
     retry.run_after = when
     retry.save(update_fields=['run_after'])
