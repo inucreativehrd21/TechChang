@@ -55,6 +55,33 @@ class ManualEditTests(TestCase):
         self.assertEqual(AuditEvent.objects.get(action='manual_edited').payload['before']['content'], '원래 본문\n')
         self.assertTrue(approval.valid(draft))
 
+    def test_can_queue_edited_version_for_its_slot_instead_of_publishing(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from office import schedule as S
+        self.asked(2)
+        slot = timezone.now() + timedelta(hours=3)
+        ColumnDraft.objects.filter(pk=self.draft.pk).update(publish_at=slot)
+        draft = manual_edit.publish(self.draft.pk, self.owner, subject='고친 제목', content='고친 본문',
+                                    reason='', expected_snapshot=self.version(), now=False)
+        self.assertEqual((draft.status, draft.publish_at), (ColumnDraft.STATUS_READY, slot))
+        self.assertFalse(Question.objects.exists())
+        self.assertTrue(approval.valid(draft))
+        self.assertEqual(S.release_due(now=slot - timedelta(minutes=1), out=lambda *_: None), [])
+        [q] = S.release_due(now=slot + timedelta(minutes=1), out=lambda *_: None)   # 예정 시각에 고친 판 그대로
+        self.assertEqual((q.subject, q.content), ('고친 제목', '고친 본문\n'))
+
+    def test_queue_view_after_slot_passed_waits_for_publish_now(self):
+        self.asked(2)
+        self.client.force_login(self.owner)
+        data = {'subject': '고친 제목', 'content': '고친 본문', 'version': self.version()}
+        with mock.patch('common.views._admin_otp_session_ok', return_value=True), \
+                mock.patch('office.views._admin_otp_session_ok', return_value=True):
+            self.client.post(reverse('office:draft_manual_publish', args=[self.draft.pk]), data, HTTP_USER_AGENT=UA)
+        self.draft.refresh_from_db()
+        self.assertEqual((self.draft.status, self.draft.publish_at), ('ready', None))   # 자동 공개 없이 지금 공개 대기
+        self.assertFalse(Question.objects.exists())
+
     def test_refuses_stale_screen_and_ineligible_draft_without_changes(self):
         self.asked(2)
         with self.assertRaisesMessage(ValueError, '새로고침'):
@@ -76,7 +103,7 @@ class ManualEditTests(TestCase):
         self.asked(2)
         self.client.force_login(self.owner)
         url = reverse('office:draft_manual_publish', args=[self.draft.pk])
-        data = {'subject': '고친 제목', 'content': '고친 본문', 'version': self.version()}
+        data = {'subject': '고친 제목', 'content': '고친 본문', 'version': self.version(), 'now': '1'}
         with mock.patch('common.views._admin_otp_session_ok', return_value=True):   # 관리 화면 진입 경계
             with mock.patch('office.views._admin_otp_session_ok', return_value=False):
                 self.assertRedirects(self.client.post(url, data, HTTP_USER_AGENT=UA), reverse('common:admin_otp'), fetch_redirect_response=False)

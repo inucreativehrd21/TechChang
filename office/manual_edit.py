@@ -57,8 +57,9 @@ def check(draft) -> None:
     manifest(draft, strict=True)
 
 
-def publish(draft_id, user, *, subject, content, reason, expected_snapshot):
-    """직접 고친 판을 저장하고 승인·공개까지 한 트랜잭션에서 마친다. 실패하면 아무것도 바뀌지 않는다."""
+def publish(draft_id, user, *, subject, content, reason, expected_snapshot, now=True):
+    """직접 고친 판을 저장하고 승인·공개까지 한 트랜잭션에서 마친다. 실패하면 아무것도 바뀌지 않는다.
+    now=False 면 공개 대기에서 멈춘다(2026-12-05 운영자 요청) — 예정 시각이 남았으면 그때 공개, 지났으면 '지금 공개'를 기다린다."""
     from .models import ColumnDraft
     from .approval import approve_for_release
     from .audit import append, snapshot, fingerprint
@@ -96,6 +97,8 @@ def publish(draft_id, user, *, subject, content, reason, expected_snapshot):
         log('lead', 'admin_edit', f'운영자 직접 수정: {subject[:80]} — {reason[:150]}', draft=draft)
         approve_for_release(draft.pk, user, expected_snapshot=fingerprint(snapshot(draft)), reason=reason, mode='manual')
         draft.refresh_from_db()
+        if not now:
+            return draft
         approve_for_release(draft.pk, user, expected_snapshot=fingerprint(snapshot(draft)), now=True)
         draft.refresh_from_db()
     return draft

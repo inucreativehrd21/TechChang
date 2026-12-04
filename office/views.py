@@ -492,7 +492,7 @@ def draft_publish(request, draft_id):
 @admin_required
 @require_POST
 def draft_manual_publish(request, draft_id):
-    """재작성 두 번 뒤에도 심사를 통과하지 못한 원고 — 운영자가 직접 고친 판을 바로 공개한다(office.manual_edit)."""
+    """재작성 두 번 뒤에도 심사를 통과하지 못한 원고 — 운영자가 직접 고친 판을 바로 공개하거나 공개 대기로 올린다(office.manual_edit)."""
     from .manual_edit import publish
     get_object_or_404(ColumnDraft, pk=draft_id)
     key = f'manual_edit_{draft_id}'
@@ -503,9 +503,17 @@ def draft_manual_publish(request, draft_id):
         request.session['admin_otp_next'] = reverse('office:admin') + '#drafts'
         return redirect('common:admin_otp')
     try:
-        draft = publish(draft_id, request.user, expected_snapshot=request.POST.get('version'), **typed)
+        draft = publish(draft_id, request.user, expected_snapshot=request.POST.get('version'),
+                        now=bool(request.POST.get('now')), **typed)
         request.session.pop(key, None)
-        messages.success(request, f'원고 #{draft.pk}: 직접 수정한 판을 공개했어요.')
+        if draft.status == ColumnDraft.STATUS_PUBLISHED:
+            messages.success(request, f'원고 #{draft.pk}: 직접 수정한 판을 공개했어요.')
+        elif draft.publish_at:
+            messages.success(request, f'원고 #{draft.pk}: 직접 수정한 판을 공개 대기로 올렸어요. '
+                                      f'{timezone.localtime(draft.publish_at):%m/%d %H:%M}에 공개돼요.')
+        else:
+            messages.success(request, f'원고 #{draft.pk}: 직접 수정한 판을 공개 대기로 올렸어요. 예정 시각이 지나 '
+                                      f'자동 공개 일정이 없어요 — 공개 대기 목록에서 지금 공개를 눌러 주세요.')
     except ValueError as exc:
         request.session[key] = typed
         messages.error(request, f'원고 #{draft_id}: {exc}')
