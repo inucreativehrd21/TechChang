@@ -112,7 +112,7 @@ class ReadyAndReleaseTests(TestCase):
 class PrepareFlowTests(TestCase):
     """office_publish --prepare / --if-missing (모델 호출은 가짜, test_publish_flow 와 같은 방식)."""
 
-    def run_cmd(self, reviews, **kw):
+    def run_cmd(self, reviews, brief_error=None, **kw):
         kw.setdefault('track', 'legacy')  # 기존 단편 예약 계약 검사는 명시적으로 기존 유형을 사용해요.
         remaining = iter(reviews)
         def review(subject, content, *args, **kwargs):
@@ -120,7 +120,7 @@ class PrepareFlowTests(TestCase):
                     'verified_content_hash': P.verification_hash(content),
                     'reviewed_full_hash': digest(content)}
         patches = [
-            mock.patch.object(P, 'step_brief', return_value={'angle': '각도'}),
+            mock.patch.object(P, 'step_brief', return_value={'angle': '각도'}, side_effect=brief_error),
             mock.patch.object(P, 'step_blueprint', return_value=({}, {})),
             mock.patch.object(P, 'step_draft', return_value=('제목', column(30))),
             mock.patch.object(P, 'precheck_draft', return_value=[]),
@@ -188,6 +188,22 @@ class PrepareFlowTests(TestCase):
         alert.assert_not_called()                                 # 자동 보완이 멈출 때 알린다(office.autopilot)
         job = JobRequest.objects.get(draft=d)
         self.assertEqual((job.requested_via, job.args[0]), ('autopilot', 'office_revise'))
+
+    def test_subscription_outage_leaves_failed_slot_and_recovery_requeues_it(self):
+        from common.services.cli_errors import ProviderUnavailable
+        outage = ProviderUnavailable('Your organization has disabled Claude subscription access', provider='claude')
+        with self.assertRaises(ProviderUnavailable):
+            self.run_cmd([], brief_error=outage, prepare=True, track='research')
+        d = ColumnDraft.objects.get()
+        self.assertEqual((d.status, d.content), (ColumnDraft.STATUS_FAILED, ''))   # 빈 보류로 몫을 막지 않는다
+        self.assertEqual(S.retry_failed(out=lambda *_: None, probe=lambda: False), [])  # 구독 아직 중단
+        queued = S.retry_failed(out=lambda *_: None, probe=lambda: True)
+        self.assertEqual(queued[0].args, ['office_publish', '--topic', 'data', '--track', 'research', '--prepare'])
+        self.assertEqual(S.retry_failed(out=lambda *_: None, probe=lambda: True)[0].pk, queued[0].pk)  # 중복 없음
+        self.run_cmd([qa('accept', 86)], prepare=True, track='research')         # 재시도가 같은 원고를 채운다
+        d.refresh_from_db()
+        self.assertEqual(d.status, ColumnDraft.STATUS_HOLD)
+        self.assertEqual(S.retry_failed(out=lambda *_: None, probe=lambda: 1 / 0), [])  # 대상 없으면 확인도 안 함
 
     def test_if_missing_publishes_immediately_when_nothing_was_prepared(self):
         Category.objects.get_or_create(name='데이터분석')

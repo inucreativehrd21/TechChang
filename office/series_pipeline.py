@@ -569,6 +569,9 @@ def _failed(draft, key, no, exc) -> dict:
     from .research_contract import ContractIncomplete
     held = isinstance(exc, (RunBudgetExceeded, ProviderUnavailable, ReviewIncomplete, ContractIncomplete))
     if draft is not None:
+        # 본문 없는 보류는 시각 몫을 막는다 — 실패로 둬야 재시도·구독 복구 재제작(schedule.retry_failed)이 잇는다
+        draft.refresh_from_db(fields=['content'])
+        held = held and bool(draft.content.strip())
         draft.status = ColumnDraft.STATUS_HOLD if held else ColumnDraft.STATUS_FAILED
         draft.save(update_fields=['status'])
     return {'status': 'hold' if held else 'failed', 'reason': str(exc)[:200], 'draft': draft}

@@ -161,6 +161,64 @@ def release_due(now=None, out=print) -> list:
     return done
 
 
+RETRY_MAX = 3      # 같은 몫을 하루에 자동으로 다시 만드는 횟수 — 구독 밖의 이유로 계속 실패하면 운영자 몫
+
+
+def _retry_args(d, now):
+    """빈 실패 원고의 몫을 다시 만드는 명령. 그 몫이 지금 준비·안전망 대상이 아니면 None."""
+    upcoming = d.publish_at > now
+    mode = '--prepare' if upcoming else '--if-missing'
+    if d.series_key:
+        key, at = series_slot(now, upcoming=upcoming)
+        if (key, at) != (d.series_key, d.publish_at) or taken(at, series_key=key):
+            return None
+        return ['auto_write_series', '--series', 'auto', mode]
+    if not d.column_track or column_slot(d.topic, now, upcoming=upcoming) != d.publish_at \
+            or taken(d.publish_at, topic=d.topic, track=d.column_track):
+        return None
+    return ['office_publish', '--topic', d.topic, '--track', d.column_track, mode]
+
+
+def _subscription_ok() -> bool:
+    """짧은 호출로 구독을 확인한다. 중단·로그아웃이면 토큰 없이 바로 실패한다."""
+    from common.services.claude import _cli_ask
+    try:
+        _cli_ask('OK 라고만 답하세요.', system='', model='claude-haiku-5-5', timeout=60)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.info('구독 확인 실패: %s', str(exc)[:200])
+        return False
+
+
+def retry_failed(now=None, out=print, probe=_subscription_ok) -> list:
+    """구독 중단·한도로 빈 채 실패한 예약 몫을, 구독이 돌아오면 다시 만든다(2026-12-04 #79·#80).
+
+    10분마다 office_release 가 부른다. 대상(공개 전이거나 오늘 공개인 빈 실패 원고)이 있을 때만 구독을 확인하고,
+    되면 작업 대기열(office_work_jobs)에 같은 cron 명령을 넣는다. 한도 기록이 남아 있으면 확인도 하지 않는다."""
+    from office.models import ColumnDraft, JobRequest
+    from .jobmail import limited_until
+    from .jobs import enqueue
+    now = now or timezone.now()
+    start = timezone.make_aware(datetime.combine(timezone.localdate(now), time.min))
+    wanted = []
+    for d in ColumnDraft.objects.filter(status=ColumnDraft.STATUS_FAILED, content='', publish_at__gte=start):
+        args = _retry_args(d, now)
+        if args and args not in wanted:
+            wanted.append(args)
+    if not wanted or limited_until(now) or not probe():
+        return []
+    recent = [list(j.args) for j in JobRequest.objects.filter(requested_via='auto', created_at__gte=now - timedelta(days=1))]
+    queued = []
+    for args in wanted:
+        if recent.count(args) >= RETRY_MAX:
+            out(f'구독 복구 재제작 {RETRY_MAX}회 초과 — 운영자 확인 필요: {" ".join(args)}')
+            continue
+        job = enqueue(args, by='구독 복구 뒤 재제작', via='auto')
+        queued.append(job)
+        out(f'구독 복구 — 빈 원고 몫 다시 만들기 예약: #{job.pk} {" ".join(args)}')
+    return queued
+
+
 def alert(subject: str, lines: list[str]) -> bool:
     """운영자에게 메일(.env DJANGO_ADMIN_EMAIL, 없으면 ADMINS). 실패해도 제작은 멈추지 않는다."""
     from django.conf import settings

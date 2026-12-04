@@ -543,7 +543,10 @@ class Command(BaseCommand):
             if draft:
                 from common.services.cli_errors import ProviderUnavailable
                 from office.research_contract import ContractIncomplete
-                draft.status = ColumnDraft.STATUS_HOLD if isinstance(ex, (RunBudgetExceeded, ProviderUnavailable, ReviewIncomplete, ContractIncomplete)) else ColumnDraft.STATUS_FAILED
+                # 본문이 없으면 보류가 아니라 실패 — 보류는 시각 몫을 막아 22·4·10시 재시도와 구독 복구 재제작(S.retry_failed)이 건너뛴다(2026-12-04 #79·#80 빈 원고)
+                draft.refresh_from_db(fields=['content'])
+                held = draft.content.strip() and isinstance(ex, (RunBudgetExceeded, ProviderUnavailable, ReviewIncomplete, ContractIncomplete))
+                draft.status = ColumnDraft.STATUS_HOLD if held else ColumnDraft.STATUS_FAILED
                 draft.save(update_fields=['status'])
                 log('lead', 'fail', f'{label} 제작 실패: {str(ex)[:200]}', draft=draft)
                 if slot is not None:
