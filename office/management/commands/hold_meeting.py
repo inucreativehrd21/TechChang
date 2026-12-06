@@ -25,6 +25,7 @@ from django.utils.html import escape
 
 from common.services.claude import call_tags, track_calls
 from office import live, trends
+from office.topic_check import check_column_agenda, deadlines_text
 from office.model_router import profile
 from office.run_context import bounded_run
 from office.agents import AGENTS, MEETING_ORDER
@@ -83,6 +84,8 @@ SYNTHESIS = (
     '  ]\n'
     '}}\n'
     '규칙: 검증관이 중복·검증 불가로 지목한 주제는 options 에 넣지 않는다. 각 option.key 는 a,b,c. '
+    '"~까지 원문을 확보하면/못 하면 택하는 안"처럼 아직 손에 없는 자료에 기대는 조건부 선택지는 만들지 않는다 — '
+    '모든 선택지는 지금 공개된 원문만으로 쓸 수 있어야 하고, 회의 뒤 검증관이 원문을 직접 열어 확인한다. '
     '세 분야 각각 research/practical 안건 하나씩 총 6개를 반드시 만들고 서로 중복하지 않는다. '
     'research 선택지는 연구 중요성·검증 가능한 1차 자료·원리·비교·한계로 정하고 생활 팁으로 대체하지 않는다. '
     '이후 검색 수요 규칙은 practical 안건에만 적용한다. '
@@ -142,6 +145,7 @@ class Command(BaseCommand):
         parser.add_argument('--force', action='store_true', help='같은 주차에 이미 회의가 있어도 새로 개최')
         parser.add_argument('--email', default='', help='회의록 요약을 보낼 주소')
         parser.add_argument('--dry-run', action='store_true', help='API 는 호출하되 DB 에 저장하지 않음')
+        parser.add_argument('--recheck', type=int, help='이미 연 회의(번호)의 미결정 칼럼 후보만 원문을 다시 확인')
 
     def handle(self, *args, **opts):
         # 단계별 실행 기록 — 메일의 "실행 결과" 표가 된다. 폴백은 메일 본문에 담으므로 즉시 알림은 끈다
@@ -150,7 +154,7 @@ class Command(BaseCommand):
         with track_calls(alert=False) as calls:
             self.calls = calls
             try:
-                meeting = self._hold(opts)
+                meeting = self._recheck(opts['recheck']) if opts.get('recheck') else self._hold(opts)
             except Exception:
                 if opts['email'] and not opts['dry_run']:
                     self._send_failure_mail(opts['email'], traceback.format_exc())
@@ -192,7 +196,9 @@ class Command(BaseCommand):
         self.stdout.write(f'[{timezone.localtime():%H:%M:%S}] {week} 주차 편집회의 소집 — 지표 수집 중...')
         snap = self._step('지표 수집', collect_site_snapshot)
         snap['trends'] = self._step('트렌드 정찰 · 은혜(분석관·팀장)', lambda: self._scout(snap))
-        brief = snapshot_as_text(snap)
+        # 제안·결론 모두 집필 시작 시각을 알고 정하게 한다 — 그 뒤에 나올 자료를 기다리는 안은 못 쓴다(office.topic_check)
+        brief = (snapshot_as_text(snap) + '\n\n[집필 일정] 각 칼럼은 공개 전날 13시에 집필을 시작해요. '
+                 '그 뒤에는 자료를 기다릴 수 없어요. 지금 공개된 원문으로 쓸 수 있는 주제만 제안하세요.\n' + deadlines_text())
 
         transcript = []
         self.transcript = transcript  # 실패 메일에 "어디까지 말했는지" 남기기 위해
@@ -229,6 +235,8 @@ class Command(BaseCommand):
                             lambda: ask_agent_json('lead', SYNTHESIS.format(brief=brief, transcript=tx()), max_tokens=8000))
         decisions = [d for d in result.get('decisions', []) if isinstance(d, dict) and d.get('options')]
         validate_column_agenda(decisions)
+        self._step('주제 원문 확인 · ' + who('checker'),
+                   lambda: self._check_sources(decisions, snap.get('all_column_titles') or []))
         self._step('검색 수요 측정·추천', lambda: self._rank(decisions))
         self._step('검색 기회 반영 점검', lambda: self._attach_gsc_targets(decisions, snap.get('gsc_gaps') or []))
         summary = str(result.get('summary', '')).strip()
@@ -252,6 +260,30 @@ class Command(BaseCommand):
                                   + (f" · {tr['note']}" if tr.get('note') else ''))
         return tr
 
+    def _check_sources(self, decisions, recent):
+        """후보마다 지금 열리는 1차 자료가 있는지 검증관이 웹에서 확인한다(office.topic_check). 못 쓰는 후보는 대체하거나 잠근다."""
+        self.steps[-1]['note'] = check_column_agenda(
+            decisions, lambda p: ask_agent_json('checker', p, max_tokens=6000, tools=WEB_TOOLS), recent=recent)
+
+    def _recheck(self, meeting_id):
+        """이미 연 회의의 미결정 칼럼 안건을 다시 확인한다(--recheck). 고른 안건은 잠겨 있어 건드리지 않는다."""
+        meeting = Meeting.objects.get(pk=meeting_id)
+        recent = (meeting.snapshot or {}).get('all_column_titles') or []
+        for d in meeting.decisions.filter(kind='column', chosen_key=''):
+            item = {'kind': 'column', 'topic': d.topic, 'column_track': d.column_track, 'options': list(d.options)}
+            note = self._step(f'원문 재확인 · {d.question}',
+                              lambda: check_column_agenda([item], lambda p: ask_agent_json(
+                                  'checker', p, max_tokens=6000, tools=WEB_TOOLS), recent=recent))
+            trends.rank_options([item])
+            with transaction.atomic():
+                fresh = Decision.objects.select_for_update().get(pk=d.pk)
+                if fresh.chosen_key:          # 확인하는 동안 관리자가 골랐으면 그대로 둔다
+                    continue
+                fresh.options = [self._clean_option(o, i) for i, o in enumerate(item['options'][:3])]
+                fresh.save(update_fields=['options'])
+            self.stdout.write(f'  {d.question}: {note}')
+        return None
+
     def _rank(self, decisions):
         """칼럼 선택지를 검색 수요 순으로 세우고 1위에 '추천'을 단다."""
         r = trends.rank_options(decisions)
@@ -266,23 +298,28 @@ class Command(BaseCommand):
         elif targets:
             self.steps[-1]['note'] = '반영: ' + ', '.join(targets)[:200]
 
+    @staticmethod
+    def _clean_option(o, i):
+        clean = {'key': o.get('key') or 'abc'[i], 'title': str(o['title'])[:200],
+                 'detail': str(o.get('detail', ''))[:600], 'proposed_by': str(o.get('proposed_by', ''))[:20],
+                 'keywords': [str(k)[:30] for k in (o.get('keywords') or [])][:3],
+                 'demand_note': str(o.get('demand_note', ''))[:160],
+                 'demand': o.get('demand') if isinstance(o.get('demand'), (int, float)) else None,
+                 'recommended': bool(o.get('recommended')),
+                 'gsc_target': str(o.get('gsc_target', ''))[:60]}
+        if 'checked' in o:      # 원문 확인 결과(office.topic_check) — 예전 회의 후보에는 없다
+            clean.update(checked=bool(o['checked']), check_note=str(o.get('check_note', ''))[:200],
+                         sources=list(o.get('sources') or [])[:4])
+        return clean
+
     @transaction.atomic
     @commit_guard()
     def _save(self, week, brief, transcript, snap, summary, decisions):
         meeting = Meeting.objects.create(week_start=week, briefing=brief, transcript=transcript,
                                          snapshot=snap, summary=summary)
         for d in decisions:
-            opts_clean = []
-            for i, o in enumerate(d['options'][:3]):
-                if not isinstance(o, dict) or not o.get('title'):
-                    continue
-                opts_clean.append({'key': o.get('key') or 'abc'[i], 'title': str(o['title'])[:200],
-                                   'detail': str(o.get('detail', ''))[:600], 'proposed_by': str(o.get('proposed_by', ''))[:20],
-                                   'keywords': [str(k)[:30] for k in (o.get('keywords') or [])][:3],
-                                   'demand_note': str(o.get('demand_note', ''))[:160],
-                                   'demand': o.get('demand') if isinstance(o.get('demand'), (int, float)) else None,
-                                   'recommended': bool(o.get('recommended')),
-                                   'gsc_target': str(o.get('gsc_target', ''))[:60]})
+            opts_clean = [self._clean_option(o, i) for i, o in enumerate(d['options'][:3])
+                          if isinstance(o, dict) and o.get('title')]
             if not opts_clean:
                 continue
             Decision.objects.create(
@@ -409,11 +446,17 @@ class Command(BaseCommand):
                     txt.append(f"      ▸ {o['demand_note']}")
                 if o.get('gsc_target'):
                     txt.append(f"      🔎 검색 기회 겨냥: {o['gsc_target']}")
+                check = (f"고를 수 없음 — {o.get('check_note', '')}" if o.get('checked') is False
+                         else f"원문 확인 {len(o.get('sources') or [])}건" if o.get('checked') else '')
+                if check:
+                    txt.append(f"      ✔ {check}" if o.get('checked') else f"      ✖ {check}")
                 html.append(f'<li style="margin-bottom:6px"><b>({escape(o["key"])}) '
                             + ('<span style="color:#4f46e5">★ 추천</span> ' if o.get('recommended') else '')
                             + f'{escape(o["title"])}</b>'
                             f'<span style="color:#6b7280">{escape(by)}</span>'
                             + (f'<br><span style="color:#374151">{escape(o["detail"])}</span>' if o.get('detail') else '')
+                            + (f'<br><span style="color:{"#047857" if o.get("checked") else "#b45309"};font-size:12px">'
+                               f'{escape(check)}</span>' if check else '')
                             + (f'<br><span style="color:#4f46e5;font-size:12px">▸ {escape(o["demand_note"])}</span>'
                                if o.get('demand_note') else '')
                             + (f'<br><span style="color:#047857;font-size:12px">🔎 검색 기회 겨냥: {escape(o["gsc_target"])}</span>'

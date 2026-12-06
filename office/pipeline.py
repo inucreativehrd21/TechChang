@@ -584,6 +584,10 @@ def decision_choice(brief_decision):
     """선택 근거와 운영자 의견을 함께 집필에 전달하되 공개 안건 데이터는 바꾸지 않아요."""
     chosen = dict(brief_decision.chosen or {}) if brief_decision else {}
     note = (getattr(brief_decision, 'note', '') or '').strip()
+    sources = [s for s in chosen.get('sources') or [] if isinstance(s, dict) and s.get('url')]
+    if sources:     # 회의 뒤 검증관이 열어 본 원문(office.topic_check) — 집필이 같은 자료에서 출발하게
+        chosen['detail'] = (str(chosen.get('detail', '')) + '\n[회의에서 확인한 원문]\n'
+                            + '\n'.join(f"- {s.get('title', '')} {s['url']}" for s in sources))
     if note:
         chosen['detail'] = str(chosen.get('detail', ''))+'\n[운영자 집필 의견 — 사실 주장은 별도 검증]\n'+note
     return chosen

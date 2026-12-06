@@ -67,8 +67,11 @@ def save_review(meeting_id, payload, user):
             continue  # 다른 탭이 바꾼, 이 화면에서 손대지 않은 항목은 덮어쓰지 않아요.
         if (key, note) == (d.chosen_key, d.note):
             continue  # 같은 POST가 반복돼도 작업·로그·후속 실행을 중복 생성하지 않아요.
-        allowed = {str(o.get('key')) for o in d.options if isinstance(o, dict)}
-        if (key and key not in allowed) or (not key and d.chosen_key):
+        from .topic_check import selectable
+        allowed = {str(o.get('key')) for o in d.options if selectable(o)}
+        if key and key not in allowed and any(str(o.get('key')) == key for o in d.options if isinstance(o, dict)):
+            errors[d.pk] = '원문 확인을 통과하지 못한 주제는 고를 수 없어요. 다른 주제를 골라 주세요.'
+        elif (key and key not in allowed) or (not key and d.chosen_key):
             errors[d.pk] = '안건에 있는 주제 하나를 선택해 주세요.'
         elif len(note) > 300:
             errors[d.pk] = '의견은 300자 이내로 적어 주세요. 입력한 내용은 아래에 남겨뒀어요.'

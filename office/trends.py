@@ -336,9 +336,10 @@ def rank_options(decisions: list) -> dict:
             continue
         if d.get('kind') != 'column' or not any(o['demand'] is not None for o in opts):
             continue
-        opts.sort(key=lambda o: -1 if o['demand'] is None else o['demand'], reverse=True)
+        # 원문 확인을 통과하지 못한 후보(office.topic_check)는 수요가 커도 뒤로 보내고 추천하지 않아요
+        opts.sort(key=lambda o: (o.get('checked') is not False, -1 if o['demand'] is None else o['demand']), reverse=True)
         for i, o in enumerate(opts):
             o['key'] = 'abc'[i] if i < 3 else o.get('key', '')
-            o['recommended'] = i == 0 and (o['demand'] or 0) > 0
+            o['recommended'] = i == 0 and (o['demand'] or 0) > 0 and o.get('checked') is not False
         d['options'] = opts
     return {'unit': unit, 'measured': measured}

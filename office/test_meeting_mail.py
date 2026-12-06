@@ -39,6 +39,11 @@ def fake_cli(fail_on=()):
         count['n'] += 1
         if n in fail_on:
             raise claude.CliUnavailable('Claude AI usage limit reached')
+        if '관리자가 고르기 전에 확인' in prompt:     # 회의 뒤 원문 확인(office.topic_check) — 후보 a·b 모두 원문 확인
+            text = json.dumps({'options': [{'key': k, 'feasible': True, 'reason': '원문 확인',
+                                            'sources': [{'title': '원문', 'url': 'https://example.com/'}]}
+                                           for k in 'abc']}, ensure_ascii=False)
+            return text, {'input_tokens': 100, 'output_tokens': 20}
         text = json.dumps(SYNTHESIS, ensure_ascii=False) if 'JSON 스키마' in prompt else f'발언 {n}번입니다.'
         return text, {'input_tokens': 100, 'output_tokens': 20}
     return run
@@ -111,6 +116,7 @@ class MeetingMailTests(TestCase):
         self.assertEqual([(o['key'], o['title']) for o in opts], [('a', '내일배움카드 개편 총정리'), ('b', '사내 AI 교육의 ROI')])
         self.assertTrue(opts[0]['recommended'])
         self.assertEqual(opts[0]['demand'], 90000)
+        self.assertEqual((opts[0]['checked'], opts[0]['sources'][0]['url']), (True, 'https://example.com/'))
         body = mail.outbox[0].body
         self.assertIn('★ 추천(검색 수요 1위) 내일배움카드 개편 총정리', body)
         self.assertIn('트렌드 정찰', body)

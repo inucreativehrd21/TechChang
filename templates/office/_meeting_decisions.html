@@ -22,11 +22,13 @@
     {% if d.review_locked %}<p class="mr-lock">{{ d.review_locked }}</p>{% endif %}
     <div class="mr-options">
       {% for o in d.options %}
-      <label class="opt mr-option">
-        <input type="radio" name="choice_{{ d.pk }}" value="{{ o.key }}"{% if o.key == d.form_key %} checked{% endif %}{% if d.review_locked %} disabled{% endif %}{% if d.review_error %} aria-describedby="mr-error-{{ d.pk }}"{% endif %}>
+      <label class="opt mr-option{% if o.checked is False %} is-blocked{% endif %}">
+        <input type="radio" name="choice_{{ d.pk }}" value="{{ o.key }}"{% if o.key == d.form_key %} checked{% endif %}{% if d.review_locked or o.checked is False %} disabled{% endif %}{% if d.review_error %} aria-describedby="mr-error-{{ d.pk }}"{% endif %}>
         <span><b>{% if o.recommended %}<span class="rec">추천</span> {% endif %}<span data-option-title>{{ o.title }}</span></b>
           {% if o.detail %}<small>{{ o.detail }}</small>{% endif %}
           {% if o.proposed_by %}<small>제안 {{ o.proposed_by }}</small>{% endif %}
+          {% if o.checked is False %}<small class="mr-check is-blocked">고를 수 없어요 — {{ o.check_note|default:'원문 확인을 통과하지 못했어요.' }}</small>
+          {% elif o.checked %}<small class="mr-check">원문 확인{% if o.check_note %} — {{ o.check_note }}{% endif %}{% for s in o.sources %} · <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title|default:s.url|truncatechars:60 }}</a>{% endfor %}</small>{% endif %}
           {% if o.demand_note %}<small>{{ o.demand_note }}{% if d.column_track == 'research' %} · 참고 수치예요. 심화 선정 순위에는 쓰지 않아요.{% endif %}</small>{% endif %}
         </span>
       </label>

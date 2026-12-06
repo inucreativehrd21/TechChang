@@ -122,6 +122,10 @@
 .ad-console .oa .mr-option input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--ad-accent); }
 .ad-console .oa .mr-option:focus-within { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
 .ad-console .oa .mr-option.mr-selected, .ad-console .oa .mr-option:has(input:checked) { border-color: var(--ad-accent); background: var(--ad-wash); }
+.ad-console .oa .mr-option.is-blocked { cursor: not-allowed; opacity: .62; background: #f4f4f5; }
+.ad-console .oa .mr-check { color: #047857; }
+.ad-console .oa .mr-check.is-blocked { color: #b45309; }
+.ad-console .oa .mr-check a { color: inherit; text-decoration: underline; }
 .ad-console .oa .mr-option:hover { border-color: var(--ad-accent); }
 .ad-console .oa .mr-option small { display: block; font-size: .8rem; line-height: 1.65; margin-top: 3px; }
 .ad-console .oa .mr-note-label { display: block; margin: 14px 0 6px; font-size: .84rem; font-weight: 650; }
