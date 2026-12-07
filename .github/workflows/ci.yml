@@ -76,3 +76,5 @@ jobs:
         run: python manage.py test office.test_lab_safety office.test_lab_transactions office.test_priority_hardening office.test_observatory office.test_observatory_reports --noinput --verbosity 2
       - name: Check portfolio uploads on MySQL
         run: python manage.py test community.test_portfolio_upload_security --noinput --verbosity 2
+      - name: Check access records on MySQL
+        run: python manage.py test common.test_access_records --noinput --verbosity 2

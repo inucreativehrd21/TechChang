@@ -8,6 +8,53 @@ import string
 User = get_user_model()
 
 
+class AccessRecord(models.Model):
+    class Action(models.TextChoices):
+        USER_LIST = 'user_list', '회원 목록 조회'
+        USER_VIEW = 'user_view', '회원 상세 조회'
+        PROFILE_LIST = 'profile_list', '프로필 목록 조회'
+        PROFILE_VIEW = 'profile_view', '프로필 상세 조회'
+        USER_EDIT = 'user_edit', '회원 정보 변경'
+        RANK_CHANGE = 'rank_change', '회원 등급 변경'
+        ACTIVE_CHANGE = 'active_change', '계정 활성 상태 변경'
+        PRIVILEGE_CHANGE = 'privilege_change', '관리자 권한 변경'
+        IP_BLOCK = 'ip_block', 'IP 차단'
+        IP_UNBLOCK = 'ip_unblock', 'IP 차단 해제'
+        PORTFOLIO_APPROVE = 'portfolio_approve', '포트폴리오 승인'
+        PORTFOLIO_REJECT = 'portfolio_reject', '포트폴리오 반려'
+        ADMIN_OTP_SUCCESS = 'admin_otp_success', '관리자 인증 성공'
+        ADMIN_OTP_FAILURE = 'admin_otp_failure', '관리자 인증 실패'
+        PRIVATE_MEDIA_VIEW = 'private_media_view', '비공개 파일 열람'
+        MEMBER_LOGIN = 'member_login', '일반 회원 로그인 성공'
+        ADMIN_LOGIN = 'admin_login', '관리자 로그인 성공'
+        LOGIN_FAILURE = 'login_failure', '로그인 실패'
+        LOGIN_BLOCKED = 'login_blocked', '로그인 시도 제한'
+        PASSWORD_CHANGE = 'password_change', '비밀번호 변경'
+        PASSWORD_RESET = 'password_reset', '비밀번호 재설정'
+        SOCIAL_CONNECT = 'social_connect', '소셜 계정 연결'
+        SOCIAL_DISCONNECT = 'social_disconnect', '소셜 계정 연결 해제'
+        ACCOUNT_WITHDRAW = 'account_withdraw', '회원 탈퇴'
+        RECORDS_REVIEWED = 'records_reviewed', '접근 기록 점검 완료'
+
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    actor_name = models.CharField(max_length=150, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    action = models.CharField(max_length=32, choices=Action.choices, db_index=True)
+    target_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    target_label = models.CharField(max_length=255, blank=True)
+    path = models.CharField(max_length=2048, blank=True)
+    detail = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ['-at', '-pk']
+        verbose_name = '접근 기록'
+        verbose_name_plural = '접근 기록'
+
+    def __str__(self):
+        return f'{self.get_action_display()} · {self.actor_name or "—"}'
+
+
 class GameControlState(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     overrides = models.JSONField(default=dict, blank=True)

@@ -1,5 +1,24 @@
 from django.contrib import admin
+from .models import AccessRecord
 from .models import Profile, Emoticon, UserEmoticon, DailyCheckIn, PointHistory, EmailVerification, KakaoUser, SocialIdentity, BlockedIP, LogFinding
+
+
+@admin.register(AccessRecord)
+class AccessRecordAdmin(admin.ModelAdmin):
+    list_display = ['at', 'action', 'actor_name', 'target_label']
+    list_filter = ['action']
+    search_fields = ['actor_name', 'target_label']
+    readonly_fields = ['at', 'actor', 'actor_name', 'ip', 'action', 'target_user', 'target_label', 'path', 'detail']
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(LogFinding)
