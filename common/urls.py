@@ -3,7 +3,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import legal_views, social_views, views
 from .login_views import AccountLoginView
-from . import game_admin_views
+from . import access_views, admin_totp, game_admin_views
 
 app_name = 'common'
 
@@ -21,7 +21,7 @@ urlpatterns = [
     path('profile/edit/', views.profile_edit, name='profile_edit'),
     path('password/reset/', views.password_reset, name='password_reset'),
     path('password/reset/<uidb64>/<token>/', views.PasswordResetConfirm.as_view(), name='password_reset_confirm'),
-    path('password/change/', auth_views.PasswordChangeView.as_view(template_name='common/password_change.html', success_url='/common/password/change/done/'), name='password_change'),
+    path('password/change/', views.PasswordChange.as_view(template_name='common/password_change.html', success_url='/common/password/change/done/'), name='password_change'),
     path('password/change/done/', auth_views.PasswordChangeDoneView.as_view(template_name='common/password_change_done.html'), name='password_change_done'),
     path('account/delete/', views.account_delete, name='account_delete'),
 
@@ -38,6 +38,7 @@ urlpatterns = [
     # 관리자 기능
     path('admin/otp/', views.admin_otp, name='admin_otp'),
     path('admin/otp/keepalive/', views.admin_otp_keepalive, name='admin_otp_keepalive'),
+    path('admin/totp/', admin_totp.admin_totp_setup, name='admin_totp_setup'),
     path('admin/dashboard/', views.admin_dashboard, name='admin_dashboard'),
     path('admin/games/', game_admin_views.game_admin, name='admin_games'),
     path('admin/games/preview/', game_admin_views.game_preview, name='admin_game_preview'),
@@ -51,6 +52,8 @@ urlpatterns = [
     path('admin/portfolios/<str:kind>/<int:obj_id>/approve/', views.admin_portfolio_approve, name='admin_portfolio_approve'),
     path('admin/portfolios/<str:kind>/<int:obj_id>/reject/', views.admin_portfolio_reject, name='admin_portfolio_reject'),
     path('admin/users/', views.admin_user_list, name='admin_user_list'),
+    path('admin/access-records/', access_views.access_records, name='admin_access_records'),
+    path('admin/access-records/reviewed/', access_views.mark_records_reviewed, name='admin_mark_records_reviewed'),
     path('admin/user/<int:user_id>/', views.admin_user_detail, name='admin_user_detail'),
     path('admin/user/<int:user_id>/change-rank/', views.admin_change_rank, name='admin_change_rank'),
     path('admin/user/<int:user_id>/toggle-active/', views.admin_toggle_active, name='admin_toggle_active'),

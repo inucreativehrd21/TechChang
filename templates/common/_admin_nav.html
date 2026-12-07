@@ -3,6 +3,8 @@
     <a href="{% url 'common:admin_dashboard' %}"{% if route == 'admin_dashboard' %} aria-current="page"{% endif %}><i class="fas fa-chart-simple" aria-hidden="true"></i>개요</a>
     <a href="{% url 'common:admin_games' %}"{% if route == 'admin_games' or route == 'admin_game_preview' %} aria-current="page"{% endif %}><i class="fas fa-gamepad" aria-hidden="true"></i>게임 관리</a>
     <a href="{% url 'common:admin_user_list' %}"{% if route == 'admin_user_list' or route == 'admin_user_detail' %} aria-current="page"{% endif %}><i class="fas fa-users" aria-hidden="true"></i>사용자</a>
+    <a href="{% url 'common:admin_access_records' %}"{% if route == 'admin_access_records' %} aria-current="page"{% endif %}><i class="fas fa-clipboard-list" aria-hidden="true"></i>접근 기록</a>
+    <a href="{% url 'common:admin_totp_setup' %}"{% if route == 'admin_totp_setup' %} aria-current="page"{% endif %}><i class="fas fa-key" aria-hidden="true"></i>인증 설정</a>
     <a href="{% url 'common:admin_portfolio_approval' %}"{% if route == 'admin_portfolio_approval' %} aria-current="page"{% endif %}><i class="fas fa-id-card" aria-hidden="true"></i>포트폴리오{% if portfolio_pending_count %}<span>{{ portfolio_pending_count }}</span>{% endif %}</a>
     <a href="{% url 'common:server_monitor' %}"{% if route == 'server_monitor' or route == 'server_logs' %} aria-current="page"{% endif %}><i class="fas fa-server" aria-hidden="true"></i>서버</a>
     <a href="{% url 'common:admin_blocked_ip_list' %}"{% if route == 'admin_blocked_ip_list' %} aria-current="page"{% endif %}><i class="fas fa-shield-halved" aria-hidden="true"></i>IP 차단</a>

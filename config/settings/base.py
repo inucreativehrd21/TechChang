@@ -86,6 +86,11 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'config.urls'
 RATE_LIMIT_EXEMPT_PATHS = ('/csp-report/', '/healthz')
 
+# 개인정보의 안전성 확보조치 기준 제8조(접속기록 1년)와 제5조(접근 권한 변경 기록 3년).
+ACCESS_RECORD_RETENTION_DAYS = 400
+ACCESS_PRIVILEGE_RETENTION_DAYS = 1125
+ADMIN_TOTP_KEY = os.environ.get('ADMIN_TOTP_KEY', '').strip()
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
@@ -347,10 +352,11 @@ CACHES = {
             'MAX_ENTRIES': 1000,
         }
     },
-    # 로그인 실패 횟수(common.login_throttle). LocMem 은 gunicorn 워커마다 따로라 제한이 워커 수만큼 느슨해져서,
-    # 워커가 같이 보는 파일 캐시에 둬요. 테스트는 실행마다 비어 있는 메모리 캐시를 써요.
+    # 로그인과 요청 제한은 Gunicorn 워커가 공유하는 파일 캐시에 둬요.
+    # 테스트에서는 기존 cache.clear()로 요청 제한 상태도 함께 비워요.
     'throttle': ({
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'login-throttle',
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'unique-snowflake',
+        'OPTIONS': {'MAX_ENTRIES': 1000},
     } if 'test' in __import__('sys').argv[1:2] else {
         'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
         'LOCATION': str(BASE_DIR / 'cache' / 'throttle'),

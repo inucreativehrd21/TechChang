@@ -1,5 +1,27 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+
+from .audit import record
+from .models import AccessRecord, User
 from .models import Profile, Emoticon, UserEmoticon, DailyCheckIn, PointHistory, EmailVerification, KakaoUser, SocialIdentity, BlockedIP, LogFinding
+
+
+@admin.register(AccessRecord)
+class AccessRecordAdmin(admin.ModelAdmin):
+    list_display = ['at', 'action', 'actor_name', 'target_label']
+    list_filter = ['action']
+    search_fields = ['actor_name', 'target_label']
+    readonly_fields = ['at', 'actor', 'actor_name', 'ip', 'action', 'target_user', 'target_label', 'path', 'detail']
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(LogFinding)
@@ -11,12 +33,55 @@ class LogFindingAdmin(admin.ModelAdmin):
     readonly_fields = ['fingerprint', 'created_at']
 
 
+class MemberReadAuditMixin:
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if request.method == 'GET' and response.status_code == 200:
+            changelist = response.context_data['cl']
+            record(request, self.list_action, has_query=bool(changelist.query), result_count=changelist.result_count)
+        return response
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        response = super().change_view(request, object_id, form_url, extra_context)
+        if request.method == 'GET' and response.status_code == 200:
+            obj = response.context_data['original']
+            record(request, self.view_action, target=obj.user if isinstance(obj, Profile) else obj)
+        return response
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class AuditedUserAdmin(MemberReadAuditMixin, UserAdmin):
+    list_action = AccessRecord.Action.USER_LIST
+    view_action = AccessRecord.Action.USER_VIEW
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        fields = [field for field in ('is_active', 'is_staff', 'is_superuser') if field in form.changed_data]
+        if change and fields:
+            action = AccessRecord.Action.ACTIVE_CHANGE if fields == ['is_active'] else AccessRecord.Action.PRIVILEGE_CHANGE
+            record(request, action, target=obj, permissions={
+                field: {'before': bool(form.initial.get(field)), 'after': getattr(obj, field)}
+                for field in fields
+            })
+
+
 @admin.register(Profile)
-class ProfileAdmin(admin.ModelAdmin):
+class ProfileAdmin(MemberReadAuditMixin, admin.ModelAdmin):
+    list_action = AccessRecord.Action.PROFILE_LIST
+    view_action = AccessRecord.Action.PROFILE_VIEW
     list_display = ['user', 'nickname', 'rank', 'points', 'selected_emoticon', 'created_at']
     list_filter = ['rank', 'created_at']
     search_fields = ['user__username', 'nickname']
     ordering = ['-points']
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change and 'rank' in form.changed_data:
+            record(request, AccessRecord.Action.RANK_CHANGE,
+                   target=obj.user, before=form.initial.get('rank'), after=obj.rank)
 
 
 @admin.register(Emoticon)

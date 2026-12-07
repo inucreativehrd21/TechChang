@@ -31,9 +31,10 @@ def _delete_file(field):
 
 
 @transaction.atomic
-def withdraw(user) -> None:
+def withdraw(user, *, request=None) -> None:
     """user 의 개인정보를 파기하고 비활성 익명 계정으로 바꾼다. 여러 번 불러도 안전하다."""
-    from common.models import EmailVerification, KakaoUser, Profile, SocialIdentity
+    from common.audit import record
+    from common.models import AccessRecord, EmailVerification, KakaoUser, Profile, SocialIdentity
     from community.models import Portfolio, PortfolioCollection
 
     now = timezone.now()
@@ -91,6 +92,8 @@ def withdraw(user) -> None:
         EmailVerification.objects.filter(email=old_email).delete()
 
     # 4) 계정 익명화 — 로그인 불가, 다시 쓸 수 없는 고유 아이디
+    if user.is_active or not is_withdrawn(user):
+        record(request, AccessRecord.Action.ACCOUNT_WITHDRAW, actor=user, target=user)
     user.username = f'{WITHDRAWN_PREFIX}{user.id}'
     user.email = ''
     user.first_name = ''

@@ -66,6 +66,10 @@ def failed(request, username: str) -> None:
     account, ip = _keys(request, username)
     a, i = _bump(account, now), _bump(ip, now)
     if a == ACCOUNT_LIMIT or i == IP_LIMIT:
+        from .audit import record
+        from .models import AccessRecord
+
+        record(request, AccessRecord.Action.LOGIN_BLOCKED, actor_name=username)
         logger.warning('로그인 실패 제한 걸림: ip=%s account_fails=%s ip_fails=%s', client_ip(request), a, i)
 
 
