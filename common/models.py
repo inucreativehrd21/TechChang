@@ -38,11 +38,6 @@ class KakaoUser(models.Model):
 	profile_image = models.URLField(null=True, blank=True, verbose_name="프로필 이미지")
 	thumbnail_image = models.URLField(null=True, blank=True, verbose_name="썸네일 이미지")
 
-	# 토큰 정보
-	access_token = models.TextField(verbose_name="액세스 토큰")
-	refresh_token = models.TextField(null=True, blank=True, verbose_name="리프레시 토큰")
-	token_expires_at = models.DateTimeField(null=True, blank=True, verbose_name="토큰 만료 시각")
-
 	# 메타 정보
 	created_at = models.DateTimeField(auto_now_add=True, verbose_name="가입일")
 	last_login = models.DateTimeField(null=True, blank=True, verbose_name="최근 로그인")
