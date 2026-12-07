@@ -134,6 +134,7 @@ CHANNEL_LAYERS = {
 
 # .env에서 DJANGO_DB_ENGINE=mysql 설정 시 MySQL 사용, 기본은 SQLite
 _DB_ENGINE = os.environ.get('DJANGO_DB_ENGINE', 'sqlite3')
+BACKUP_AGE_RECIPIENTS = os.environ.get('BACKUP_AGE_RECIPIENTS', '')
 
 if _DB_ENGINE == 'mysql':
     DATABASES = {

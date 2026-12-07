@@ -5,7 +5,7 @@ SQLite/MySQL DB 자동 백업 명령어
   python manage.py backup_db                          # 기본 (최근 7개 보관)
   python manage.py backup_db --keep 4                 # 최근 4개 보관
   python manage.py backup_db --dest /backups          # 저장 경로 지정
-  python manage.py backup_db --email admin@example.com  # 백업 파일 이메일 전송
+  python manage.py backup_db --email admin@example.com  # 암호화 백업 이메일 전송
 
 cron 예시:
   0 3 * * *   ... backup_db --keep 7          # 매일 로컬 백업
@@ -17,10 +17,13 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.conf import settings
 from django.core.mail import EmailMessage
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
+
+from .send_log_report import mask_personal
 
 
 class Command(BaseCommand):
@@ -44,22 +47,27 @@ class Command(BaseCommand):
         keep = options['keep']
         email_to = options['email']
 
-        # 백업 디렉토리
         backup_dir = Path(options['dest']) if options['dest'] else Path(settings.BASE_DIR) / 'backups'
         backup_dir.mkdir(parents=True, exist_ok=True)
-
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        recipients = [key.strip() for key in settings.BACKUP_AGE_RECIPIENTS.split(',') if key.strip()]
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         db_config = settings.DATABASES['default']
-        engine = db_config['ENGINE']
 
-        if 'mysql' in engine:
-            backup_file, pattern = self._backup_mysql(db_config, backup_dir, timestamp)
-        else:
-            backup_file, pattern = self._backup_sqlite(db_config, backup_dir, timestamp)
+        # 덤프와 암호화가 끝난 파일만 보관 경로에 공개하고 중간 파일은 정리해요.
+        with TemporaryDirectory(prefix='.backup-', dir=backup_dir) as work_dir:
+            if 'mysql' in db_config['ENGINE']:
+                backup_file, pattern = self._backup_mysql(db_config, Path(work_dir), timestamp)
+            else:
+                backup_file, pattern = self._backup_sqlite(db_config, Path(work_dir), timestamp)
+            if backup_file is None:
+                return
+            if recipients:
+                backup_file = self._encrypt_backup(backup_file, recipients)
+            backup_file.chmod(0o600)
+            backup_file = backup_file.replace(backup_dir / backup_file.name)
 
-        if backup_file is None:
-            return
-
+        if not recipients:
+            self.stderr.write(self.style.WARNING('암호화 키가 없어 평문으로 저장했어요.'))
         size_kb = backup_file.stat().st_size // 1024
         self.stdout.write(
             self.style.SUCCESS(
@@ -67,11 +75,20 @@ class Command(BaseCommand):
             )
         )
 
-        # 오래된 백업 삭제
-        backups = sorted(backup_dir.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        if email_to:
+            self._send_email(email_to, backup_file, size_kb, encrypted=bool(recipients))
+
+        self._prune_backups(backup_dir, pattern, keep)
+
+    def _prune_backups(self, backup_dir, pattern, keep):
+        backups = sorted(
+            (*backup_dir.glob(pattern), *backup_dir.glob(f'{pattern}.age')),
+            key=lambda path: (path.stat().st_mtime, path.name),
+            reverse=True,
+        )
         removed = 0
         for old in backups[keep:]:
-            old.unlink()
+            old.unlink(missing_ok=True)
             removed += 1
 
         if removed:
@@ -79,9 +96,18 @@ class Command(BaseCommand):
 
         self.stdout.write(f'현재 백업 수: {min(len(backups), keep)}개 → {backup_dir}')
 
-        # 이메일 전송
-        if email_to:
-            self._send_email(email_to, backup_file, size_kb)
+    def _encrypt_backup(self, backup_file, recipients):
+        encrypted_file = backup_file.with_name(f'{backup_file.name}.age')
+        command = ['age']
+        for recipient in recipients:
+            command.extend(['-r', recipient])
+        command.extend(['-o', str(encrypted_file), str(backup_file)])
+        try:
+            subprocess.run(command, check=True, timeout=600, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            raise CommandError('백업 파일 암호화에 실패했어요.') from None
+        backup_file.unlink()
+        return encrypted_file
 
     def _backup_mysql(self, db_config, backup_dir, timestamp):
         """mysqldump로 MySQL 백업 (gzip 압축)"""
@@ -126,28 +152,29 @@ class Command(BaseCommand):
             return None, None
 
         backup_file = backup_dir / f'db_{timestamp}.sqlite3'
-        shutil.copy2(db_path, backup_file)
+        shutil.copyfile(db_path, backup_file)
         return backup_file, 'db_*.sqlite3'
 
-    def _send_email(self, email_to, backup_file, size_kb):
-        """백업 파일을 이메일로 전송"""
+    def _send_email(self, email_to, backup_file, size_kb, *, encrypted):
         now = datetime.now()
         subject = f'[TechChang] DB 주간 백업 - {now:%Y-%m-%d}'
-        body = (
-            f'TechChang DB 주간 백업 파일을 첨부합니다.\n\n'
-            f'- 날짜: {now:%Y-%m-%d %H:%M}\n'
-            f'- 파일: {backup_file.name}\n'
-            f'- 크기: {size_kb} KB\n\n'
-            f'이 메일은 자동으로 발송되었습니다.'
-        )
+        body = '암호화 키 미설정으로 첨부를 생략했어요.'
+        if encrypted:
+            body = (
+                f'TechChang DB 주간 백업 파일을 첨부했어요.\n\n'
+                f'- 날짜: {now:%Y-%m-%d %H:%M}\n'
+                f'- 파일: {backup_file.name}\n'
+                f'- 크기: {size_kb} KB'
+            )
         try:
             msg = EmailMessage(
                 subject=subject,
-                body=body,
+                body=mask_personal(body),
                 to=[email_to],
             )
-            msg.attach_file(str(backup_file))
+            if encrypted:
+                msg.attach_file(str(backup_file))
             msg.send()
-            self.stdout.write(self.style.SUCCESS(f'이메일 전송 완료 → {email_to}'))
-        except Exception as e:
-            self.stderr.write(self.style.ERROR(f'이메일 전송 실패: {e}'))
+            self.stdout.write(self.style.SUCCESS('백업 이메일을 보냈어요.'))
+        except Exception:
+            self.stderr.write(self.style.ERROR('백업 이메일을 보내지 못했어요.'))
