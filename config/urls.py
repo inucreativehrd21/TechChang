@@ -73,6 +73,7 @@ urlpatterns = [
     # 제거 중이라 경고 배너가 뜨고 곧 깨진다. 별도 HTML 페이지가 내부링크에도 이득이다.
     path('sitemap/', base_views.sitemap_page, name='sitemap_page'),
     path('robots.txt', base_views.robots_txt, name='robots_txt'),
+    path('.well-known/security.txt', base_views.security_txt, name='security_txt'),
     path('rss.xml', ColumnFeed(), name='rss'),
     path('rss-notice.xml', NoticeFeed(), name='rss_notice'),   # 공지사항 RSS(업데이트 안내)
     # 이용약관·개인정보 처리방침 (최신 공고본 + 지난 버전 열람)

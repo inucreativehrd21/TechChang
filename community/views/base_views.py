@@ -15,6 +15,10 @@ import logging
 import time
 import os
 import mimetypes
+from datetime import timedelta, timezone as datetime_timezone
+from urllib.parse import urlsplit
+
+from django.views.decorators.http import require_safe
 
 
 from ..models import Question, Answer, Comment, Category
@@ -37,6 +41,27 @@ def robots_txt(request):
         body = ROBOTS_PATH.read_text(encoding='utf-8')
     except OSError:
         body = 'User-agent: *\nAllow: /\n\nSitemap: https://techchang.com/sitemap.xml\n'
+    return HttpResponse(body, content_type='text/plain; charset=utf-8')
+
+
+@require_safe
+def security_txt(request):
+    contact = settings.SECURITY_CONTACT
+    if not contact.isascii() or not contact.isprintable() or any(char.isspace() for char in contact):
+        raise Http404
+    try:
+        uri = urlsplit(contact)
+        if uri.scheme == 'https':
+            valid_contact = uri.hostname and not uri.username and not uri.password
+        else:
+            valid_contact = uri.scheme in ('mailto', 'tel') and bool(uri.path)
+    except ValueError:
+        raise Http404 from None
+    if not valid_contact:
+        raise Http404
+
+    expires = (timezone.now() + timedelta(days=180)).astimezone(datetime_timezone.utc)
+    body = f'Contact: {contact}\nExpires: {expires:%Y-%m-%dT%H:%M:%SZ}\nPreferred-Languages: ko, en\n'
     return HttpResponse(body, content_type='text/plain; charset=utf-8')
 
 
