@@ -55,6 +55,13 @@ class AccessRecord(models.Model):
         return f'{self.get_action_display()} · {self.actor_name or "—"}'
 
 
+class AdminTOTPDevice(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='admin_totp_device')
+    secret_encrypted = models.TextField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_step = models.BigIntegerField(default=-1)
+
+
 class GameControlState(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     overrides = models.JSONField(default=dict, blank=True)

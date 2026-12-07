@@ -3,7 +3,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import legal_views, social_views, views
 from .login_views import AccountLoginView
-from . import access_views, game_admin_views
+from . import access_views, admin_totp, game_admin_views
 
 app_name = 'common'
 
@@ -38,6 +38,7 @@ urlpatterns = [
     # 관리자 기능
     path('admin/otp/', views.admin_otp, name='admin_otp'),
     path('admin/otp/keepalive/', views.admin_otp_keepalive, name='admin_otp_keepalive'),
+    path('admin/totp/', admin_totp.admin_totp_setup, name='admin_totp_setup'),
     path('admin/dashboard/', views.admin_dashboard, name='admin_dashboard'),
     path('admin/games/', game_admin_views.game_admin, name='admin_games'),
     path('admin/games/preview/', game_admin_views.game_preview, name='admin_game_preview'),

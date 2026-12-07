@@ -18,6 +18,7 @@ from django.core.validators import validate_email
 import json
 import logging
 import secrets
+import time
 from datetime import timedelta
 from django.contrib.auth.models import User
 from common.forms import UserForm, ProfileForm
@@ -552,10 +553,7 @@ def admin_required(view_func):
 
 
 # ====================================================================== #
-#  관리자 대시보드 2차 인증 (이메일 OTP + IP 바인딩)
-#  민감한 서버 로그·모니터에 접근하기 전, 관리자 이메일로 8자리 영문+숫자
-#  코드를 발송해 재인증한다. 인증 상태는 "요청한 IP"에 묶이며, 세션 쿠키를
-#  탈취당하더라도 인증 시점과 다른 IP에서의 접근은 철저히 차단된다.
+#  관리자 대시보드 2차 인증 (이메일 OTP 또는 TOTP + IP 바인딩)
 # ====================================================================== #
 ADMIN_OTP_WINDOW_SECONDS   = 30 * 60   # 재인증 유지 시간 (이 안에서는 메일 재발송 없음)
 ADMIN_OTP_CODE_TTL_SECONDS = 10 * 60   # 발송된 코드 유효 시간
@@ -656,13 +654,22 @@ def admin_otp_keepalive(request):
 
 
 def admin_otp_required(view_func):
-    """관리자 권한 + 이메일 OTP(IP 바인딩) 2차 인증을 요구하는 데코레이터(admin_required 와 같은 경계)."""
+    """관리자 권한과 IP에 연결된 2차 인증을 요구해요."""
     return admin_required(view_func)
+
+
+def _complete_admin_otp(request, ip, *, method):
+    request.session['admin_otp_until'] = time.time() + ADMIN_OTP_WINDOW_SECONDS
+    request.session['admin_otp_ip'] = ip
+    request.session['admin_otp_method'] = method
+    request.session.pop('admin_otp_next', None)
+    request.session.pop('admin_otp_pending', None)
+    details = {'method': method} if method == 'totp' else {}
+    record(request, AccessAction.ADMIN_OTP_SUCCESS, **details)
 
 
 def admin_otp(request):
     """관리자 대시보드 2차 인증 페이지 — 코드 발송 및 검증 (IP 바인딩)."""
-    import time
     from django.urls import reverse
 
     if not request.user.is_authenticated:
@@ -680,6 +687,14 @@ def admin_otp(request):
     # 이미 인증된 상태(IP 일치 + 유효시간 내)면 바로 통과
     if _admin_otp_session_ok(request):
         return redirect(next_url)
+
+    if settings.ADMIN_TOTP_KEY:
+        from .admin_totp import totp_challenge
+        from .models import AdminTOTPDevice
+
+        device = AdminTOTPDevice.objects.filter(user=request.user, confirmed_at__isnull=False).first()
+        if device:
+            return totp_challenge(request, device, next_url, ip)
 
     recipient = _admin_otp_recipient()
     # 펜딩 코드/쿨다운은 세션(DB 백엔드, 워커 간 공유)에 저장한다.
@@ -772,13 +787,9 @@ def admin_otp(request):
             messages.error(request, '시도 횟수를 초과했습니다. 코드를 다시 받아주세요.')
             return redirect('common:admin_otp')
 
-        if secrets.compare_digest(str(pending.get('code', '')), submitted):
-            request.session['admin_otp_until'] = time.time() + ADMIN_OTP_WINDOW_SECONDS
-            request.session['admin_otp_ip'] = ip
-            request.session.pop('admin_otp_next', None)
-            request.session.pop('admin_otp_pending', None)
+        if submitted.isascii() and secrets.compare_digest(str(pending.get('code', '')), submitted):
             # 발송 이력은 로그아웃까지 유지해 인증 만료 후에도 자동 재발송하지 않는다.
-            record(request, AccessAction.ADMIN_OTP_SUCCESS)
+            _complete_admin_otp(request, ip, method='email')
             messages.success(request, '인증되었습니다.')
             return redirect(next_url)
 

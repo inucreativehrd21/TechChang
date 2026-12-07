@@ -12,6 +12,7 @@ daphne==4.2.1
 # 보안 강화
 django-csp==4.0  # Content Security Policy
 django-allauth==65.13.1  # 이메일 인증 및 소셜 로그인
+cryptography>=46,<47  # 관리자 TOTP 비밀키 암호화
 
 # Anthropic Claude API (AI 답변 생성, 자동 칼럼 작성)
 anthropic>=0.40.0,<2.0.0

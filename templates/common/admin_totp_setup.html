@@ -1,0 +1,55 @@
+{% extends 'common/admin_base.html' %}
+{% block title %}관리자 인증 설정 - 테크창{% endblock %}
+{% block admin_heading %}관리자 인증 설정{% endblock %}
+{% block admin_description %}관리 화면에 들어갈 때 사용할 인증 앱을 등록해요.{% endblock %}
+{% block admin_content %}
+<section class="ad-panel">
+    {% if state == 'unconfigured' %}
+        <h2>운영자 설정이 필요해요</h2>
+        <p class="mb-0">이메일 코드는 계속 사용할 수 있어요.</p>
+    {% elif state == 'unavailable' %}
+        <h2>인증 앱 설정을 열 수 없어요</h2>
+        <p class="mb-0">운영자에게 문의해 주세요.</p>
+    {% elif state == 'email_required' %}
+        <h2>이메일 인증이 필요해요</h2>
+        <p class="mb-0">다시 로그인한 뒤 이메일 인증을 마치고 등록해 주세요.</p>
+    {% elif state == 'confirmed' %}
+        <h2>인증 앱을 등록했어요</h2>
+        <p class="mb-0">다음 관리자 인증부터 앱에 표시된 6자리 코드를 사용해요.</p>
+    {% elif state == 'pending' %}
+        <h2>인증 앱에 테크창을 추가해 주세요</h2>
+        <p>아래 설정 키 또는 입력 주소를 인증 앱에 입력한 뒤, 표시된 코드로 등록을 마쳐 주세요.</p>
+        <div class="ad-form-stack mb-4">
+            <div>
+                <label for="totp-secret">설정 키</label>
+                <input class="form-control font-monospace" id="totp-secret" type="text" value="{{ secret }}"
+                       readonly autocomplete="off" spellcheck="false" translate="no">
+            </div>
+            <div>
+                <label for="totp-uri">앱 입력 주소</label>
+                <textarea class="form-control font-monospace" id="totp-uri" rows="3" readonly
+                          autocomplete="off" spellcheck="false" translate="no">{{ provisioning_uri }}</textarea>
+            </div>
+        </div>
+        <form method="post" class="ad-filter-form" action="{% url 'common:admin_totp_setup' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="confirm">
+            <div>
+                <label for="totp-confirm-code">앱의 6자리 코드</label>
+                <input class="form-control" id="totp-confirm-code" name="code" type="text" inputmode="numeric"
+                       autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required spellcheck="false"
+                       {% if error %}aria-describedby="totp-confirm-error" aria-invalid="true"{% endif %}>
+                {% if error %}<p id="totp-confirm-error" class="mt-2" role="alert">{{ error }}</p>{% endif %}
+            </div>
+            <button class="btn btn-primary" type="submit">인증 앱 등록 완료</button>
+        </form>
+    {% else %}
+        <h2>인증 앱을 등록할 수 있어요</h2>
+        <form method="post" action="{% url 'common:admin_totp_setup' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="start">
+            <button class="btn btn-primary" type="submit">인증 앱 등록 시작</button>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}
