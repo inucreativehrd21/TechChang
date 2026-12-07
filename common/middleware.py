@@ -7,10 +7,10 @@
 """
 
 from django.http import HttpResponse
-from django.core.cache import cache
 from django.conf import settings
 from django.utils import timezone
 from common.admin_security import is_trusted_admin_request
+from common import request_throttle
 import logging
 import re
 logger = logging.getLogger(__name__)
@@ -157,63 +157,38 @@ class SecurityMiddleware:
     
     def is_ip_blocked(self, ip):
         """IP가 차단되어 있는지 확인"""
-        return cache.get(f"blocked_ip:{ip}", False)
+        return request_throttle.is_ip_blocked(ip)
     
     def block_ip(self, ip, reason="Security violation"):
         """IP를 일시적으로 차단"""
-        cache.set(f"blocked_ip:{ip}", True, self.BLOCK_DURATION)
-        cache.set(f"block_reason:{ip}", reason, self.BLOCK_DURATION)
+        request_throttle.block_ip_temporarily(ip, reason, self.BLOCK_DURATION)
         # 의도된 방어 동작이지 장애가 아니다. ERROR 로 남기면 로그 리포트가 실제 에러로 집계하고
         # AI 에러 분석까지 호출한다 (send_log_report 는 이 문구를 '보안 차단'으로 따로 센다).
         logger.warning(f"IP {ip} blocked for {self.BLOCK_DURATION} seconds. Reason: {reason}")
     
     def is_rate_limited(self, ip):
         """Rate Limiting 확인"""
-        cache_key = f"rate_limit:{ip}"
-        requests = cache.get(cache_key, 0)
-
-        if requests >= self.RATE_LIMIT_REQUESTS:
-            return True
-
-        # 요청 카운트 증가
-        cache.set(cache_key, requests + 1, self.RATE_LIMIT_WINDOW)
-        return False
+        count = request_throttle.requested_count(
+            'rate_limit', ip, self.RATE_LIMIT_WINDOW, ceiling=self.RATE_LIMIT_REQUESTS,
+        )
+        return count > self.RATE_LIMIT_REQUESTS
 
     def is_game_rate_limited(self, ip):
         """게임 경로용 Rate Limiting (더 관대한 제한)"""
-        cache_key = f"game_rate_limit:{ip}"
-        requests = cache.get(cache_key, 0)
-
-        if requests >= self.GAME_RATE_LIMIT_REQUESTS:
-            return True
-
-        # 요청 카운트 증가
-        cache.set(cache_key, requests + 1, self.RATE_LIMIT_WINDOW)
-        return False
+        count = request_throttle.requested_count(
+            'game_rate_limit', ip, self.RATE_LIMIT_WINDOW, ceiling=self.GAME_RATE_LIMIT_REQUESTS,
+        )
+        return count > self.GAME_RATE_LIMIT_REQUESTS
 
     def detect_ddos_pattern(self, ip):
         """DDoS 패턴 감지 (1분 윈도우)"""
-        cache_key = f"ddos_detection:{ip}"
-        requests_per_minute = cache.get(cache_key, 0)
-
-        if requests_per_minute >= self.DDOS_THRESHOLD:
-            return True
-
-        # 1분간 요청 카운트
-        cache.set(cache_key, requests_per_minute + 1, 60)
-        return False
+        count = request_throttle.requested_count('ddos_detection', ip, 60, ceiling=self.DDOS_THRESHOLD)
+        return count > self.DDOS_THRESHOLD
 
     def detect_game_ddos_pattern(self, ip):
         """게임 경로용 DDoS 패턴 감지 (더 관대한 임계값)"""
-        cache_key = f"game_ddos_detection:{ip}"
-        requests_per_minute = cache.get(cache_key, 0)
-
-        if requests_per_minute >= self.GAME_DDOS_THRESHOLD:
-            return True
-
-        # 1분간 요청 카운트
-        cache.set(cache_key, requests_per_minute + 1, 60)
-        return False
+        count = request_throttle.requested_count('game_ddos_detection', ip, 60, ceiling=self.GAME_DDOS_THRESHOLD)
+        return count > self.GAME_DDOS_THRESHOLD
     
     def is_suspicious_user_agent(self, request):
         """의심스러운 User-Agent 확인"""
@@ -233,11 +208,7 @@ class SecurityMiddleware:
 
     def increase_suspicion_score(self, ip, weight=1):
         """IP의 의심 점수 증가 (weight 가 클수록 빨리 차단된다)"""
-        cache_key = f"suspicion_score:{ip}"
-        score = cache.get(cache_key, 0)
-        new_score = score + weight
-
-        cache.set(cache_key, new_score, 3600)  # 1시간 유지
+        new_score = request_throttle.requested_count('suspicion_score', ip, 3600, amount=weight)
 
         # 의심 점수가 높으면 차단
         if new_score >= self.SUSPICION_SCORE_THRESHOLD:
@@ -262,14 +233,14 @@ class SecurityMiddleware:
             return True
         
         # 보호된 경로에 대한 추가 제한
-        cache_key = f"protected_access:{ip}"
-        attempts = cache.get(cache_key, 0)
+        attempts = request_throttle.requested_count(
+            'protected_access', ip, 3600, ceiling=self.PROTECTED_PATH_ATTEMPTS_LIMIT,
+        )
         
-        if attempts >= self.PROTECTED_PATH_ATTEMPTS_LIMIT:
+        if attempts > self.PROTECTED_PATH_ATTEMPTS_LIMIT:
             self.block_ip(ip, "Excessive protected path access")
             return False
         
-        cache.set(cache_key, attempts + 1, 3600)
         return True
 
 
