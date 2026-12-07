@@ -84,6 +84,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'config.urls'
+RATE_LIMIT_EXEMPT_PATHS = ('/csp-report/', '/healthz')
 
 TEMPLATES = [
     {
