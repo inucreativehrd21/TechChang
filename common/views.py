@@ -22,12 +22,14 @@ from datetime import timedelta
 from django.contrib.auth.models import User
 from common.forms import UserForm, ProfileForm
 from . import legal
-from .models import Profile, EmailVerification
+from .audit import record
+from .models import AccessRecord, Profile, EmailVerification
 from .navigation import auth_destination
 from community.utils import award_points, deduct_points
 
 
 logger = logging.getLogger(__name__)
+AccessAction = AccessRecord.Action
 
 EMAIL_SENDING_LIMIT_MESSAGE = (
     '메일 발송 한도에 도달해 지금은 인증 메일을 보낼 수 없어요. '
@@ -752,6 +754,7 @@ def admin_otp(request):
         submitted = (request.POST.get('code') or '').strip()
         pending = _get_pending()
         if not pending:
+            record(request, AccessAction.ADMIN_OTP_FAILURE, reason='expired')
             messages.error(request, '인증 코드가 만료되었습니다. 코드를 다시 받아주세요.')
             return redirect('common:admin_otp')
         if pending.get('ip') != ip:
@@ -760,10 +763,12 @@ def admin_otp(request):
             #  코드 값 비교 자체를 하지 않으므로 타 IP에서의 무차별 대입은 무의미하다.)
             logger.warning('관리자 OTP IP 불일치 차단: user=%s req_ip=%s code_ip=%s',
                            request.user.username, ip, pending.get('ip'))
+            record(request, AccessAction.ADMIN_OTP_FAILURE, reason='ip_mismatch')
             messages.error(request, '인증을 요청한 IP와 접속 IP가 일치하지 않아 차단되었습니다.')
             return redirect('common:admin_otp')
         if pending.get('attempts', 0) >= ADMIN_OTP_MAX_ATTEMPTS:
             request.session.pop('admin_otp_pending', None)
+            record(request, AccessAction.ADMIN_OTP_FAILURE, reason='attempt_limit')
             messages.error(request, '시도 횟수를 초과했습니다. 코드를 다시 받아주세요.')
             return redirect('common:admin_otp')
 
@@ -773,12 +778,14 @@ def admin_otp(request):
             request.session.pop('admin_otp_next', None)
             request.session.pop('admin_otp_pending', None)
             # 발송 이력은 로그아웃까지 유지해 인증 만료 후에도 자동 재발송하지 않는다.
+            record(request, AccessAction.ADMIN_OTP_SUCCESS)
             messages.success(request, '인증되었습니다.')
             return redirect(next_url)
 
         pending['attempts'] = pending.get('attempts', 0) + 1
         remaining = max(ADMIN_OTP_MAX_ATTEMPTS - pending['attempts'], 0)
         request.session['admin_otp_pending'] = pending
+        record(request, AccessAction.ADMIN_OTP_FAILURE, reason='bad_code')
         messages.error(request, f'인증 코드가 올바르지 않습니다. (남은 시도 {remaining}회)')
         return redirect('common:admin_otp')
 
@@ -976,6 +983,7 @@ def admin_portfolio_approve(request, kind, obj_id):
         obj.save(update_fields=['approval_status', 'reviewed_at', 'reviewed_by', 'rejection_reason', 'is_public'])
         name = f'{obj.user.username}의 포트폴리오'
 
+    record(request, AccessAction.PORTFOLIO_APPROVE, target=obj.user, kind=kind, object_id=obj.pk)
     messages.success(request, f'"{name}"을(를) 승인하여 공개했습니다.')
     return redirect('common:admin_portfolio_approval')
 
@@ -1005,6 +1013,7 @@ def admin_portfolio_reject(request, kind, obj_id):
         obj.save(update_fields=['approval_status', 'reviewed_at', 'reviewed_by', 'rejection_reason', 'is_public'])
         name = f'{obj.user.username}의 포트폴리오'
 
+    record(request, AccessAction.PORTFOLIO_REJECT, target=obj.user, kind=kind, object_id=obj.pk)
     if was_approved:
         messages.success(request, f'"{name}"의 게시를 회수하여 비공개로 전환했습니다. 작성자는 수정 후 다시 게시 요청을 해야 합니다.')
     else:
@@ -1118,6 +1127,7 @@ def admin_user_list(request):
         'rank_choices': Profile.RANK_CHOICES,
     }
 
+    record(request, AccessAction.USER_LIST, has_query=bool(search_query), result_count=paginator.count)
     return render(request, 'common/admin_user_list.html', context)
 
 
@@ -1140,10 +1150,12 @@ def admin_change_rank(request, user_id):
         return JsonResponse({'success': False, 'message': '유효하지 않은 등급입니다.'})
 
     profile, created = Profile.objects.get_or_create(user=user)
+    previous_rank = profile.rank
     old_rank = profile.rank_display
     profile.rank = new_rank
     profile.save()
 
+    record(request, AccessAction.RANK_CHANGE, target=user, before=previous_rank, after=profile.rank)
     messages.success(request, f'{user.username}님의 등급이 {old_rank}에서 {profile.rank_display}(으)로 변경되었습니다.')
 
     return JsonResponse({
@@ -1171,6 +1183,7 @@ def admin_toggle_active(request, user_id):
     user.is_active = not user.is_active
     user.save()
 
+    record(request, AccessAction.ACTIVE_CHANGE, target=user, active=user.is_active)
     status = '활성화' if user.is_active else '비활성화'
     messages.success(request, f'{user.username}님이 {status}되었습니다.')
 
@@ -1209,12 +1222,14 @@ def admin_user_detail(request, user_id):
                 return redirect('common:admin_user_detail', user_id=user.id)
             user.set_password(pwd1)
             user.save(update_fields=['password'])
+            record(request, AccessAction.USER_EDIT, target=user, fields=['password'])
             if user.pk == request.user.pk:
                 from django.contrib.auth import update_session_auth_hash
                 update_session_auth_hash(request, user)
             messages.success(request, f'{user.username}님의 비밀번호가 재설정되었습니다.')
             return redirect('common:admin_user_detail', user_id=user.id)
 
+        previous = {'nickname': profile.nickname, 'email': user.email, 'rank': profile.rank, 'is_staff': user.is_staff}
         # 닉네임 수정
         nickname = request.POST.get('nickname', '').strip()
         profile.nickname = nickname
@@ -1237,6 +1252,19 @@ def admin_user_detail(request, user_id):
         user.save()
         profile.save()
 
+        current = {'nickname': profile.nickname, 'email': user.email, 'rank': profile.rank, 'is_staff': user.is_staff}
+        changed = [field for field in previous if previous[field] != current[field]]
+        if changed:
+            action = AccessAction.USER_EDIT
+            detail = {'fields': changed}
+            if 'rank' in changed:
+                action = AccessAction.RANK_CHANGE
+                detail.update(rank_before=previous['rank'], rank_after=current['rank'])
+            if 'is_staff' in changed:
+                action = AccessAction.PRIVILEGE_CHANGE
+                detail.update(staff_before=previous['is_staff'], staff_after=current['is_staff'])
+            record(request, action, target=user, **detail)
+
         messages.success(request, f'{user.username}님의 정보가 수정되었습니다.')
         return redirect('common:admin_user_detail', user_id=user.id)
 
@@ -1256,6 +1284,8 @@ def admin_user_detail(request, user_id):
         'comment_count': comment_count,
     }
 
+    if request.method == 'GET':
+        record(request, AccessAction.USER_VIEW, target=user)
     return render(request, 'common/admin_user_detail.html', context, status=403 if blocked else 200)
 
 
@@ -1498,6 +1528,7 @@ def admin_block_ip(request):
             existing.reason = reason or '관리자에 의한 재차단'
             existing.blocked_by = request.user
             existing.save()
+            record(request, AccessAction.IP_BLOCK, target=ip_address)
             messages.success(request, f'{ip_address}를 다시 차단했습니다.')
         return redirect('common:admin_blocked_ip_list')
 
@@ -1509,6 +1540,7 @@ def admin_block_ip(request):
         is_active=True
     )
 
+    record(request, AccessAction.IP_BLOCK, target=ip_address)
     messages.success(request, f'{ip_address}를 차단했습니다.')
     return redirect(request.META.get('HTTP_REFERER', 'common:admin_blocked_ip_list'))
 
@@ -1524,6 +1556,7 @@ def admin_unblock_ip(request, ip_id):
     blocked_ip.is_active = False
     blocked_ip.save()
 
+    record(request, AccessAction.IP_UNBLOCK, target=ip_address)
     messages.success(request, f'{ip_address}의 차단을 해제했습니다.')
     return redirect(request.META.get('HTTP_REFERER', 'common:admin_blocked_ip_list'))
 

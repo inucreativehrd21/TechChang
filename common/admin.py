@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import AccessRecord
+from django.contrib.auth.admin import UserAdmin
+
+from .audit import record
+from .models import AccessRecord, User
 from .models import Profile, Emoticon, UserEmoticon, DailyCheckIn, PointHistory, EmailVerification, KakaoUser, SocialIdentity, BlockedIP, LogFinding
 
 
@@ -30,8 +33,35 @@ class LogFindingAdmin(admin.ModelAdmin):
     readonly_fields = ['fingerprint', 'created_at']
 
 
+class MemberReadAuditMixin:
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if request.method == 'GET' and response.status_code == 200:
+            changelist = response.context_data['cl']
+            record(request, self.list_action, has_query=bool(changelist.query), result_count=changelist.result_count)
+        return response
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        response = super().change_view(request, object_id, form_url, extra_context)
+        if request.method == 'GET' and response.status_code == 200:
+            obj = response.context_data['original']
+            record(request, self.view_action, target=obj.user if isinstance(obj, Profile) else obj)
+        return response
+
+
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class AuditedUserAdmin(MemberReadAuditMixin, UserAdmin):
+    list_action = AccessRecord.Action.USER_LIST
+    view_action = AccessRecord.Action.USER_VIEW
+
+
 @admin.register(Profile)
-class ProfileAdmin(admin.ModelAdmin):
+class ProfileAdmin(MemberReadAuditMixin, admin.ModelAdmin):
+    list_action = AccessRecord.Action.PROFILE_LIST
+    view_action = AccessRecord.Action.PROFILE_VIEW
     list_display = ['user', 'nickname', 'rank', 'points', 'selected_emoticon', 'created_at']
     list_filter = ['rank', 'created_at']
     search_fields = ['user__username', 'nickname']

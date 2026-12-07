@@ -14,7 +14,6 @@ def record(request, action, *, target=None, **detail):
     user = getattr(request, 'user', None)
     actor = user if getattr(user, 'is_authenticated', False) else None
     target_user = target if isinstance(target, User) else None
-    target_label = target_user.get_username() if target_user else str(target or '')
     try:
         ip = ip_address(client_ip(request)).compressed
     except ValueError:
@@ -23,6 +22,9 @@ def record(request, action, *, target=None, **detail):
     try:
         # 기록 저장에 실패해도 바깥 요청의 트랜잭션을 계속 사용할 수 있어요.
         with transaction.atomic():
+            if isinstance(target, int):
+                target_user = User.objects.filter(pk=target).only('username').first()
+            target_label = target_user.get_username() if target_user else str(target or '')
             return AccessRecord.objects.create(
                 actor=actor,
                 actor_name=actor.get_username() if actor else '',
