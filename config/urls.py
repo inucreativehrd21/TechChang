@@ -26,6 +26,7 @@ from community.feeds import ColumnFeed, NoticeFeed
 from community.media_auth import media_authorization
 from common import legal_views
 from common.csp import csp_report
+from common.health import healthz
 from community.sitemaps import (StaticViewSitemap, ColumnSitemap, PostSitemap, SeriesSitemap,
                                 PortfolioCollectionSitemap, NewsletterSitemap)
 
@@ -54,6 +55,7 @@ urlpatterns = [
 
     # CSP 위반 보고 수신 (prod.py CSP_REPORT_PATH 와 같은 경로)
     path('csp-report/', csp_report, name='csp_report'),
+    path('healthz', healthz, name='healthz'),
 
     path('', include('community.urls')),  # 커뮤니티 메인 (루트 경로)
     path('common/', include('common.urls')),

@@ -1,11 +1,14 @@
 """실제 세션·CSRF·콜백을 거치는 계정 연결 검사. 공급자 HTTP만 모의한다."""
+import importlib
 from datetime import timedelta
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import Client, TestCase, override_settings
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from common.models import Profile, SocialIdentity
@@ -168,7 +171,7 @@ class SocialLoginTests(TestCase):
         from common.models import KakaoUser
         legacy = User.objects.create_user('kakao_777', email='legacy@example.com')
         Profile.objects.update_or_create(user=legacy, defaults={'terms_agreed_at': timezone.now()})
-        KakaoUser.objects.create(kakao_id=777, access_token='legacy-token')
+        KakaoUser.objects.create(kakao_id=777)
         migration = importlib.import_module('common.migrations.0015_socialidentity')
         migration.legacy_kakao(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
         identity = SocialIdentity.objects.get(provider='kakao', subject='777')
@@ -254,7 +257,7 @@ class SocialLoginTests(TestCase):
         from common.models import KakaoUser
         from common.services.account import withdraw
         user = User.objects.create_user('kakao_888', password='real-password')
-        KakaoUser.objects.create(kakao_id=888, access_token='historical')
+        KakaoUser.objects.create(kakao_id=888)
         self.client.force_login(user)
         self.assertEqual(self.client.get('/series/').url, '/common/email/required/')
         Profile.objects.filter(user=user).update(is_email_verified=True)
@@ -266,26 +269,43 @@ class SocialLoginTests(TestCase):
         withdraw(user)
         self.assertTrue(KakaoUser.objects.filter(kakao_id=888).exists())
 
+
+class KakaoLegacyMigrationTests(TransactionTestCase):
     def test_legacy_normalization_fills_only_missing_data_without_changing_password_or_claiming_verification(self):
-        import importlib
-        from types import SimpleNamespace
-        from django.apps import apps
-        from common.models import KakaoUser
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        before_removal = [('common', '0018_loganalysisreport')]
+        apps = executor.migrate(before_removal).apps
+        historical_user = apps.get_model('auth', 'User')
+        historical_profile = apps.get_model('common', 'Profile')
+        historical_identity = apps.get_model('common', 'SocialIdentity')
+        historical_kakao = apps.get_model('common', 'KakaoUser')
         migration = importlib.import_module('common.migrations.0016_normalize_account_profiles')
-        legacy = User.objects.create_user('kakao_777', email='kakao_777@kakao.user', password='preserved')
-        SocialIdentity.objects.create(user=legacy, provider='kakao', subject='777')
-        row = KakaoUser.objects.create(kakao_id=777, nickname='카카오 별명', email='old@EXAMPLE.COM',
-                                       access_token='old-token', refresh_token='old-refresh')
+        legacy = historical_user.objects.create_user('kakao_777', email='kakao_777@kakao.user', password='preserved')
+        historical_identity.objects.create(user=legacy, provider='kakao', subject='777')
+        row = historical_kakao.objects.create(kakao_id=777, nickname='카카오 별명', email='old@EXAMPLE.COM',
+                                              access_token='old-token', refresh_token='old-refresh')
         original_password = legacy.password
-        editor = SimpleNamespace(connection=SimpleNamespace(alias='default'))
-        migration.normalize_profiles(apps, editor)
+        with connection.schema_editor() as editor:
+            migration.normalize_profiles(apps, editor)
         legacy.refresh_from_db()
         row.refresh_from_db()
         self.assertEqual((legacy.email, legacy.profile.nickname), ('old@example.com', '카카오 별명'))
         self.assertFalse(legacy.profile.is_email_verified)
         self.assertEqual(legacy.password, original_password)
         self.assertEqual((row.access_token, row.refresh_token), ('', None))
-        Profile.objects.filter(user=legacy).update(nickname='내가 수정한 이름', points=123)
-        migration.normalize_profiles(apps, editor)
+        historical_profile.objects.filter(user=legacy).update(nickname='내가 수정한 이름', points=123)
+        with connection.schema_editor() as editor:
+            migration.normalize_profiles(apps, editor)
         legacy.refresh_from_db()
         self.assertEqual((legacy.profile.nickname, legacy.profile.points), ('내가 수정한 이름', 123))
+
+        MigrationExecutor(connection).migrate(latest)
+        from common.models import KakaoUser
+        self.assertEqual(KakaoUser.objects.get(pk=row.pk).nickname, '카카오 별명')
+        with connection.cursor() as cursor:
+            columns = connection.introspection.get_table_description(cursor, KakaoUser._meta.db_table)
+        self.assertTrue({'access_token', 'refresh_token', 'token_expires_at'}.isdisjoint(
+            column.name for column in columns
+        ))

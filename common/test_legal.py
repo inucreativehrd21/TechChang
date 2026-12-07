@@ -137,7 +137,7 @@ class WithdrawalTests(TestCase):
         SocialIdentity.objects.create(user=user, provider='kakao', subject='777')
         Profile.objects.get_or_create(user=user)
         Profile.objects.filter(user=user).update(terms_agreed_at=timezone.now())   # 동의를 마친 카카오 회원
-        KakaoUser.objects.create(kakao_id=777, nickname='카카오', email='k@example.com', access_token='tok')
+        KakaoUser.objects.create(kakao_id=777, nickname='카카오', email='k@example.com')
         self.client.force_login(user)
         page = self.client.get('/common/account/delete/', HTTP_USER_AGENT=PC).content.decode()
         self.assertNotIn('name="password"', page)

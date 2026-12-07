@@ -84,6 +84,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'config.urls'
+RATE_LIMIT_EXEMPT_PATHS = ('/csp-report/', '/healthz')
 
 TEMPLATES = [
     {
@@ -134,6 +135,8 @@ CHANNEL_LAYERS = {
 
 # .env에서 DJANGO_DB_ENGINE=mysql 설정 시 MySQL 사용, 기본은 SQLite
 _DB_ENGINE = os.environ.get('DJANGO_DB_ENGINE', 'sqlite3')
+BACKUP_AGE_RECIPIENTS = os.environ.get('BACKUP_AGE_RECIPIENTS', '')
+BACKUP_UPLOAD_URL = os.environ.get('BACKUP_UPLOAD_URL', '')
 
 if _DB_ENGINE == 'mysql':
     DATABASES = {
