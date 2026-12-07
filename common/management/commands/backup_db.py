@@ -6,6 +6,7 @@ SQLite/MySQL DB 자동 백업 명령어
   python manage.py backup_db --keep 4                 # 최근 4개 보관
   python manage.py backup_db --dest /backups          # 저장 경로 지정
   python manage.py backup_db --email admin@example.com  # 암호화 백업 이메일 전송
+  python manage.py backup_db --upload                    # 암호화 백업을 OCI에 업로드
 
 cron 예시:
   0 3 * * *   ... backup_db --keep 7          # 매일 로컬 백업
@@ -16,8 +17,11 @@ import os
 import shutil
 import subprocess
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -41,6 +45,10 @@ class Command(BaseCommand):
         parser.add_argument(
             '--email', type=str, default='',
             help='백업 파일을 이메일로 전송할 주소'
+        )
+        parser.add_argument(
+            '--upload', action='store_true',
+            help='암호화된 백업 파일을 OCI Object Storage에 업로드해요.'
         )
 
     def handle(self, *args, **options):
@@ -78,6 +86,9 @@ class Command(BaseCommand):
         if email_to:
             self._send_email(email_to, backup_file, size_kb, encrypted=bool(recipients))
 
+        if options['upload']:
+            self._upload_backup(backup_file)
+
         self._prune_backups(backup_dir, pattern, keep)
 
     def _prune_backups(self, backup_dir, pattern, keep):
@@ -105,9 +116,60 @@ class Command(BaseCommand):
         try:
             subprocess.run(command, check=True, timeout=600, capture_output=True)
         except (OSError, subprocess.SubprocessError):
-            raise CommandError('백업 파일 암호화에 실패했어요.') from None
+            message = '백업 파일 암호화에 실패했어요.'
+            self._notify_failure(message)
+            raise CommandError(message) from None
         backup_file.unlink()
         return encrypted_file
+
+    def _upload_backup(self, backup_file):
+        upload_url = settings.BACKUP_UPLOAD_URL.strip()
+        if not upload_url:
+            self.stdout.write('업로드 주소가 없어 건너뛰었어요.')
+            return
+
+        if backup_file.suffix != '.age':
+            message = '암호화되지 않은 백업 파일은 업로드할 수 없어요.'
+            self._notify_failure(message)
+            raise CommandError(message)
+
+        try:
+            parsed_url = urlsplit(upload_url)
+            if (parsed_url.scheme != 'https' or not parsed_url.hostname
+                    or not upload_url.endswith('/') or parsed_url.query or parsed_url.fragment):
+                raise ValueError
+            with backup_file.open('rb') as data:
+                request = Request(
+                    upload_url + backup_file.name,
+                    data=data,
+                    headers={
+                        'Content-Type': 'application/octet-stream',
+                        'Content-Length': str(os.fstat(data.fileno()).st_size),
+                    },
+                    method='PUT',
+                )
+                with urlopen(request, timeout=120):
+                    pass
+        except (OSError, ValueError, HTTPException):
+            # OCI 사전 인증 URL은 예외 메시지에도 포함될 수 있어요.
+            message = '백업 업로드에 실패했어요. 서버에 백업 파일을 보관했어요.'
+            self._notify_failure(message)
+            raise CommandError(message) from None
+
+        self.stdout.write(self.style.SUCCESS('암호화된 백업을 OCI에 올렸어요.'))
+
+    def _notify_failure(self, message):
+        recipient = os.environ.get('DJANGO_ADMIN_EMAIL', '').strip()
+        if not recipient:
+            return
+        try:
+            EmailMessage(
+                subject='[TechChang] 백업 실패',
+                body=mask_personal(message),
+                to=[recipient],
+            ).send()
+        except Exception:
+            self.stderr.write(self.style.ERROR('백업 실패 안내 메일을 보내지 못했어요.'))
 
     def _backup_mysql(self, db_config, backup_dir, timestamp):
         """mysqldump로 MySQL 백업 (gzip 압축)"""
