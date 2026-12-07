@@ -22,7 +22,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import login_throttle
-from .models import Profile, SocialIdentity
+from .audit import record
+from .models import AccessRecord, Profile, SocialIdentity
 
 PROVIDERS = {'kakao': '카카오', 'google': 'Google'}
 
@@ -160,9 +161,13 @@ def callback(request, provider):
                 if SocialIdentity.objects.filter(user=user, provider=provider).exclude(subject=subject).exists():
                     messages.error(request, '이미 다른 계정이 연결돼 있어요. 기존 연결을 먼저 해제해 주세요.')
                     return redirect(destination)
-                linked, _ = SocialIdentity.objects.get_or_create(provider=provider, subject=subject, defaults={'user': user})
+                linked, created = SocialIdentity.objects.get_or_create(
+                    provider=provider, subject=subject, defaults={'user': user},
+                )
                 if linked.user_id != user.pk:
                     raise ValueError('identity changed')
+                if created:
+                    record(request, AccessRecord.Action.SOCIAL_CONNECT, target=user, provider=provider)
                 # 공급자가 같은 이메일의 소유권을 확인한 경우에만 사이트 이메일도 인증해요.
                 if email and user.email.casefold() == email.casefold():
                     Profile.objects.filter(user=user).update(is_email_verified=True)
@@ -182,6 +187,7 @@ def callback(request, provider):
                 Profile.objects.update_or_create(user=user, defaults={'nickname': nickname[:30] or None,
                                                                       'is_email_verified': verified})
                 SocialIdentity.objects.create(user=user, provider=provider, subject=subject)
+                record(request, AccessRecord.Action.SOCIAL_CONNECT, actor=user, target=user, provider=provider)
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
         messages.success(request, f'{PROVIDERS[provider]} 계정으로 로그인했어요.')
         return redirect(flow['next'])
@@ -217,6 +223,8 @@ def disconnect(request, provider):
             login_throttle.failed(request, user.username)
             messages.error(request, '연결을 해제하려면 현재 사이트 비밀번호를 입력해 주세요.')
         else:
-            identities.filter(provider=provider).delete()
+            deleted, _ = identities.filter(provider=provider).delete()
+            if deleted:
+                record(request, AccessRecord.Action.SOCIAL_DISCONNECT, target=user, provider=provider)
             messages.success(request, f'{PROVIDERS[provider]} 연결을 해제했어요.')
     return redirect('common:connections')

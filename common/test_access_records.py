@@ -3,11 +3,14 @@ from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache, caches
 from django.db import IntegrityError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from community.media_auth import media_authorization
 from community.models import Category, PortfolioCollection, Question
@@ -83,7 +86,8 @@ class AdminAccessRecordTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client.defaults['HTTP_USER_AGENT'] = 'Mozilla/5.0'
-        self.client.force_login(self.operator)
+        with patch('common.signals.record'):
+            self.client.force_login(self.operator)
         session = self.client.session
         session['admin_otp_until'] = time.time() + 60
         session['admin_otp_ip'] = '127.0.0.1'
@@ -213,3 +217,77 @@ class PrivateMediaAccessRecordTests(TestCase):
         with self.assertNumQueries(1):
             self.assertEqual(self.authorize(self.staff, 'ordinary.pdf').status_code, 204)
         self.assertEqual(AccessRecord.objects.count(), 1)
+
+
+class AccountEventTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = User.objects.create_user('login-member', password='member-password')
+        cls.operator = User.objects.create_user('login-admin', password='admin-password', is_staff=True)
+        profile = cls.member.profile
+        profile.is_email_verified = True
+        profile.save(update_fields=['is_email_verified'])
+
+    def setUp(self):
+        cache.clear()
+        caches['throttle'].clear()
+        self.client.defaults['HTTP_USER_AGENT'] = 'Mozilla/5.0'
+
+    def test_login_success_distinguishes_member_and_staff(self):
+        for member, password, action in (
+            (self.member, 'member-password', AccessRecord.Action.MEMBER_LOGIN),
+            (self.operator, 'admin-password', AccessRecord.Action.ADMIN_LOGIN),
+        ):
+            with self.subTest(action=action):
+                response = self.client.post(reverse('common:login'),
+                                            {'username': member.username, 'password': password})
+                self.assertEqual(response.status_code, 302)
+                event = AccessRecord.objects.get(action=action)
+                self.assertEqual((event.actor, event.actor_name, event.detail), (member, member.username, {}))
+                self.client.logout()
+
+    @patch('common.login_throttle.ACCOUNT_LIMIT', 2)
+    def test_login_failures_and_first_lockout_record_only_username(self):
+        credentials = {'username': self.member.username, 'password': 'private-test-password'}
+        for status in (200, 200, 429):
+            response = self.client.post(reverse('common:login'), credentials)
+            self.assertEqual(response.status_code, status)
+        self.assertEqual(AccessRecord.objects.filter(action=AccessRecord.Action.LOGIN_FAILURE).count(), 2)
+        self.assertEqual(AccessRecord.objects.filter(action=AccessRecord.Action.LOGIN_BLOCKED).count(), 1)
+        for event in AccessRecord.objects.all():
+            self.assertIsNone(event.actor)
+            self.assertEqual(event.actor_name, self.member.username)
+            self.assertEqual(event.detail, {})
+
+    def test_password_change_and_reset_completion(self):
+        self.client.force_login(self.member)
+        response = self.client.post(reverse('common:password_change'), {
+            'old_password': 'member-password',
+            'new_password1': 'sufficiently-long-new-password-27',
+            'new_password2': 'sufficiently-long-new-password-27',
+        })
+        self.assertRedirects(response, reverse('common:password_change_done'), fetch_redirect_response=False)
+        event = AccessRecord.objects.get(action=AccessRecord.Action.PASSWORD_CHANGE)
+        self.assertEqual((event.actor, event.target_user, event.detail), (self.member, self.member, {}))
+
+        self.client.logout()
+        self.member.refresh_from_db()
+        token = default_token_generator.make_token(self.member)
+        confirmation = reverse('common:password_reset_confirm',
+                               args=[urlsafe_base64_encode(force_bytes(self.member.pk)), token])
+        response = self.client.get(confirmation)
+        self.assertEqual(response.status_code, 302)
+        response = self.client.post(response.url, {
+            'new_password1': 'second-new-password-83',
+            'new_password2': 'second-new-password-83',
+        })
+        self.assertRedirects(response, reverse('common:login'), fetch_redirect_response=False)
+        event = AccessRecord.objects.get(action=AccessRecord.Action.PASSWORD_RESET)
+        self.assertEqual((event.actor, event.target_user, event.detail), (self.member, self.member, {}))
+        self.assertNotIn(token, event.path)
+
+    def test_withdrawal_captures_the_username_once(self):
+        withdraw(self.member)
+        withdraw(self.member)
+        event = AccessRecord.objects.get(action=AccessRecord.Action.ACCOUNT_WITHDRAW)
+        self.assertEqual((event.actor_name, event.target_label), ('login-member', 'login-member'))

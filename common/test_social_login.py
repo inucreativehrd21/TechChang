@@ -11,7 +11,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from common.models import Profile, SocialIdentity
+from common.models import AccessRecord, Profile, SocialIdentity
 
 PC = 'Mozilla/5.0 Windows NT 10.0 Chrome/130'
 
@@ -55,6 +55,19 @@ class SocialLoginTests(TestCase):
         self.assertEqual(int(self.client.session['_auth_user_id']), self.user.pk)
         self.assertEqual(Profile.objects.get(user=self.user).points, 99)
         self.assertEqual(User.objects.count(), 1)
+
+    def test_link_and_unlink_events_omit_provider_identity_and_password(self):
+        self.finish(self.begin(connect=True))
+        linked = AccessRecord.objects.get(action=AccessRecord.Action.SOCIAL_CONNECT)
+        self.assertEqual((linked.actor_id, linked.target_user_id), (self.user.pk, self.user.pk))
+        self.assertEqual(linked.detail, {'provider': 'kakao'})
+
+        response = self.client.post('/common/connections/kakao/disconnect/', {'password': 'pw123'},
+                                    HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(response.status_code, 302)
+        unlinked = AccessRecord.objects.get(action=AccessRecord.Action.SOCIAL_DISCONNECT)
+        self.assertEqual((unlinked.actor_id, unlinked.target_user_id), (self.user.pk, self.user.pk))
+        self.assertEqual(unlinked.detail, {'provider': 'kakao'})
 
     def test_email_match_requires_explicit_connection_without_logging_in(self):
         self.finish(self.begin())

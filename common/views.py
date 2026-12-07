@@ -1,7 +1,7 @@
 
 # from django.shortcuts import render
 from django.contrib.auth import authenticate, login, logout
-from django.contrib.auth.views import PasswordResetConfirmView
+from django.contrib.auth.views import PasswordChangeView, PasswordResetConfirmView
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.http import JsonResponse
@@ -146,7 +146,7 @@ def account_delete(request):
             from .services.account import withdraw
             user = request.user
             logout(request)
-            withdraw(user)
+            withdraw(user, request=request)
             messages.success(request, '회원 탈퇴가 완료되었습니다. 개인정보는 즉시 파기되었습니다. 그동안 테크창을 이용해주셔서 감사합니다.')
             return redirect('community:index')
         except Exception:
@@ -1222,7 +1222,7 @@ def admin_user_detail(request, user_id):
                 return redirect('common:admin_user_detail', user_id=user.id)
             user.set_password(pwd1)
             user.save(update_fields=['password'])
-            record(request, AccessAction.USER_EDIT, target=user, fields=['password'])
+            record(request, AccessAction.PASSWORD_RESET, target=user, fields=['password'])
             if user.pk == request.user.pk:
                 from django.contrib.auth import update_session_auth_hash
                 update_session_auth_hash(request, user)
@@ -1644,7 +1644,15 @@ class PasswordResetConfirm(PasswordResetConfirmView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
+        record(self.request, AccessAction.PASSWORD_RESET, actor=self.user, target=self.user)
         messages.success(self.request, '새 비밀번호로 바꿨어요. 다시 로그인해 주세요.')
+        return response
+
+
+class PasswordChange(PasswordChangeView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        record(self.request, AccessAction.PASSWORD_CHANGE, target=self.request.user)
         return response
 
 

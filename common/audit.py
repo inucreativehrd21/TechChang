@@ -9,13 +9,14 @@ from .models import AccessRecord, User
 logger = logging.getLogger(__name__)
 
 
-def record(request, action, *, target=None, **detail):
+def record(request, action, *, target=None, actor=None, actor_name=None, **detail):
     """요청을 기록해요. detail에는 호출부가 고른 비민감 값만 전달해요."""
-    user = getattr(request, 'user', None)
-    actor = user if getattr(user, 'is_authenticated', False) else None
+    user = actor or getattr(request, 'user', None)
+    actor = user if actor_name is None and getattr(user, 'is_authenticated', False) else None
+    name = actor.get_username() if actor else str(actor_name or '').strip()
     target_user = target if isinstance(target, User) else None
     try:
-        ip = ip_address(client_ip(request)).compressed
+        ip = ip_address(client_ip(request)).compressed if request is not None else None
     except ValueError:
         ip = None
 
@@ -27,12 +28,12 @@ def record(request, action, *, target=None, **detail):
             target_label = target_user.get_username() if target_user else str(target or '')
             return AccessRecord.objects.create(
                 actor=actor,
-                actor_name=actor.get_username() if actor else '',
+                actor_name=name[:150],
                 ip=ip,
                 action=action,
                 target_user=target_user,
                 target_label=target_label[:255],
-                path=request.path[:2048],
+                path=getattr(request, 'path', '')[:2048],
                 detail=detail,
             )
     except (DatabaseError, TypeError, ValueError):
