@@ -1,6 +1,7 @@
 import io
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -163,3 +164,35 @@ class BackupDatabaseTests(SimpleTestCase):
                 self.backup()
         self.assertEqual(mail.outbox[0].to, ['operator@example.com'])
         self.assertIn('암호화에 실패했어요', mail.outbox[0].body)
+
+    @override_settings(
+        BACKUP_AGE_RECIPIENTS='age1first',
+        BACKUP_UPLOAD_URL='https://storage.example.com/p/private-key/o/',
+    )
+    @patch('common.management.commands.backup_db.urlopen')
+    @patch('common.management.commands.backup_db.subprocess.run')
+    def test_media_archive_reuses_encryption_and_upload(self, run, urlopen):
+        def encrypt_archive(command, **kwargs):
+            with tarfile.open(command[-1], mode='r:gz') as archive:
+                with archive.extractfile('media/questions/attachment.txt') as upload:
+                    self.assertEqual(upload.read(), b'attachment')
+            Path(command[-2]).write_bytes(b'ciphertext')
+
+        run.side_effect = encrypt_archive
+        with TemporaryDirectory() as media:
+            uploads = Path(media) / 'questions'
+            uploads.mkdir()
+            (uploads / 'attachment.txt').write_bytes(b'attachment')
+            with override_settings(MEDIA_ROOT=media):
+                self.backup(media=True, upload=True)
+
+        saved, = self.destination.iterdir()
+        self.assertTrue(saved.name.startswith('media_'))
+        self.assertTrue(saved.name.endswith('.tar.gz.age'))
+        self.assertEqual(saved.read_bytes(), b'ciphertext')
+        self.assertEqual(urlopen.call_args.args[0].full_url, settings.BACKUP_UPLOAD_URL + saved.name)
+
+    def test_media_backup_requires_encryption_key(self):
+        with self.assertRaisesMessage(CommandError, '암호화 키를 설정해야 해요'):
+            self.backup(media=True, upload=True)
+        self.assertEqual(list(self.destination.iterdir()), [])

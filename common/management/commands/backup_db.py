@@ -7,6 +7,7 @@ SQLite/MySQL DB 자동 백업 명령어
   python manage.py backup_db --dest /backups          # 저장 경로 지정
   python manage.py backup_db --email admin@example.com  # 암호화 백업 이메일 전송
   python manage.py backup_db --upload                    # 암호화 백업을 OCI에 업로드
+  python manage.py backup_db --media --upload            # 업로드 파일을 압축·암호화해 보관
 
 cron 예시:
   0 3 * * *   ... backup_db --keep 7          # 매일 로컬 백업
@@ -16,6 +17,7 @@ import gzip
 import os
 import shutil
 import subprocess
+import tarfile
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
@@ -31,7 +33,7 @@ from .send_log_report import mask_personal
 
 
 class Command(BaseCommand):
-    help = 'DB를 타임스탬프 파일로 백업하고 오래된 백업을 삭제합니다.'
+    help = 'DB 또는 업로드 파일을 백업하고 오래된 백업을 정리해요.'
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -50,20 +52,29 @@ class Command(BaseCommand):
             '--upload', action='store_true',
             help='암호화된 백업 파일을 OCI Object Storage에 업로드해요.'
         )
+        parser.add_argument(
+            '--media', action='store_true',
+            help='DB 대신 업로드 파일을 암호화해서 백업해요.'
+        )
 
     def handle(self, *args, **options):
         keep = options['keep']
         email_to = options['email']
+        media = options['media']
+        recipients = [key.strip() for key in settings.BACKUP_AGE_RECIPIENTS.split(',') if key.strip()]
+        if media and not recipients:
+            raise CommandError('업로드 파일을 백업하려면 암호화 키를 설정해야 해요.')
 
         backup_dir = Path(options['dest']) if options['dest'] else Path(settings.BASE_DIR) / 'backups'
         backup_dir.mkdir(parents=True, exist_ok=True)
-        recipients = [key.strip() for key in settings.BACKUP_AGE_RECIPIENTS.split(',') if key.strip()]
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         db_config = settings.DATABASES['default']
 
         # 덤프와 암호화가 끝난 파일만 보관 경로에 공개하고 중간 파일은 정리해요.
         with TemporaryDirectory(prefix='.backup-', dir=backup_dir) as work_dir:
-            if 'mysql' in db_config['ENGINE']:
+            if media:
+                backup_file, pattern = self._backup_media(Path(work_dir), timestamp)
+            elif 'mysql' in db_config['ENGINE']:
                 backup_file, pattern = self._backup_mysql(db_config, Path(work_dir), timestamp)
             else:
                 backup_file, pattern = self._backup_sqlite(db_config, Path(work_dir), timestamp)
@@ -217,13 +228,28 @@ class Command(BaseCommand):
         shutil.copyfile(db_path, backup_file)
         return backup_file, 'db_*.sqlite3'
 
+    def _backup_media(self, directory, timestamp):
+        media_root = Path(settings.MEDIA_ROOT).resolve()
+        if not media_root.is_dir():
+            raise CommandError('업로드 파일 디렉터리를 찾을 수 없어요.')
+        if directory.resolve().is_relative_to(media_root):
+            raise CommandError('백업 저장 디렉터리는 업로드 파일 디렉터리 밖에 두어야 해요.')
+
+        backup_file = directory / f'media_{timestamp}.tar.gz'
+        try:
+            with tarfile.open(backup_file, mode='w:gz') as archive:
+                archive.add(media_root, arcname='media')
+        except (OSError, tarfile.TarError):
+            raise CommandError('업로드 파일을 압축하지 못했어요.') from None
+        return backup_file, 'media_*.tar.gz'
+
     def _send_email(self, email_to, backup_file, size_kb, *, encrypted):
         now = datetime.now()
-        subject = f'[TechChang] DB 주간 백업 - {now:%Y-%m-%d}'
+        subject = f'[TechChang] 주간 백업 - {now:%Y-%m-%d}'
         body = '암호화 키 미설정으로 첨부를 생략했어요.'
         if encrypted:
             body = (
-                f'TechChang DB 주간 백업 파일을 첨부했어요.\n\n'
+                f'TechChang 주간 백업 파일을 첨부했어요.\n\n'
                 f'- 날짜: {now:%Y-%m-%d %H:%M}\n'
                 f'- 파일: {backup_file.name}\n'
                 f'- 크기: {size_kb} KB'
