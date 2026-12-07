@@ -1,0 +1,76 @@
+{% extends 'common/admin_base.html' %}
+{% block title %}접근 기록 - 테크창{% endblock %}
+{% block admin_heading %}접근 기록{% endblock %}
+{% block admin_description %}회원 정보에 접근하거나 권한을 변경한 내역을 확인해요.{% endblock %}
+{% block admin_content %}
+<section class="ad-panel" aria-labelledby="ad-review-heading">
+    <header class="ad-panel-head mb-0">
+        <div>
+            <h2 id="ad-review-heading">마지막 점검</h2>
+            {% if last_review %}
+                <p><time datetime="{{ last_review.at|date:'c' }}">{{ last_review.at|date:'Y.m.d H:i' }}</time> · {{ last_review.actor_name }}</p>
+            {% else %}
+                <p>기록된 점검이 없어요.</p>
+            {% endif %}
+        </div>
+        <form method="post" action="{% url 'common:admin_mark_records_reviewed' %}">
+            {% csrf_token %}
+            <button class="btn" type="submit">이번 달 점검 완료</button>
+        </form>
+    </header>
+</section>
+<section class="ad-panel" aria-label="접근 기록 필터">
+    <form method="get" class="ad-filter-form" action="{% url 'common:admin_access_records' %}">
+        {% for field in filters %}
+            <div{% if field.name == 'actor' %} class="ad-grow"{% endif %}>
+                {{ field.label_tag }}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">조회</button>
+        <a href="{% url 'common:admin_access_records' %}" class="btn">초기화</a>
+    </form>
+</section>
+<section class="ad-panel" aria-labelledby="ad-records-heading">
+    <header class="ad-panel-head">
+        <h2 id="ad-records-heading">조회 결과 {{ page_obj.paginator.count }}건</h2>
+    </header>
+    <ul class="list-group list-group-flush">
+        {% for event in page_obj %}
+            <li class="list-group-item bg-transparent px-0 py-3">
+                <div class="row g-2 align-items-baseline">
+                    <div class="col-12 col-md-3">
+                        <time class="ad-muted" datetime="{{ event.at|date:'c' }}">{{ event.at|date:'Y.m.d H:i:s' }}</time>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <strong>{{ event.get_action_display }}</strong>
+                        <span class="ad-subtext">행위자 {{ event.actor_name|default:'—' }}</span>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <span class="ad-muted">대상 {{ event.target_label|default:'—' }} · 접속 IP {{ event.ip|default:'—' }}</span>
+                        {% if event.path or event.detail %}
+                            <details class="mt-2">
+                                <summary>세부 내역</summary>
+                                {% if event.path %}<p class="ad-subtext mb-1"><code>{{ event.path }}</code></p>{% endif %}
+                                {% for key, value in event.detail.items %}
+                                    <div class="ad-subtext"><span>{{ key }}</span> {{ value }}</div>
+                                {% endfor %}
+                            </details>
+                        {% endif %}
+                    </div>
+                </div>
+            </li>
+        {% empty %}
+            <li class="list-group-item border-0 ad-empty">조건에 맞는 기록이 없어요.</li>
+        {% endfor %}
+    </ul>
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="ad-pagination" aria-label="접근 기록 페이지">
+            {% if page_obj.has_previous %}<a class="btn" href="{% querystring page=page_obj.previous_page_number %}">이전</a>{% endif %}
+            <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a class="btn" href="{% querystring page=page_obj.next_page_number %}">다음</a>{% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

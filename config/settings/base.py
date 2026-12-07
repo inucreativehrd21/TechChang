@@ -86,6 +86,10 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'config.urls'
 RATE_LIMIT_EXEMPT_PATHS = ('/csp-report/', '/healthz')
 
+# 개인정보의 안전성 확보조치 기준 제8조(접속기록 1년)와 제5조(접근 권한 변경 기록 3년).
+ACCESS_RECORD_RETENTION_DAYS = 400
+ACCESS_PRIVILEGE_RETENTION_DAYS = 1125
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',

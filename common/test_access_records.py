@@ -1,12 +1,15 @@
 import time
+from datetime import timedelta
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache, caches
+from django.core.management import call_command
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -291,3 +294,93 @@ class AccountEventTests(TestCase):
         withdraw(self.member)
         event = AccessRecord.objects.get(action=AccessRecord.Action.ACCOUNT_WITHDRAW)
         self.assertEqual((event.actor_name, event.target_label), ('login-member', 'login-member'))
+
+
+class AccessRecordScreenTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_user('review-admin', is_staff=True, is_superuser=True)
+        cls.member = User.objects.create_user('regular-member')
+
+    def setUp(self):
+        cache.clear()
+        self.client = Client(enforce_csrf_checks=True, HTTP_USER_AGENT='Mozilla/5.0')
+        self.client.force_login(self.admin)
+        session = self.client.session
+        session['admin_otp_until'] = time.time() + 60
+        session['admin_otp_ip'] = '127.0.0.1'
+        session.save()
+        self.url = reverse('common:admin_access_records')
+
+    def test_filters_and_hides_member_login_by_default(self):
+        today = timezone.localdate()
+        wanted = AccessRecord.objects.create(actor_name='review-admin', action=AccessRecord.Action.RANK_CHANGE)
+        AccessRecord.objects.create(actor_name='review-admin', action=AccessRecord.Action.RANK_CHANGE,
+                                    at=timezone.now() - timedelta(days=2))
+        AccessRecord.objects.create(actor_name='another-admin', action=AccessRecord.Action.RANK_CHANGE)
+        login = AccessRecord.objects.create(actor_name='regular-member', action=AccessRecord.Action.MEMBER_LOGIN)
+
+        response = self.client.get(self.url)
+        self.assertNotIn(login, response.context['page_obj'].object_list)
+        self.assertIn('no-store', response['Cache-Control'])
+
+        response = self.client.get(self.url, {'actor': 'review', 'action': AccessRecord.Action.RANK_CHANGE,
+                                              'start': today.isoformat(), 'end': today.isoformat()})
+        self.assertEqual(list(response.context['page_obj']), [wanted])
+        response = self.client.get(self.url, {'action': AccessRecord.Action.MEMBER_LOGIN})
+        self.assertEqual(list(response.context['page_obj']), [login])
+        response = self.client.get(self.url, {'start': '2026-12-07', 'end': '2026-12-01'})
+        self.assertIn('end', response.context['filters'].errors)
+        self.assertEqual(list(response.context['page_obj']), [])
+
+    def test_paginates_filtered_results_in_groups_of_fifty(self):
+        AccessRecord.objects.bulk_create([
+            AccessRecord(actor_name='lookup-admin', action=AccessRecord.Action.USER_VIEW)
+            for _ in range(51)
+        ])
+        response = self.client.get(self.url, {'actor': 'lookup'})
+        self.assertEqual(len(response.context['page_obj']), 50)
+        self.assertContains(response, '?actor=lookup&amp;page=2')
+        response = self.client.get(self.url, {'actor': 'lookup', 'page': 2})
+        self.assertEqual(len(response.context['page_obj']), 1)
+
+    def test_review_requires_post_and_csrf_and_displays_last_review(self):
+        review_url = reverse('common:admin_mark_records_reviewed')
+        self.assertEqual(self.client.get(review_url).status_code, 405)
+        self.assertEqual(self.client.post(review_url).status_code, 403)
+        self.client.get(self.url)
+        token = self.client.cookies['csrftoken'].value
+        self.assertRedirects(self.client.post(review_url, HTTP_X_CSRFTOKEN=token), self.url)
+        event = AccessRecord.objects.get(action=AccessRecord.Action.RECORDS_REVIEWED)
+        self.assertEqual(event.actor, self.admin)
+        self.assertEqual(self.client.get(self.url).context['last_review'], event)
+
+    def test_regular_member_cannot_view_or_mark_reviewed(self):
+        profile = self.member.profile
+        profile.is_email_verified = True
+        profile.save(update_fields=['is_email_verified'])
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertEqual(Client().post(reverse('common:admin_mark_records_reviewed')).status_code, 302)
+        self.assertFalse(AccessRecord.objects.filter(action=AccessRecord.Action.RECORDS_REVIEWED).exists())
+
+
+class AccessRecordRetentionTests(TestCase):
+    def test_dry_run_and_distinct_retention_cutoffs(self):
+        now = timezone.now()
+        actions = AccessRecord.Action
+        for days, action in ((399, actions.USER_VIEW), (401, actions.USER_VIEW),
+                             (1124, actions.RANK_CHANGE), (1126, actions.PRIVILEGE_CHANGE),
+                             (1124, actions.ACTIVE_CHANGE)):
+            AccessRecord.objects.create(at=now - timedelta(days=days), action=action)
+
+        output = StringIO()
+        call_command('purge_personal_data', dry_run=True, stdout=output)
+        self.assertIn('접근 기록 2건 삭제 대상', output.getvalue())
+        self.assertEqual(AccessRecord.objects.count(), 5)
+
+        output = StringIO()
+        call_command('purge_personal_data', stdout=output)
+        self.assertIn('접근 기록 2건 삭제', output.getvalue())
+        self.assertCountEqual(AccessRecord.objects.values_list('action', flat=True),
+                              [actions.USER_VIEW, actions.RANK_CHANGE, actions.ACTIVE_CHANGE])

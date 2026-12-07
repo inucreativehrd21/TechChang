@@ -57,6 +57,16 @@ class AuditedUserAdmin(MemberReadAuditMixin, UserAdmin):
     list_action = AccessRecord.Action.USER_LIST
     view_action = AccessRecord.Action.USER_VIEW
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        fields = [field for field in ('is_active', 'is_staff', 'is_superuser') if field in form.changed_data]
+        if change and fields:
+            action = AccessRecord.Action.ACTIVE_CHANGE if fields == ['is_active'] else AccessRecord.Action.PRIVILEGE_CHANGE
+            record(request, action, target=obj, permissions={
+                field: {'before': bool(form.initial.get(field)), 'after': getattr(obj, field)}
+                for field in fields
+            })
+
 
 @admin.register(Profile)
 class ProfileAdmin(MemberReadAuditMixin, admin.ModelAdmin):
@@ -66,6 +76,12 @@ class ProfileAdmin(MemberReadAuditMixin, admin.ModelAdmin):
     list_filter = ['rank', 'created_at']
     search_fields = ['user__username', 'nickname']
     ordering = ['-points']
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change and 'rank' in form.changed_data:
+            record(request, AccessRecord.Action.RANK_CHANGE,
+                   target=obj.user, before=form.initial.get('rank'), after=obj.rank)
 
 
 @admin.register(Emoticon)
