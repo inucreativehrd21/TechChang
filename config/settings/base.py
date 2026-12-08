@@ -519,4 +519,5 @@ LAB_JOB_SUPERVISOR = os.environ.get('LAB_JOB_SUPERVISOR', 'process')
 
 # 비밀번호 재설정 링크(common.views.password_reset) — 주소는 요청 Host 가 아니라 이 고정값으로 만들고, 2시간만 유효해요
 SITE_BASE_URL = os.environ.get('SITE_BASE_URL', 'https://techchang.com')
+SECURITY_CONTACT = os.environ.get('SECURITY_CONTACT', '').strip()
 PASSWORD_RESET_TIMEOUT = 2 * 60 * 60
