@@ -23,7 +23,7 @@ class LegalPagesTests(TestCase):
         self.assertTrue(legal.codex_log_analysis_allowed(date(2026, 10, 29)))
         with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 10, 21)):
             for ua in (PC, MOBILE):
-                html = self.client.get('/privacy/', HTTP_USER_AGENT=ua).content.decode()
+                html = self.client.get('/privacy/20261029/', HTTP_USER_AGENT=ua).content.decode()
                 self.assertIn('OpenAI OpCo, LLC', html)
                 self.assertIn('2026년 10월 29일부터 적용', html)
                 self.assertIn('/privacy/20261009/', html)
@@ -41,6 +41,17 @@ class LegalPagesTests(TestCase):
         self.assertIn('지난 버전', html)
         self.assertIn('noindex', html)
         self.assertEqual(self.client.get('/terms/19990101/').status_code, 404)
+
+    def test_pending_privacy_policy_discloses_backup_and_keeps_current_version(self):
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 12, 8)):
+            self.assertEqual(legal.in_force('privacy'), '20261029')
+            for ua in (PC, MOBILE):
+                html = self.client.get('/privacy/', HTTP_USER_AGENT=ua).content.decode()
+                self.assertIn('2027년 1월 7일부터 적용', html)
+                self.assertIn('싱가포르 (백업 저장소)', html)
+                self.assertIn('45일이 지난 사본 자동 삭제', html)
+                self.assertIn('/privacy/20261029/', html)
+        self.assertEqual(legal.in_force('privacy', date(2027, 1, 7)), '20270107')
 
     def test_pending_terms_show_the_version_in_force(self):
         with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 10, 12)):
