@@ -2,7 +2,7 @@
 Django==5.2.19
 
 # 프로덕션 WSGI 서버 (Gunicorn 서비스 유닛에서 사용)
-gunicorn>=23.0,<24
+gunicorn>=27.0.1,<28
 
 # WebSocket 지원 (실시간 게임용)
 channels==4.3.1
