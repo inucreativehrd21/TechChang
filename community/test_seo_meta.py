@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
 
+from common import legal
 from community.models import Category, Question
 
 SITE_DEFAULT = '테크창 - HRD & 테크놀로지 커뮤니티'
@@ -193,7 +194,6 @@ class RssFeedTests(TestCase):
 
 class StaticSitemapLastmodTests(TestCase):
     def test_static_pages_carry_lastmod_and_index_has_one(self):
-        from datetime import date
         from community.sitemaps import StaticViewSitemap
         bot = User.objects.create_user(Question.BOT_USERNAME, password='x')
         cat = Category.objects.create(name='HRD', description='HRD')
@@ -202,7 +202,8 @@ class StaticSitemapLastmodTests(TestCase):
         mods = {item[0]: sm.lastmod(item) for item in sm.items()}
         self.assertTrue(all(mods.values()))
         self.assertEqual(timezone.localdate(mods['community:rookie_home']), StaticViewSitemap.GAMES_UPDATED)
-        self.assertEqual(timezone.localdate(mods['privacy']), date(2026, 10, 22))
+        latest_privacy = legal.info('privacy', legal.latest('privacy'))
+        self.assertEqual(timezone.localdate(mods['privacy']), latest_privacy['announced'])
         xml = self.client.get('/sitemap-static.xml').content.decode()
         self.assertEqual(xml.count('<lastmod>'), len(mods))
         self.assertIn('sitemap-static.xml</loc><lastmod>', self.client.get('/sitemap.xml').content.decode())

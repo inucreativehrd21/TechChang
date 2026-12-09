@@ -1,0 +1,27 @@
+name: Production health
+
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  healthz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check TechChang and its database
+        shell: bash
+        run: |
+          response_file="$RUNNER_TEMP/healthz-response"
+          status=$(curl --silent --show-error --fail --max-time 12 \
+            --retry 2 --retry-delay 2 --retry-max-time 35 \
+            --output "$response_file" --write-out '%{http_code}' \
+            https://techchang.com/healthz)
+          if [[ "$status" != 200 || "$(cat "$response_file")" != ok ]]; then
+            echo '::error::TechChang /healthz did not return HTTP 200 with body ok.'
+            exit 1
+          fi
+          echo 'TechChang /healthz returned HTTP 200 with body ok.'
