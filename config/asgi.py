@@ -19,12 +19,13 @@ django_asgi_app = get_asgi_application()
 
 # Import routing after Django is set up
 from community.routing import websocket_urlpatterns
+from common.member_auth import MemberWebSocketSession
 
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
     "websocket": AllowedHostsOriginValidator(
         AuthMiddlewareStack(
-            URLRouter(websocket_urlpatterns)
+            MemberWebSocketSession(URLRouter(websocket_urlpatterns))
         )
     ),
 })

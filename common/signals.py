@@ -6,6 +6,7 @@ from django.dispatch import receiver
 from django.contrib.auth import get_user_model
 from django.contrib.auth.signals import user_logged_in, user_login_failed
 
+from .member_auth import stamp_primary_login
 from .audit import record
 from .models import AccessRecord, BlockedIP, Profile
 from .request_throttle import sync_manual_block
@@ -20,6 +21,7 @@ def create_profile(sender, instance, created, **kwargs):
 
 @receiver(user_logged_in)
 def record_login(sender, request, user, **kwargs):
+    stamp_primary_login(request, user)
     action = AccessRecord.Action.ADMIN_LOGIN if user.is_staff or user.is_superuser else AccessRecord.Action.MEMBER_LOGIN
     record(request, action, actor=user)
 

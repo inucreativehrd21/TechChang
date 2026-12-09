@@ -71,6 +71,7 @@ MIDDLEWARE = [
     'common.portfolio_uploads.PortfolioUploadMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'common.member_auth.MemberSessionMiddleware',
     'common.game_controls.GameControlMiddleware',
     'allauth.account.middleware.AccountMiddleware',  # django-allauth
     'common.middleware.SecurityMiddleware',  # 보안 미들웨어
@@ -90,6 +91,7 @@ RATE_LIMIT_EXEMPT_PATHS = ('/csp-report/', '/healthz')
 ACCESS_RECORD_RETENTION_DAYS = 400
 ACCESS_PRIVILEGE_RETENTION_DAYS = 1125
 ADMIN_TOTP_KEY = os.environ.get('ADMIN_TOTP_KEY', '').strip()
+MEMBER_TOTP_KEY = os.environ.get('MEMBER_TOTP_KEY', '').strip()
 
 TEMPLATES = [
     {

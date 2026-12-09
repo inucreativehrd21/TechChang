@@ -1,0 +1,35 @@
+{% extends is_mobile|yesno:'base_mobile.html,base.html' %}
+{% block title %}2단계 인증 복구 - 테크창{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<main class="container my-4">
+  <div class="row justify-content-center"><section class="col-md-8 col-lg-6">
+    <div class="card"><div class="card-body p-4">
+      <h1 class="h4 mb-3">2단계 인증 복구</h1>
+      {% if invalid %}
+        <p role="alert">복구 링크가 만료됐거나 처음 요청한 브라우저와 달라요.</p>
+        <a href="{% url 'common:login' %}">로그인 화면으로 돌아가기</a>
+      {% else %}
+        <p>초기화하면 등록한 인증 앱과 복구 코드가 삭제되고 기존 로그인 세션이 종료돼요.</p>
+        <p id="member-recovery-help">메일에 있는 링크를 요청한 브라우저에서 열어 주세요.</p>
+        <form id="member-recovery-form" method="post" hidden>
+          {% csrf_token %}
+          <input type="hidden" name="token" id="member-recovery-token">
+          <button class="btn btn-primary" type="submit">2단계 인증 초기화</button>
+        </form>
+        <script nonce="{{ csp_nonce }}">
+        (() => {
+          const token = window.location.hash.slice(1);
+          if (/^[a-zA-Z0-9_-]{43}$/.test(token)) {
+            window.history.replaceState(null, '', window.location.pathname);
+            document.getElementById('member-recovery-token').value = token;
+            document.getElementById('member-recovery-help').hidden = true;
+            document.getElementById('member-recovery-form').hidden = false;
+          }
+        })();
+        </script>
+      {% endif %}
+    </div></div>
+  </section></div>
+</main>
+{% endblock %}

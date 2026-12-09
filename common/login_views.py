@@ -2,10 +2,10 @@
 from django.contrib.auth.views import LoginView
 from django.forms.utils import ErrorDict
 
-from . import login_throttle
+from . import login_throttle, member_auth
 from .social_views import PROVIDERS, enabled
 
-LINK_PROMPT_SESSION_KEY = 'account_link_prompt_user'
+LINK_PROMPT_SESSION_KEY = member_auth.LINK_PROMPT
 
 
 class AccountLoginView(LoginView):
@@ -29,10 +29,16 @@ class AccountLoginView(LoginView):
         return super().form_invalid(form)
 
     def form_valid(self, form):
+        user = form.get_user()
+        link_prompt = not user.social_identities.exists() and any(enabled(p) for p in PROVIDERS)
+        challenge = member_auth.begin_challenge(
+            self.request, user, user.backend, self.get_success_url(), link_prompt=link_prompt,
+        )
+        if challenge is not None:
+            return challenge
         login_throttle.succeeded(self.request, self._username())
         response = super().form_valid(form)
-        user = form.get_user()
         self.request.session.pop(LINK_PROMPT_SESSION_KEY, None)
-        if not user.social_identities.exists() and any(enabled(p) for p in PROVIDERS):
+        if link_prompt:
             self.request.session[LINK_PROMPT_SESSION_KEY] = user.pk
         return response

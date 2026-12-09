@@ -115,7 +115,10 @@ def profile_edit(request):
     else:
         form = ProfileForm(instance=profile)
     
-    return render(request, 'common/profile_edit.html', {'form': form, 'profile': profile})
+    return render(request, 'common/profile_edit.html', {
+        'form': form, 'profile': profile,
+        'show_member_totp': bool(settings.MEMBER_TOTP_KEY),
+    })
 
 @login_required(login_url='common:login')
 def account_delete(request):

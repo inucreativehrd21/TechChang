@@ -26,7 +26,7 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='삭제하지 않고 대상 수만 출력')
 
     def handle(self, *args, **opts):
-        from common.models import AccessRecord, EmailVerification
+        from common.models import AccessRecord, EmailVerification, MemberLoginChallenge, MemberTOTPDevice
         from common.services.account import withdraw
 
         dry = opts['dry_run']
@@ -50,6 +50,15 @@ class Command(BaseCommand):
         )
         expired_count = expired_records.count() if dry else expired_records.delete()[0]
         self.stdout.write(f'접근 기록 {expired_count}건 {"삭제 대상" if dry else "삭제"}')
+
+        cutoff = now - timedelta(days=1)
+        expired_login = MemberLoginChallenge.objects.filter(created_at__lt=cutoff)
+        expired_setup = MemberTOTPDevice.objects.filter(confirmed_at__isnull=True, created_at__lt=cutoff)
+        for queryset, label in ((expired_login, '회원 로그인 대기'), (expired_setup, '인증 앱 미완료 등록')):
+            count = queryset.count()
+            if not dry:
+                queryset.delete()
+            self.stdout.write(f'{label} {count}건 {"삭제 대상" if dry else "삭제"}')
 
         if opts['withdrawn']:
             legacy = User.objects.filter(is_active=False, username__startswith='deleted_')

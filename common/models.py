@@ -62,6 +62,40 @@ class AdminTOTPDevice(models.Model):
     last_step = models.BigIntegerField(default=-1)
 
 
+class MemberTOTPDevice(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='member_totp_device')
+    secret_encrypted = models.TextField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_step = models.BigIntegerField(default=-1)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class MemberRecoveryCode(models.Model):
+    device = models.ForeignKey(MemberTOTPDevice, on_delete=models.CASCADE, related_name='recovery_codes')
+    position = models.PositiveSmallIntegerField()
+    code_hash = models.CharField(max_length=128)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['device', 'position'], name='member_recovery_position_unique'),
+        ]
+
+
+class MemberAuthState(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    generation = models.PositiveIntegerField(default=0)
+
+
+class MemberLoginChallenge(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    generation = models.PositiveIntegerField()
+    primary_auth_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    recovery_digest = models.CharField(max_length=64, blank=True)
+    recovery_sent_at = models.DateTimeField(null=True, blank=True)
+
+
 class GameControlState(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     overrides = models.JSONField(default=dict, blank=True)
