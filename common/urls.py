@@ -3,7 +3,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import legal_views, social_views, views
 from .login_views import AccountLoginView
-from . import access_views, admin_totp, game_admin_views
+from . import access_views, admin_totp, game_admin_views, member_totp_views
 
 app_name = 'common'
 
@@ -19,6 +19,11 @@ urlpatterns = [
     path('email/required/', views.force_email_verification, name='force_email_verification'),
     path('theme/', views.save_theme, name='save_theme'),
     path('profile/edit/', views.profile_edit, name='profile_edit'),
+    path('profile/totp/', member_totp_views.setup, name='member_totp_setup'),
+    path('profile/totp/reauth/<str:provider>/', social_views.member_reauth, name='member_totp_reauth'),
+    path('login/totp/', member_totp_views.challenge, name='member_totp_challenge'),
+    path('login/totp/email/', member_totp_views.send_recovery, name='member_totp_send_recovery'),
+    path('login/totp/recover/', member_totp_views.recover, name='member_totp_recover'),
     path('password/reset/', views.password_reset, name='password_reset'),
     path('password/reset/<uidb64>/<token>/', views.PasswordResetConfirm.as_view(), name='password_reset_confirm'),
     path('password/change/', views.PasswordChange.as_view(template_name='common/password_change.html', success_url='/common/password/change/done/'), name='password_change'),

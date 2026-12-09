@@ -1,0 +1,70 @@
+{% extends is_mobile|yesno:'base_mobile.html,base.html' %}
+{% block title %}2단계 인증 설정 - 테크창{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<main class="container my-4">
+  <div class="row justify-content-center"><section class="col-md-8 col-lg-6">
+    <div class="card"><div class="card-body p-4">
+      <h1 class="h4 mb-3">2단계 인증</h1>
+      {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+      {% if recovery_codes %}
+        <p>복구 코드를 안전한 곳에 보관해 주세요. 지금 한 번만 볼 수 있고 각각 한 번 쓸 수 있어요.</p>
+        <ul class="list-group mb-3">
+          {% for code in recovery_codes %}<li class="list-group-item font-monospace">{{ code }}</li>{% endfor %}
+        </ul>
+        <a class="btn btn-primary" href="{% url 'common:member_totp_setup' %}">확인했어요</a>
+      {% else %}
+        {% if confirmed %}
+          <p>인증 앱을 사용 중이에요. 남은 복구 코드는 <strong>{{ remaining }}개</strong>예요.</p>
+        {% endif %}
+        {% if not available %}
+          <p>지금은 인증 앱 설정을 사용할 수 없어요.</p>
+        {% elif not reauthenticated %}
+          <p>인증 설정을 바꾸려면 먼저 계정을 확인해 주세요.</p>
+          {% if request.user.has_usable_password %}
+            <form method="post" class="mb-3">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="reauth">
+              <label class="form-label" for="member-current-password">현재 비밀번호</label>
+              <input class="form-control mb-2" type="password" id="member-current-password" name="password" autocomplete="current-password" required>
+              <button class="btn btn-primary" type="submit">비밀번호 확인</button>
+            </form>
+          {% endif %}
+          {% for provider, label in providers %}
+            <form action="{% url 'common:member_totp_reauth' provider %}" method="post" class="d-inline-flex mb-2">
+              {% csrf_token %}
+              <button class="btn btn-outline-primary" type="submit">{{ label }} 계정 확인</button>
+            </form>
+          {% endfor %}
+        {% elif confirmed or secret %}
+          {% if secret %}
+            <p>인증 앱에서 시간 기반 계정을 추가하고 설정 키를 입력해 주세요.</p>
+            <label class="form-label" for="member-setup-key">설정 키</label>
+            <input class="form-control font-monospace mb-3" id="member-setup-key" value="{{ secret }}" readonly autocomplete="off" spellcheck="false" translate="no">
+            <label class="form-label" for="member-setup-uri">앱 입력 주소</label>
+            <textarea class="form-control font-monospace mb-3" id="member-setup-uri" rows="2" readonly autocomplete="off" spellcheck="false" translate="no">{{ provisioning_uri }}</textarea>
+          {% endif %}
+          <form method="post">
+            {% csrf_token %}
+            <label class="form-label" for="member-enrollment-code">앱의 6자리 코드</label>
+            <input class="form-control mb-3" id="member-enrollment-code" name="code" inputmode="numeric"
+                   autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+            {% if confirmed %}
+              <button class="btn btn-primary me-1 mb-2" type="submit" name="action" value="reissue">복구 코드 다시 발급</button>
+              <button class="btn btn-outline-danger mb-2" type="submit" name="action" value="disable">2단계 인증 해제</button>
+            {% else %}
+              <button class="btn btn-primary" type="submit" name="action" value="confirm">2단계 인증 켜기</button>
+            {% endif %}
+          </form>
+        {% else %}
+          <form method="post">
+            {% csrf_token %}
+            <button class="btn btn-primary" type="submit" name="action" value="start">인증 앱 등록 시작</button>
+          </form>
+        {% endif %}
+      {% endif %}
+      <p class="mb-0 mt-3"><a href="{% url 'common:profile_edit' %}">프로필 설정으로 돌아가기</a></p>
+    </div></div>
+  </section></div>
+</main>
+{% endblock %}

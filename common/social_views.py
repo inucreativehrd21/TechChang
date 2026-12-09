@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import login_throttle
+from . import login_throttle, member_auth
 from .audit import record
 from .models import AccessRecord, Profile, SocialIdentity
 
@@ -59,10 +59,27 @@ def connect(request, provider):
     return _start(request, provider, 'connect')
 
 
+@login_required(login_url='common:login')
+@require_POST
+def member_reauth(request, provider):
+    if provider not in PROVIDERS:
+        raise Http404
+    if settings.MEMBER_TOTP_KEY and request.user.social_identities.filter(provider=provider).exists():
+        return _start(request, provider, 'member_reauth')
+    return redirect('common:member_totp_setup')
+
+
+def _destination(intent):
+    return {
+        'connect': 'common:connections',
+        'member_reauth': 'common:member_totp_setup',
+    }.get(intent, 'common:login')
+
+
 def _start(request, provider, intent):
     if not enabled(provider):
         messages.error(request, f'{PROVIDERS[provider]} 로그인 설정을 준비 중이에요. 아이디와 비밀번호로 로그인해 주세요.')
-        return redirect('common:connections' if intent == 'connect' else 'common:login')
+        return redirect(_destination(intent))
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     callback = request.build_absolute_uri(reverse(f'common:{provider}_callback'))
     request.session[f'social_{provider}'] = {
@@ -77,7 +94,7 @@ def _start(request, provider, intent):
         url = 'https://accounts.google.com/o/oauth2/v2/auth'
     else:
         # 연결 시 현재 브라우저의 카카오 계정을 무심코 연결하지 않게 계정 확인을 거친다.
-        if intent == 'connect':
+        if intent in ('connect', 'member_reauth'):
             params['prompt'] = 'login'
         url = 'https://kauth.kakao.com/oauth/authorize'
     return redirect(url + '?' + urlencode(params))
@@ -125,7 +142,7 @@ def callback(request, provider):
     if provider not in PROVIDERS:
         raise Http404
     flow = request.session.pop(f'social_{provider}', None)
-    destination = 'common:connections' if flow and flow.get('intent') == 'connect' else 'common:login'
+    destination = _destination((flow or {}).get('intent'))
     try:
         if not flow or not secrets.compare_digest(str(request.GET.get('state', '')), flow['state']):
             raise ValueError('state')
@@ -134,7 +151,9 @@ def callback(request, provider):
             raise ValueError('expired')
         if request.GET.get('error') or not request.GET.get('code'):
             raise ValueError('cancelled')
-        if flow['intent'] == 'connect' and (not request.user.is_authenticated or request.user.pk != flow['user']):
+        if flow['intent'] in ('connect', 'member_reauth') and (
+            not request.user.is_authenticated or request.user.pk != flow['user']
+        ):
             raise ValueError('changed session')
         if flow['intent'] == 'login' and request.user.is_authenticated:
             raise ValueError('already logged in')
@@ -153,6 +172,12 @@ def callback(request, provider):
         verified = bool(email)
         with transaction.atomic():
             identity = SocialIdentity.objects.select_related('user').filter(provider=provider, subject=subject).first()
+            if flow['intent'] == 'member_reauth':
+                if not identity or identity.user_id != request.user.pk:
+                    raise ValueError('identity mismatch')
+                member_auth.mark_reauthenticated(request)
+                messages.success(request, '연결된 계정을 확인했어요.')
+                return redirect(destination)
             if flow['intent'] == 'connect':
                 user = User.objects.select_for_update().get(pk=flow['user'], is_active=True)
                 if identity and identity.user_id != user.pk:
@@ -188,7 +213,11 @@ def callback(request, provider):
                                                                       'is_email_verified': verified})
                 SocialIdentity.objects.create(user=user, provider=provider, subject=subject)
                 record(request, AccessRecord.Action.SOCIAL_CONNECT, actor=user, target=user, provider=provider)
-        login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+        backend = 'django.contrib.auth.backends.ModelBackend'
+        challenge = member_auth.begin_challenge(request, user, backend, flow['next'])
+        if challenge is not None:
+            return challenge
+        login(request, user, backend=backend)
         messages.success(request, f'{PROVIDERS[provider]} 계정으로 로그인했어요.')
         return redirect(flow['next'])
     except (requests.RequestException, GoogleAuthError, ValidationError, ValueError, KeyError, TypeError, IntegrityError, User.DoesNotExist):

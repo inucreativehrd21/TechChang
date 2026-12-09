@@ -34,7 +34,8 @@ def _delete_file(field):
 def withdraw(user, *, request=None) -> None:
     """user 의 개인정보를 파기하고 비활성 익명 계정으로 바꾼다. 여러 번 불러도 안전하다."""
     from common.audit import record
-    from common.models import AccessRecord, EmailVerification, KakaoUser, Profile, SocialIdentity
+    from common.models import (AccessRecord, EmailVerification, KakaoUser, MemberAuthState,
+                               MemberLoginChallenge, MemberTOTPDevice, Profile, SocialIdentity)
     from community.models import Portfolio, PortfolioCollection
 
     now = timezone.now()
@@ -78,6 +79,9 @@ def withdraw(user, *, request=None) -> None:
     subjects = SocialIdentity.objects.filter(user=user, provider='kakao').values_list('subject', flat=True)
     KakaoUser.objects.filter(kakao_id__in=[int(s) for s in subjects if s.isdigit()]).delete()
     SocialIdentity.objects.filter(user=user).delete()
+    MemberLoginChallenge.objects.filter(user=user).delete()
+    MemberTOTPDevice.objects.filter(user=user).delete()
+    MemberAuthState.objects.filter(user=user).delete()
     try:
         from allauth.socialaccount.models import SocialAccount
         SocialAccount.objects.filter(user=user).delete()
