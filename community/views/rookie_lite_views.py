@@ -463,12 +463,19 @@ def lite_hall(request):
     tab = tab if tab in dict(HALL_TABS) else 'kbo'
     role = request.GET.get('role', '')
     role = role if role in dict(HALL_ROLES) else ''
-    every = [dict(r, url=reverse(_route(request, 'career'), args=[r['c'].pk])) for r in X.hall(tab, limit=2000, version=version, mode=_mode(request))]
-    rows = X.hall(tab, role=role, version=version, mode=_mode(request)) if role else every[:50]
+    mode = _mode(request)
+
+    def ranked():
+        if role:
+            return X.hall(tab, role=role, version=version, mode=mode), None
+        every = [dict(r, url=reverse(_route(request, 'career'), args=[r['c'].pk])) for r in X.hall(tab, limit=2000, version=version, mode=mode)]
+        return every[:50], X.best_lineup(every)   # 라인업은 투수·타자 '전체'일 때
+    # 은퇴 커리어 전체 재집계가 첫 화면처럼 수 초 걸려요(2026-12-10 부하 시험). 화면에 쓰는 50줄·라인업만 1분 캐시해요.
+    rows, lineup = cache.get_or_set(f'rookie_hall:{mode}:{tab}:{role}:{version}', ranked, 60)
     return render(request, 'community/rookie_lite_hall.html',
                   dict(_base(request, 'hall'), tab=tab, tabs=HALL_TABS, rows=rows, tab_name=dict(HALL_TABS)[tab],
                        role=role, role_tabs=HALL_ROLES, hall_version=version, version_tabs=Versions.CHOICES,
-                       lineup=None if role else X.best_lineup(every)))   # 라인업은 투수·타자 '전체'일 때
+                       lineup=lineup))
 
 
 def lite_today(request):

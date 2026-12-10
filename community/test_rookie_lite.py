@@ -1394,6 +1394,7 @@ class ViewTests(TestCase):
         self.assertContains(r, '지난 커리어')
         self.assertNotContains(c.get('/rookie/lite/hall/', HTTP_USER_AGENT=PC), '갈매기')   # 고교만 뛰었으면 리그 전당엔 없다
         LiteSeason.objects.create(career=career, year=90, age=22, league='kbo1', club='lotte', games=144)
+        cache.clear()                                                              # 명예의 전당은 1분 캐시라 바뀐 기록을 바로 보려면 비워요
         self.assertContains(c.get('/rookie/lite/hall/', HTTP_USER_AGENT=PC), '갈매기')
         self.assertNotContains(c.get('/rookie/lite/hall/?lg=mlb', HTTP_USER_AGENT=PC), '갈매기')
 
