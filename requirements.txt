@@ -14,7 +14,7 @@ autobahn>=26.10.1,<27; python_version >= '3.11'  # Daphne의 전이 의존성 �
 # 보안 강화
 django-csp==4.0  # Content Security Policy
 django-allauth==65.14.1  # 이메일 인증 및 소셜 로그인
-cryptography>=50,<51  # 관리자 TOTP 비밀키 암호화
+cryptography>=51.0.1,<52  # 관리자 TOTP 비밀키 암호화
 
 # Anthropic Claude API (AI 답변 생성, 자동 칼럼 작성)
 anthropic>=0.40.0,<2.0.0
