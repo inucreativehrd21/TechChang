@@ -43,13 +43,16 @@ class LegalPagesTests(TestCase):
         self.assertEqual(self.client.get('/terms/19990101/').status_code, 404)
 
     def test_pending_privacy_policy_discloses_backup_and_keeps_current_version(self):
-        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 12, 8)):
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 12, 10)):
             self.assertEqual(legal.in_force('privacy'), '20261029')
             for ua in (PC, MOBILE):
                 html = self.client.get('/privacy/', HTTP_USER_AGENT=ua).content.decode()
                 self.assertIn('2027년 1월 7일부터 적용', html)
                 self.assertIn('싱가포르 (백업 저장소)', html)
                 self.assertIn('45일이 지난 사본 자동 삭제', html)
+                self.assertIn('운영자 PC에 보관하는 암호화 백업', html)
+                self.assertIn('서비스 의견 (선택)', html)
+                self.assertNotIn('암호화 데이터베이스 백업 파일', html)   # 이메일 백업 발송은 중단
                 self.assertIn('/privacy/20261029/', html)
         self.assertEqual(legal.in_force('privacy', date(2027, 1, 7)), '20270107')
 
