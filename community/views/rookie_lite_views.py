@@ -225,6 +225,14 @@ def _save_plan_draft(c, data):
     c.pending = dict(c.pending, draft=draft)
 
 
+def _light(rows):
+    """캐시에 넣기 전 화면이 쓰지 않는 시즌 기록·연결 객체를 떼요. 통째로 넣으면 12.7MB라 꺼낼 때마다 0.5초 걸렸어요."""
+    for r in rows:
+        r['c']._prefetched_objects_cache = {}
+        r['c']._state.fields_cache = {}
+    return rows
+
+
 def lite_home(request):
     ctx = _base(request, 'home')
     _claim(request)
@@ -242,7 +250,7 @@ def lite_home(request):
                    quit_wait_text=X.wait_text(wait),
                    # 은퇴 커리어 전체를 다시 집계해 요청마다 2초 걸렸어요(2026-12-10 부하 시험). 첫 화면 5명은 1분 늦어도 돼요.
                    hall=cache.get_or_set(f'rookie_home_hall:{_mode(request)}',
-                                         lambda: X.hall('kbo', limit=5, mode=_mode(request)), 60),
+                                         lambda: _light(X.hall('kbo', limit=5, mode=_mode(request))), 60),
                    school_groups=_school_groups())
         return render(request, 'community/rookie_lite.html', ctx)
     pend = c.pending or {}
@@ -467,8 +475,8 @@ def lite_hall(request):
 
     def ranked():
         if role:
-            return X.hall(tab, role=role, version=version, mode=mode), None
-        every = [dict(r, url=reverse(_route(request, 'career'), args=[r['c'].pk])) for r in X.hall(tab, limit=2000, version=version, mode=mode)]
+            return _light(X.hall(tab, role=role, version=version, mode=mode)), None
+        every = [dict(r, url=reverse(_route(request, 'career'), args=[r['c'].pk])) for r in _light(X.hall(tab, limit=2000, version=version, mode=mode))]
         return every[:50], X.best_lineup(every)   # 라인업은 투수·타자 '전체'일 때
     # 은퇴 커리어 전체 재집계가 첫 화면처럼 수 초 걸려요(2026-12-10 부하 시험). 화면에 쓰는 50줄·라인업만 1분 캐시해요.
     rows, lineup = cache.get_or_set(f'rookie_hall:{mode}:{tab}:{role}:{version}', ranked, 60)
