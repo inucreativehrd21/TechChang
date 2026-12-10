@@ -22,6 +22,7 @@ from copy import copy
 from functools import wraps
 
 from django.contrib import messages
+from django.core.cache import cache
 from django.db import transaction
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse
@@ -239,7 +240,10 @@ def lite_home(request):
                    last_line=X.career_line(last) if last else None,
                    mine=list(mine.filter(retired_at__isnull=False)[:10]), default_name=name, quit_wait=wait,
                    quit_wait_text=X.wait_text(wait),
-                   hall=X.hall('kbo', limit=5, mode=_mode(request)), school_groups=_school_groups())
+                   # 은퇴 커리어 전체를 다시 집계해 요청마다 2초 걸렸어요(2026-12-10 부하 시험). 첫 화면 5명은 1분 늦어도 돼요.
+                   hall=cache.get_or_set(f'rookie_home_hall:{_mode(request)}',
+                                         lambda: X.hall('kbo', limit=5, mode=_mode(request)), 60),
+                   school_groups=_school_groups())
         return render(request, 'community/rookie_lite.html', ctx)
     pend = c.pending or {}
     fl = c.flags or {}
