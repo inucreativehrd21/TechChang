@@ -1,7 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.views import redirect_to_login
+from django.shortcuts import redirect
+from django.urls import reverse
 
+from .admin_security import admin_otp_session_valid
 from .audit import record
+from .login_throttle import client_ip
 from .models import AccessRecord, User
 from .models import Profile, Emoticon, UserEmoticon, DailyCheckIn, PointHistory, EmailVerification, KakaoUser, SocialIdentity, BlockedIP, LogFinding
 
@@ -171,3 +176,24 @@ class BlockedIPAdmin(admin.ModelAdmin):
     list_filter = ['is_active', 'created_at']
     search_fields = ['ip_address', 'reason']
     ordering = ['-created_at']
+
+
+# Django 관리자 사이트도 자체 관리 화면과 같은 경계예요(2026-12-10 점검 run-2):
+# staff 권한에 더해 IP 에 묶인 관리자 2차 인증을 요구하고, 로그인은 실패 잠금이 있는 사이트 로그인으로만 받아요.
+_staff_has_permission = admin.site.has_permission
+
+
+def _admin_site_has_permission(request):
+    return _staff_has_permission(request) and admin_otp_session_valid(request.session, client_ip(request))
+
+
+def _admin_site_login(request, extra_context=None):
+    next_url = request.GET.get('next') or reverse('admin:index')
+    if request.user.is_authenticated and request.user.is_staff:
+        request.session['admin_otp_next'] = next_url   # admin_otp 가 같은 호스트인지 다시 확인해요
+        return redirect('common:admin_otp')
+    return redirect_to_login(next_url, reverse('common:login'))
+
+
+admin.site.has_permission = _admin_site_has_permission
+admin.site.login = _admin_site_login
