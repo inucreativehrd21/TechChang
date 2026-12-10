@@ -868,7 +868,10 @@ def admin_dashboard(request):
         + ColumnDraft.objects.filter(status=ColumnDraft.STATUS_HOLD).count()
     )
 
+    from common.models import SiteFeedback
+
     context = {
+        'feedback_unread_count': SiteFeedback.objects.filter(is_read=False).count(),
         'office_pending_count': office_pending_count,
         'total_users': total_users,
         'active_users': active_users,

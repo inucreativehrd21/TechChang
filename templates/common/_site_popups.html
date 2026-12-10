@@ -17,5 +17,25 @@
     <p class="tc-link-prompt__hint">공고일 {{ notice.announced|date:'Y.m.d' }} · 시행일 전까지는 지금 처리방침이 적용돼요.</p>
 </dialog>
 {% endif %}{% endwith %}
+{% with feedback=popups.feedback %}{% if feedback %}
+<dialog class="tc-link-prompt" id="site-feedback" aria-labelledby="site-feedback-title">
+    <h2 id="site-feedback-title">테크창, 써 보니 어떠세요?</h2>
+    <form method="post" action="{% url 'common:feedback_submit' %}" data-feedback-form>
+        {% csrf_token %}
+        <input type="hidden" name="source" value="{{ feedback.source }}">
+        <input type="hidden" name="page" value="{{ feedback.page }}">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <label class="form-label" for="site-feedback-text">불편했던 점, 좋았던 점, 바라는 기능을 자유롭게 적어 주세요.</label>
+        <textarea class="form-control" id="site-feedback-text" name="text" rows="5" minlength="2" maxlength="1000" required aria-describedby="site-feedback-meta"></textarea>
+        <p class="tc-popup-meta" id="site-feedback-meta"><span data-feedback-count>0</span>/1,000자 · 이름이나 연락처는 적지 않아도 돼요.</p>
+        <p class="tc-popup-status" role="status" aria-live="polite" data-feedback-status></p>
+        <div class="tc-link-prompt__actions">
+            <button class="btn btn-primary" type="submit">의견 보내기</button>
+            <button class="btn btn-outline-secondary" type="button" data-popup-close>다음에 할게요</button>
+        </div>
+    </form>
+    <p class="tc-link-prompt__hint">의견은 운영자만 보고 1년 뒤 삭제돼요. 로그인한 상태면 계정과 함께 저장돼요. <a href="{% url 'privacy' %}">개인정보 처리방침</a></p>
+</dialog>
+{% endif %}{% endwith %}
 <script src="{% static 'js/site-popups.js' %}?v={{ STATIC_VERSION }}" defer></script>
 {% endif %}

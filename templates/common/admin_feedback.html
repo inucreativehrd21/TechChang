@@ -1,0 +1,68 @@
+{% extends 'common/admin_base.html' %}
+{% block title %}이용 의견 - 테크창{% endblock %}
+{% block admin_heading %}이용 의견{% endblock %}
+{% block admin_description %}로그인 직후와 게임 화면의 의견 창에서 받은 의견이에요. 1년이 지나면 자동으로 삭제돼요.{% endblock %}
+{% block admin_content %}
+<section class="ad-panel" aria-label="이용 의견 필터">
+    <form method="get" class="ad-filter-form" action="{% url 'common:admin_feedback' %}">
+        {% for field in filters %}
+            <div>
+                {{ field.label_tag }}
+                {{ field }}
+            </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary">조회</button>
+        <a href="{% url 'common:admin_feedback' %}" class="btn">초기화</a>
+    </form>
+</section>
+<section class="ad-panel" aria-labelledby="ad-feedback-heading">
+    <header class="ad-panel-head">
+        <h2 id="ad-feedback-heading">조회 결과 {{ page_obj.paginator.count }}건 · 안 읽음 {{ unread_count }}건</h2>
+        {% if unread_count %}
+            <form method="post" action="{% url 'common:admin_feedback_read' %}">
+                {% csrf_token %}
+                <input type="hidden" name="all" value="1">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn" type="submit">모두 읽음으로 표시</button>
+            </form>
+        {% endif %}
+    </header>
+    <ul class="list-group list-group-flush">
+        {% for item in page_obj %}
+            <li class="list-group-item bg-transparent px-0 py-3">
+                <div class="row g-2 align-items-start">
+                    <div class="col-12 col-md-3">
+                        <time class="ad-muted" datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:'Y.m.d H:i' }}</time>
+                        <span class="ad-subtext">{{ item.get_source_display }}{% if item.page_label %} · {{ item.page_label }}{% endif %}</span>
+                        <span class="ad-subtext">{% if item.user %}{{ item.user.username }}{% else %}방문자{% endif %}</span>
+                    </div>
+                    <div class="col-12 col-md-7">
+                        <p class="mb-0" style="white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere;">{{ item.text }}</p>
+                    </div>
+                    <div class="col-12 col-md-2 text-md-end">
+                        {% if item.is_read %}
+                            <span class="ad-status">읽음</span>
+                        {% else %}
+                            <form method="post" action="{% url 'common:admin_feedback_read' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="id" value="{{ item.pk }}">
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button class="btn btn-sm" type="submit">읽음</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </li>
+        {% empty %}
+            <li class="list-group-item border-0 ad-empty">조건에 맞는 의견이 없어요.</li>
+        {% endfor %}
+    </ul>
+    {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="ad-pagination" aria-label="이용 의견 페이지">
+            {% if page_obj.has_previous %}<a class="btn" href="{% querystring page=page_obj.previous_page_number %}">이전</a>{% endif %}
+            <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a class="btn" href="{% querystring page=page_obj.next_page_number %}">다음</a>{% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

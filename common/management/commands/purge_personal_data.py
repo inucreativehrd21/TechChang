@@ -51,6 +51,12 @@ class Command(BaseCommand):
         expired_count = expired_records.count() if dry else expired_records.delete()[0]
         self.stdout.write(f'접근 기록 {expired_count}건 {"삭제 대상" if dry else "삭제"}')
 
+        from common.feedback import RETENTION_DAYS
+        from common.models import SiteFeedback
+        old_feedback = SiteFeedback.objects.filter(created_at__lt=now - timedelta(days=RETENTION_DAYS))
+        n = old_feedback.count() if dry else old_feedback.delete()[0]
+        self.stdout.write(f'이용 의견 {n}건 {"삭제 대상" if dry else "삭제"}')
+
         cutoff = now - timedelta(days=1)
         expired_login = MemberLoginChallenge.objects.filter(created_at__lt=cutoff)
         expired_setup = MemberTOTPDevice.objects.filter(confirmed_at__isnull=True, created_at__lt=cutoff)

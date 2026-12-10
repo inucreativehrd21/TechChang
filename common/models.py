@@ -35,6 +35,7 @@ class AccessRecord(models.Model):
         SOCIAL_DISCONNECT = 'social_disconnect', '소셜 계정 연결 해제'
         ACCOUNT_WITHDRAW = 'account_withdraw', '회원 탈퇴'
         RECORDS_REVIEWED = 'records_reviewed', '접근 기록 점검 완료'
+        FEEDBACK_VIEW = 'feedback_view', '이용 의견 조회'
 
     at = models.DateTimeField(default=timezone.now, db_index=True)
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
@@ -494,3 +495,22 @@ class LogFinding(models.Model):
             },
         )
         return obj, created
+
+
+class SiteFeedback(models.Model):
+    """로그인 직후·게임 화면의 의견 창에서 받은 사이트 이용 의견. 처리방침: 1년 보관, 탈퇴 시 즉시 삭제."""
+    class Source(models.TextChoices):
+        LOGIN = 'login', '로그인 직후'
+        GAME = 'game', '게임 화면'
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    source = models.CharField(max_length=10, choices=Source.choices)
+    page = models.CharField(max_length=40, blank=True)   # 게임 화면이면 URL 이름(common.feedback.GAME_PAGES)
+    text = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    is_read = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        verbose_name = '이용 의견'
+        verbose_name_plural = '이용 의견'

@@ -1,6 +1,7 @@
 from django import template
 
 from common import legal
+from common.feedback import GAME_PAGES, SESSION_KEY
 
 register = template.Library()
 
@@ -17,5 +18,14 @@ def site_popups(context):
         return {}
     if match.namespace == 'common' or match.url_name in QUIET_PAGES:
         return {}
-    popups = {'privacy_notice': legal.privacy_notice()}
+    popups = {'privacy_notice': legal.privacy_notice(), 'feedback': _feedback(request, match)}
     return {name: value for name, value in popups.items() if value}
+
+
+def _feedback(request, match):
+    """로그인 직후 첫 일반 화면이나 게임 첫 화면이면 의견 창 — 얼마나 자주 띄울지는 브라우저 쪽(site-popups.js)이 정해요."""
+    session = getattr(request, 'session', None)
+    after_login = bool(session is not None and session.pop(SESSION_KEY, None))
+    if match.namespace == 'community' and match.url_name in GAME_PAGES:
+        return {'source': 'game', 'page': match.url_name}
+    return {'source': 'login', 'page': ''} if after_login else None

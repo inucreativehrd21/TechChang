@@ -35,7 +35,8 @@ def withdraw(user, *, request=None) -> None:
     """user 의 개인정보를 파기하고 비활성 익명 계정으로 바꾼다. 여러 번 불러도 안전하다."""
     from common.audit import record
     from common.models import (AccessRecord, EmailVerification, KakaoUser, MemberAuthState,
-                               MemberLoginChallenge, MemberTOTPDevice, Profile, SocialIdentity)
+                               MemberLoginChallenge, MemberTOTPDevice, Profile, SiteFeedback,
+                               SocialIdentity)
     from community.models import Portfolio, PortfolioCollection
 
     now = timezone.now()
@@ -60,6 +61,7 @@ def withdraw(user, *, request=None) -> None:
 
     # 야구선수 키우기 — 선수 이름(기본값이 닉네임)·시즌 기록·수상이 공개 순위·기록실에 남지 않게 함께 파기
     from community.models import RookieAward, RookiePlayer, RookieSeasonStat
+    SiteFeedback.objects.filter(user=user).delete()   # 이용 의견 — 처리방침: 탈퇴 시 즉시 삭제
     RookieAward.objects.filter(user=user).delete()
     RookieSeasonStat.objects.filter(user=user).delete()
     RookiePlayer.objects.filter(user=user).delete()

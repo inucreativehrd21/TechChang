@@ -1,3 +1,10 @@
 /* 사이트 안내 창(처리방침 변경 안내·이용 의견) — 상자 모양은 account-link-prompt.css 의 .tc-link-prompt 를 같이 써요. */
 .tc-popup-list { margin: -8px 0 22px; padding-left: 1.2em; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .tc-popup-list li + li { margin-top: 6px; }
+.tc-link-prompt .form-label { margin-bottom: 8px; font-weight: 600; line-height: 1.6; word-break: keep-all; }
+.tc-link-prompt textarea { resize: vertical; min-height: 120px; }
+.tc-link-prompt .tc-popup-meta { margin: 6px 0 0; color: #52525b; font-size: .8rem; }
+.tc-link-prompt .tc-popup-status { min-height: 1.4em; margin: 8px 0 14px; font-size: .9rem; color: #b91c1c; }
+.tc-link-prompt .tc-popup-status:empty { min-height: 0; margin: 0 0 18px; }
+.tc-link-prompt .tc-popup-status.is-done { color: #15803d; }
+.tc-link-prompt__hint a { color: #4f46e5; }

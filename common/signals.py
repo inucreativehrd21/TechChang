@@ -22,6 +22,9 @@ def create_profile(sender, instance, created, **kwargs):
 @receiver(user_logged_in)
 def record_login(sender, request, user, **kwargs):
     stamp_primary_login(request, user)
+    if getattr(request, 'session', None) is not None:
+        from .feedback import SESSION_KEY
+        request.session[SESSION_KEY] = True   # 다음 일반 화면에서 이용 의견 창을 한 번 띄워요
     action = AccessRecord.Action.ADMIN_LOGIN if user.is_staff or user.is_superuser else AccessRecord.Action.MEMBER_LOGIN
     record(request, action, actor=user)
 

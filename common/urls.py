@@ -3,7 +3,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import legal_views, social_views, views
 from .login_views import AccountLoginView
-from . import access_views, admin_totp, game_admin_views, member_totp_views
+from . import access_views, admin_totp, feedback, game_admin_views, member_totp_views
 
 app_name = 'common'
 
@@ -59,6 +59,9 @@ urlpatterns = [
     path('admin/users/', views.admin_user_list, name='admin_user_list'),
     path('admin/access-records/', access_views.access_records, name='admin_access_records'),
     path('admin/access-records/reviewed/', access_views.mark_records_reviewed, name='admin_mark_records_reviewed'),
+    path('admin/feedback/', feedback.admin_feedback, name='admin_feedback'),
+    path('admin/feedback/read/', feedback.admin_feedback_read, name='admin_feedback_read'),
+    path('feedback/', feedback.submit, name='feedback_submit'),
     path('admin/user/<int:user_id>/', views.admin_user_detail, name='admin_user_detail'),
     path('admin/user/<int:user_id>/change-rank/', views.admin_change_rank, name='admin_change_rank'),
     path('admin/user/<int:user_id>/toggle-active/', views.admin_toggle_active, name='admin_toggle_active'),
