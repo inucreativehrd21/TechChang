@@ -21,7 +21,7 @@ import tarfile
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkstemp
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -191,20 +191,27 @@ class Command(BaseCommand):
         host = db_config.get('HOST', '127.0.0.1')
         port = str(db_config.get('PORT', '3306'))
 
-        dump_cmd = [
-            'mysqldump',
-            f'-u{user}',
-            f'-p{password}',
-            f'-h{host}',
-            f'--port={port}',
-            '--single-transaction',
-            '--routines',
-            '--triggers',
-            name,
-        ]
+        def quoted(value):
+            return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"') + '"'
 
         try:
-            result = subprocess.run(dump_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            # 명령행 인자는 같은 서버의 다른 계정도 ps 로 읽어요. 접속 정보는 소유자만 읽는(mkstemp=0600) 임시 파일로 넘겨요.
+            fd, cnf_path = mkstemp(suffix='.cnf')
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as cnf:
+                    cnf.write(f'[client]\nuser={quoted(user)}\npassword={quoted(password)}\n'
+                              f'host={quoted(host)}\nport={port}\n')
+                dump_cmd = [
+                    'mysqldump',
+                    f'--defaults-extra-file={cnf_path}',  # mysqldump 규칙상 첫 옵션이어야 해요
+                    '--single-transaction',
+                    '--routines',
+                    '--triggers',
+                    name,
+                ]
+                result = subprocess.run(dump_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            finally:
+                os.unlink(cnf_path)
             if result.returncode != 0:
                 self.stderr.write(self.style.ERROR(f'mysqldump 오류: {result.stderr.decode()}'))
                 return None, None

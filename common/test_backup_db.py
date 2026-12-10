@@ -196,3 +196,28 @@ class BackupDatabaseTests(SimpleTestCase):
         with self.assertRaisesMessage(CommandError, '암호화 키를 설정해야 해요'):
             self.backup(media=True, upload=True)
         self.assertEqual(list(self.destination.iterdir()), [])
+
+
+class MySQLDumpCredentialTests(SimpleTestCase):
+    def test_password_goes_to_option_file_not_command_line(self):
+        seen = {}
+
+        def fake_run(cmd, **kwargs):
+            seen['cmd'] = cmd
+            option = next(arg for arg in cmd if arg.startswith('--defaults-extra-file='))
+            seen['path'] = Path(option.split('=', 1)[1])
+            seen['cnf'] = seen['path'].read_text(encoding='utf-8')
+            return subprocess.CompletedProcess(cmd, 0, stdout=b'-- dump', stderr=b'')
+
+        with TemporaryDirectory() as directory, patch('subprocess.run', side_effect=fake_run):
+            backup, _ = Command()._backup_mysql(
+                {'NAME': 'techchang', 'USER': 'app', 'PASSWORD': r'p"a\ss', 'HOST': '127.0.0.1', 'PORT': 3306},
+                Path(directory), '20261210_0300',
+            )
+            self.assertTrue(backup.exists())
+
+        self.assertFalse(any('p"a' in arg for arg in seen['cmd']))
+        self.assertTrue(seen['cmd'][1].startswith('--defaults-extra-file='))
+        self.assertIn(r'password="p\"a\\ss"', seen['cnf'])
+        self.assertIn('user="app"', seen['cnf'])
+        self.assertFalse(seen['path'].exists())
