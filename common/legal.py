@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.utils import timezone
 
@@ -26,6 +26,17 @@ VERSIONS = {
     ],
 }
 TITLES = {'terms': '이용약관', 'privacy': '개인정보 처리방침'}
+
+# 처리방침 변경 안내 창 — 요약을 적은 버전만, 공고일부터 시행 14일 뒤까지 사이트 화면에 한 번 띄워요.
+NOTICE_SUMMARY = {
+    '20270107': (
+        '백업은 암호화해 싱가포르 클라우드와 운영자 PC(4주)에만 보관하고, 이메일 백업은 중단해요.',
+        '서버 접속 기록은 1년, 관리자 접근 기록은 400일, 권한 변경 기록은 1,125일 보관해요.',
+        '회원이 선택할 수 있는 2단계 인증(인증 앱·복구 코드)을 추가했어요.',
+        '로그인·게임 화면에서 남기는 사이트 이용 의견을 1년 동안 보관해요.',
+    ),
+}
+NOTICE_AFTER_EFFECTIVE = timedelta(days=14)
 
 
 def codex_log_analysis_allowed(today: date | None = None) -> bool:
@@ -53,6 +64,17 @@ def info(kind: str, key: str) -> dict | None:
             return {'key': k, 'announced': announced, 'effective': effective,
                     'template': f'common/legal/{kind}_{k}.html'}
     return None
+
+
+def privacy_notice(today: date | None = None) -> dict | None:
+    """지금 띄울 처리방침 변경 안내 — 최신 공고본에 요약이 있고 안내 기간 안일 때만."""
+    today = today or timezone.localdate()
+    key = latest('privacy')
+    summary = NOTICE_SUMMARY.get(key)
+    data = info('privacy', key)
+    if not summary or not data['announced'] <= today <= data['effective'] + NOTICE_AFTER_EFFECTIVE:
+        return None
+    return {**data, 'summary': summary}
 
 
 def consent_version() -> str:

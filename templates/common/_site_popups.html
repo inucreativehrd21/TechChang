@@ -1,0 +1,21 @@
+{% load static site_popups %}
+{% site_popups as popups %}
+{% if popups %}
+<link rel="stylesheet" href="{% static 'css/account-link-prompt.css' %}?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="{% static 'css/site-popups.css' %}?v={{ STATIC_VERSION }}">
+{% with notice=popups.privacy_notice %}{% if notice %}
+<dialog class="tc-link-prompt" id="privacy-notice" data-version="{{ notice.key }}" aria-labelledby="privacy-notice-title" aria-describedby="privacy-notice-description">
+    <h2 id="privacy-notice-title">개인정보 처리방침이 바뀌어요</h2>
+    <p id="privacy-notice-description">{{ notice.effective|date:'Y년 n월 j일' }}부터 새 처리방침이 적용돼요. 주요 변경 사항이에요.</p>
+    <ul class="tc-popup-list">
+        {% for line in notice.summary %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+    <div class="tc-link-prompt__actions">
+        <a class="btn btn-primary" href="{% url 'privacy_version' notice.key %}" data-popup-ack>전문 보기</a>
+        <button class="btn btn-outline-secondary" type="button" data-popup-close>확인했어요</button>
+    </div>
+    <p class="tc-link-prompt__hint">공고일 {{ notice.announced|date:'Y.m.d' }} · 시행일 전까지는 지금 처리방침이 적용돼요.</p>
+</dialog>
+{% endif %}{% endwith %}
+<script src="{% static 'js/site-popups.js' %}?v={{ STATIC_VERSION }}" defer></script>
+{% endif %}

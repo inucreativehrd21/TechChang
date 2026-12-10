@@ -1,0 +1,3 @@
+/* 사이트 안내 창(처리방침 변경 안내·이용 의견) — 상자 모양은 account-link-prompt.css 의 .tc-link-prompt 를 같이 써요. */
+.tc-popup-list { margin: -8px 0 22px; padding-left: 1.2em; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.tc-popup-list li + li { margin-top: 6px; }

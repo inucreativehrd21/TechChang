@@ -22,7 +22,9 @@ def account_link_prompt(context):
     if match and match.namespace == 'common' and match.url_name != 'force_email_verification':
         return False
     request.session.pop(LINK_PROMPT_SESSION_KEY, None)
-    return not request.user.social_identities.exists() and any(enabled(p) for p in PROVIDERS)
+    show = not request.user.social_identities.exists() and any(enabled(p) for p in PROVIDERS)
+    request.tc_prompt_shown = show   # 같은 화면에 사이트 안내 창(_site_popups)이 겹쳐 뜨지 않게
+    return show
 
 
 @register.simple_tag
