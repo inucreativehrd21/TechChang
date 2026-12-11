@@ -78,6 +78,8 @@ jobs:
         run: python manage.py test community.test_portfolio_upload_security --noinput --verbosity 2
       - name: Check access records on MySQL
         run: python manage.py test common.test_access_records --noinput --verbosity 2
+      - name: Check concurrent answer deletion on MySQL
+        run: python manage.py test community.test_media_security.AnswerDeletionConcurrencyTests --noinput --verbosity 2
       - name: Check member two-factor authentication on MySQL
         run: python manage.py test common.test_member_totp --noinput --verbosity 2
 
@@ -91,4 +93,4 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install pip-audit
       - name: Audit Python dependencies
-        run: python -m pip_audit --strict --progress-spinner off -r requirements.txt
+        run: python -m pip_audit --strict --progress-spinner off -r requirements-prod.txt
