@@ -11,6 +11,7 @@ from ..forms import QuestionForm
 from ..models import Question, QuestionImage
 from ..validators import validate_image_file
 from ..utils import award_points, deduct_points
+from .base_views import readable_questions
 from common.models import PointHistory
 
 # 게시글당 최대 이미지 개수 (레거시 image 포함)
@@ -151,7 +152,7 @@ def question_operator_pick(request, question_id):
 @login_required(login_url='common:login')
 @require_POST
 def question_vote(request, question_id):
-    question = get_object_or_404(Question, pk=question_id)
+    question = get_object_or_404(readable_questions(request.user), pk=question_id)
     if request.user == question.author:
         messages.error(request, '본인이 작성한 글은 추천할 수 없습니다')
     elif question.voter.filter(id=request.user.id).exists():
