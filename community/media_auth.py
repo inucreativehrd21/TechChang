@@ -41,6 +41,8 @@ def _question_uploads(name):
     elif name.startswith('comments/'):
         comments = Comment.objects.filter(image=name).select_related('question__category', 'answer__question__category')
         for comment in comments:
+            if comment.answer_id and comment.answer.is_deleted:
+                continue
             if comment.question_id or comment.answer_id:
                 yield comment, comment.question or comment.answer.question, comment.author_id
 
