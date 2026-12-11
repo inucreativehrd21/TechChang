@@ -7,6 +7,7 @@
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.http import JsonResponse
 from django.utils import timezone
 from django.db import transaction, models
@@ -35,6 +36,7 @@ def game2048_start(request):
 
 
 @login_required
+@require_POST
 def game2048_create(request):
     """
     2048 게임 생성
@@ -44,7 +46,9 @@ def game2048_create(request):
     Returns:
         HttpResponse: 게임 플레이 페이지로 리다이렉트
     """
-    difficulty = request.GET.get('difficulty', 'normal')
+    difficulty = request.POST.get('difficulty', 'normal')
+    if difficulty not in dict(Game2048.DIFFICULTY_CHOICES):
+        return JsonResponse({'success': False, 'message': '지원하지 않는 난이도예요.'}, status=400)
 
     # 진행중인 게임이 있으면 그걸로 이동 (같은 난이도만)
     existing_game = Game2048.objects.filter(
@@ -314,7 +318,7 @@ def game2048_submit_final(request, game_id):
     최종 점수만 서버에 반영하는 엔드포인트 (클라이언트 배치 전송용)
 
     클라이언트에서 게임 종료 후 최종 점수와 보드 상태를 전달할 때 사용.
-    서버는 보드 형태/점수 유효성만 검증하며, 추가 무결성 검증은 추후 강화 가능.
+    서버 세션의 보드·점수·마지막 활동 시각으로 결과를 판정한다.
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'POST 요청만 허용됩니다.'})
@@ -337,9 +341,8 @@ def game2048_submit_final(request, game_id):
     except Exception:
         return JsonResponse({'success': False, 'message': '잘못된 요청입니다.'})
 
-    status = payload.get('status', 'lost')
-    if status not in ['won', 'lost', 'timeout']:
-        return JsonResponse({'success': False, 'message': '잘못된 상태입니다.'})
+    if not isinstance(payload, dict):
+        return JsonResponse({'success': False, 'message': '잘못된 요청입니다.'}, status=400)
 
     # 클라이언트 점수 무시 — 서버 세션 값 사용
     final_score = game_data.get('score', 0)
@@ -360,6 +363,17 @@ def game2048_submit_final(request, game_id):
 
     if not is_valid_board(board_state):
         return JsonResponse({'success': False, 'message': '보드 상태가 올바르지 않습니다.'})
+
+    if any(2048 in row for row in board_state):
+        status = 'won'
+    elif not can_move(board_state):
+        status = 'lost'
+    elif (game.inactivity_limit and game_data.get('last_activity_time') and
+          (timezone.now() - datetime.fromisoformat(game_data['last_activity_time'])).total_seconds()
+          >= game.inactivity_limit):
+        status = 'timeout'
+    else:
+        return JsonResponse({'success': False, 'message': '아직 진행 중인 게임이에요.'})
 
     # 점수-보드 일관성 검증 (점수 조작 방지)
     board_sum = sum(cell for row in board_state for cell in row)

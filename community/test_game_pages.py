@@ -38,7 +38,7 @@ class GamePagesTests(TestCase):
 
     def test_all_game_pages_render_on_pc_and_mobile(self):
         self.client.force_login(self.a)
-        self.client.get('/2048/create/?difficulty=normal', HTTP_USER_AGENT=PC)
+        self.client.post('/2048/create/', {'difficulty': 'normal'}, HTTP_USER_AGENT=PC)
         self.client.get('/minesweeper/create/?difficulty=hard', HTTP_USER_AGENT=PC)
         g2 = Game2048.objects.get(player=self.a)
         ms = MinesweeperGame.objects.get(player=self.a)
@@ -52,6 +52,28 @@ class GamePagesTests(TestCase):
                 self.assertEqual(res.status_code, 200, url)
                 self.assertContains(res, 'css/game.css', msg_prefix=url)
                 self.assertContains(res, base_marker, msg_prefix=f'{url} ({ua[:20]})')
+
+    def test_2048_creation_and_result_follow_server_rules(self):
+        self.client.force_login(self.a)
+        self.assertEqual(self.client.get('/2048/create/').status_code, 405)
+        self.assertEqual(self.client.post('/2048/create/', {'difficulty': 'other'}).status_code, 400)
+        self.assertFalse(Game2048.objects.exists())
+        self.client.post('/2048/create/', {'difficulty': 'hard'}, follow=True, HTTP_USER_AGENT=PC)
+        game = Game2048.objects.get(player=self.a, difficulty='hard')
+        submit = f'/2048/{game.pk}/submit/'
+        response = self.client.post(submit, {'status': 'won'}, content_type='application/json')
+        self.assertFalse(response.json()['success'])
+        game.refresh_from_db()
+        self.assertEqual(game.status, 'playing')
+        session = self.client.session
+        state = session[f'game_2048_{game.pk}']
+        state['board_state'][0][0] = 2048
+        session[f'game_2048_{game.pk}'] = state
+        session.save()
+        response = self.client.post(submit, {'status': 'lost'}, content_type='application/json')
+        self.assertTrue(response.json()['success'])
+        game.refresh_from_db()
+        self.assertEqual(game.status, 'won')
 
     def test_finished_baseball_game_does_not_render_input(self):
         bb = NumberBaseballGame.objects.filter(player=self.a, status='lost').first()
