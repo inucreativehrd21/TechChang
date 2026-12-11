@@ -44,6 +44,15 @@ class SharedRequestThrottleTests(SimpleTestCase):
             self.assertFalse(worker.is_game_rate_limited(self.ip))
         self.assertTrue(self.second.is_game_rate_limited(self.ip))
 
+    def test_parallel_login_counts(self):
+        from common.login_throttle import _bump, _count
+
+        now = time.time()
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            totals = list(workers.map(lambda _: _bump('login-counter', now), range(32)))
+        self.assertEqual(sorted(totals), list(range(1, 33)))
+        self.assertEqual(_count('login-counter', now), 32)
+
     def test_parallel_requests_do_not_lose_counts(self):
         with ThreadPoolExecutor(max_workers=8) as workers:
             limited = list(workers.map(self.first.is_rate_limited, [self.ip] * 20))

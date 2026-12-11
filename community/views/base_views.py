@@ -189,7 +189,7 @@ def _next_column_slot(briefs):
 def _hidden_inquiry_q(user):
     """홈 목록에서 숨길 문의글 조건. 문의글은 관리자·작성자만 열람 가능하므로
     누를 수 없는 제목을 보여주지 않는다 (관리자: 전부 보임, 회원: 본인 글만, 비회원: 숨김)."""
-    if user.is_staff or user.is_superuser:
+    if user.is_staff:
         return None
     hidden = Q(category__name='문의')
     if user.is_authenticated:
@@ -209,12 +209,8 @@ def readable_questions(user):
     qs = Question.objects.filter(is_deleted=False)
     if not user.is_authenticated:
         qs = qs.exclude(is_locked=True)
-    if not (user.is_authenticated and (user.is_staff or user.is_superuser)):
-        if user.is_authenticated:
-            qs = qs.exclude(Q(category__name='문의') & ~Q(author=user))
-        else:
-            qs = qs.exclude(category__name='문의')
-    return qs
+    hidden = _hidden_inquiry_q(user)
+    return qs.exclude(hidden) if hidden is not None else qs
 
 
 def category_counts_for(visible, user):

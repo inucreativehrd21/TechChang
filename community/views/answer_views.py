@@ -3,16 +3,23 @@ from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect, resolve_url
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
+from django.db import transaction
 from django.utils import timezone
 
 from ..forms import AnswerForm
-from ..models import Question, Answer
+from ..models import Answer
+from .base_views import readable_questions
 from ..utils import ANSWER_DAILY_CAP, answer_points_given, award_answer_points, deduct_points
 from common.models import PointHistory
 
+
+def _readable_answers(user):
+    return Answer.objects.filter(is_deleted=False, question__in=readable_questions(user))
+
 @login_required(login_url='common:login')
+@transaction.atomic
 def answer_create(request, question_id):
-    question = get_object_or_404(Question, pk=question_id)
+    question = get_object_or_404(readable_questions(request.user), pk=question_id)
     if request.method == "POST":
         content = request.POST.get('content', '').strip()
         if not content:
@@ -38,8 +45,9 @@ def answer_create(request, question_id):
     return redirect('community:detail', question_id=question.id)
 
 @login_required(login_url='common:login')
+@transaction.atomic
 def answer_modify(request, answer_id):
-    answer = get_object_or_404(Answer, pk=answer_id)
+    answer = get_object_or_404(_readable_answers(request.user).select_for_update(), pk=answer_id)
     if request.user != answer.author:
         messages.error(request, '수정권한이 없습니다')
         return redirect('community:detail', question_id=answer.question.id)
@@ -58,8 +66,9 @@ def answer_modify(request, answer_id):
 
 @login_required(login_url='common:login')
 @require_POST
+@transaction.atomic
 def answer_delete(request, answer_id):
-    answer = get_object_or_404(Answer, pk=answer_id)
+    answer = get_object_or_404(_readable_answers(request.user).select_for_update(), pk=answer_id)
     if request.user != answer.author:
         messages.error(request, '삭제권한이 없습니다')
     else:
@@ -83,7 +92,7 @@ def answer_delete(request, answer_id):
 @login_required(login_url='common:login')
 @require_POST
 def answer_vote(request, answer_id):
-    answer = get_object_or_404(Answer, pk=answer_id)
+    answer = get_object_or_404(_readable_answers(request.user), pk=answer_id)
     if request.user == answer.author:
         messages.error(request, '본인이 작성한 글은 추천할 수 없습니다')
     elif answer.voter.filter(id=request.user.id).exists():

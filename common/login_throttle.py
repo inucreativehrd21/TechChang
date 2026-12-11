@@ -15,6 +15,8 @@ import time
 
 from django.core.cache import caches
 
+from .request_throttle import throttle_lock
+
 logger = logging.getLogger('security')
 
 WINDOW = 15 * 60
@@ -47,12 +49,13 @@ def _count(key: str, now: float) -> int:
 
 
 def _bump(key: str, now: float) -> int:
-    count, start = _store().get(key) or (0, now)
-    if now - start > WINDOW:
-        count, start = 0, now
-    count += 1
-    _store().set(key, (count, start), WINDOW)
-    return count
+    with throttle_lock(key):
+        count, start = _store().get(key) or (0, now)
+        if now - start > WINDOW:
+            count, start = 0, now
+        count += 1
+        _store().set(key, (count, start), WINDOW)
+        return count
 
 
 def blocked(request, username: str) -> bool:
@@ -75,4 +78,5 @@ def failed(request, username: str) -> None:
 
 def succeeded(request, username: str) -> None:
     account, _ip = _keys(request, username)
-    _store().delete(account)
+    with throttle_lock(account):
+        _store().delete(account)

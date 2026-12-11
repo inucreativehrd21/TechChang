@@ -25,6 +25,7 @@ class ColumnFeed(Feed):
 
     def items(self):
         return (Question.objects.filter(author__username=Question.BOT_USERNAME, is_deleted=False, is_locked=False)
+                .exclude(category__name='문의')
                 .select_related('category').order_by('-create_date')[:30])
 
     def item_title(self, item):
