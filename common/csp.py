@@ -14,12 +14,16 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from urllib.parse import urlsplit
 
 from django.core.cache import cache
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+
+from .login_throttle import client_ip
+from .request_throttle import requested_count
 
 logger = logging.getLogger('security.csp')
 
@@ -29,21 +33,18 @@ PER_IP_WINDOW = 600
 DEDUPE_SECONDS = 3600
 
 
-def _client_ip(request) -> str:
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if forwarded:
-        return forwarded.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR', '')
-
-
 def _path(url: str) -> str:
     """보고에 담긴 URL 은 경로만 남긴다(쿼리스트링의 토큰 등이 로그에 남지 않게)."""
     if not url:
         return ''
-    if '://' not in url:
-        return url[:200]               # 'inline', 'eval' 같은 키워드
     parts = urlsplit(url)
-    return f'{parts.scheme}://{parts.netloc}{parts.path}'[:200]
+    if parts.scheme in ('http', 'https'):
+        if not parts.hostname:
+            raise ValueError('missing hostname')
+        return f'{parts.scheme}://{parts.netloc.rsplit("@", 1)[-1]}{parts.path}'[:200]
+    if parts.scheme or parts.netloc:
+        return parts.scheme or 'external'
+    return parts.path[:200]
 
 
 def _normalize(payload) -> list[dict]:
@@ -57,20 +58,20 @@ def _normalize(payload) -> list[dict]:
             'document': r.get('document-uri') or '',
             'source': r.get('source-file') or '',
             'line': r.get('line-number') or '',
-            'sample': r.get('script-sample') or '',
         })
     elif isinstance(payload, list):
         for entry in payload[:20]:
             if not isinstance(entry, dict) or entry.get('type') != 'csp-violation':
                 continue
-            b = entry.get('body') or {}
+            b = entry.get('body')
+            if not isinstance(b, dict):
+                continue
             items.append({
                 'directive': b.get('effectiveDirective') or '',
                 'blocked': b.get('blockedURL') or '',
                 'document': b.get('documentURL') or entry.get('url') or '',
                 'source': b.get('sourceFile') or '',
                 'line': b.get('lineNumber') or '',
-                'sample': b.get('sample') or '',
             })
     return items
 
@@ -85,33 +86,40 @@ def csp_report(request):
     if length > MAX_BODY_BYTES:
         return HttpResponse(status=204)
 
-    ip_key = f'csp:ip:{_client_ip(request)}'
-    if cache.add(ip_key, 1, PER_IP_WINDOW):
-        count = 1
-    else:
-        try:
-            count = cache.incr(ip_key)
-        except ValueError:
-            count = 1
+    window = int(time.time()) // PER_IP_WINDOW
+    count = requested_count(f'csp_report:{window}', client_ip(request), PER_IP_WINDOW, ceiling=PER_IP_LIMIT)
     if count > PER_IP_LIMIT:
         return HttpResponse(status=204)
 
     try:
-        payload = json.loads(request.body[:MAX_BODY_BYTES] or b'null')
-    except (ValueError, UnicodeDecodeError):
+        body = request.read(MAX_BODY_BYTES + 1)
+        if len(body) > MAX_BODY_BYTES:
+            return HttpResponse(status=204)
+        payload = json.loads(body or b'null')
+    except (ValueError, RecursionError):
         return HttpResponse(status=204)
 
     for item in _normalize(payload):
-        directive = str(item['directive'])[:60]
-        blocked = _path(str(item['blocked']))
-        document = _path(str(item['document']))
-        source = _path(str(item['source']))
+        if not all(isinstance(item[key], str) for key in ('directive', 'blocked', 'document', 'source')):
+            continue
+        if not isinstance(item['line'], (str, int)):
+            continue
+        directive = item['directive'][:60]
+        if not directive.strip():
+            continue
         line = str(item['line'])[:10]
-        digest = hashlib.sha1(f'{directive}|{blocked}|{document}|{source}|{line}'.encode()).hexdigest()
+        try:
+            blocked, document, source = (_path(item[key]) for key in ('blocked', 'document', 'source'))
+            fields = (directive, blocked, document, source, line)
+            if any(value and not value.isprintable() for value in fields):
+                continue
+            digest = hashlib.sha1('|'.join(fields).encode()).hexdigest()
+        except ValueError:
+            continue
         if not cache.add(f'csp:seen:{digest}', 1, DEDUPE_SECONDS):
             continue
         logger.warning(
-            'CSP violation directive=%s blocked=%s page=%s source=%s:%s sample=%r',
-            directive, blocked, document, source, line, str(item['sample'])[:80],
+            'CSP violation directive=%s blocked=%s page=%s source=%s:%s',
+            directive, blocked, document, source, line,
         )
     return HttpResponse(status=204)
