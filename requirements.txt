@@ -1,5 +1,5 @@
 # Django 웹앱 필수
-Django==5.2.19
+Django==5.2.20
 
 # 프로덕션 WSGI 서버 (Gunicorn 서비스 유닛에서 사용)
 gunicorn>=27.0.1,<28
