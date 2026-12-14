@@ -242,9 +242,18 @@ def collect_site_snapshot(days: int = 28) -> dict:
         .select_related('category').order_by('-view_count')[:8]
     ]
 
+    from community.series_catalog import OUTLINES, key_for_slug
+
+    def next_episode(s):
+        # 연재는 기획서(OUTLINES) 순서대로만 발행된다 — 회의가 다음 회차를 알아야 엉뚱한 회차를 고르지 않는다
+        no = s.next_episode_number
+        title = next((o['title'] for o in OUTLINES.get(key_for_slug(s.slug), []) if o['no'] == no), '')
+        return f'{no}편 「{title}」' if title else ''
+
     series = [
         {'title': s.title, 'slug': s.slug, 'planned': s.total_episodes,
-         'published': Question.objects.filter(series=s, is_deleted=False).count(), 'active': s.is_active}
+         'published': Question.objects.filter(series=s, is_deleted=False).count(), 'active': s.is_active,
+         'complete': s.is_complete, 'next': next_episode(s)}
         for s in ColumnSeries.objects.all()[:5]
     ]
 
@@ -369,7 +378,10 @@ def snapshot_as_text(snap: dict) -> str:
         for t in snap['top_viewed']:
             lines.append(f"  - {t['subject']} ({t['category']}, {t['views']}회)")
     for s in snap['series']:
-        lines.append(f"시리즈 '{s['title']}': {s['published']}/{s['planned']}회 발행, {'진행 중' if s['active'] else '중단'}")
+        state = ('완결' if s.get('complete') else
+                 f"진행 중, 다음 회차 {s['next']}(기획서 순서대로 발행)" if s['active'] and s.get('next') else
+                 '진행 중' if s['active'] else '중단')
+        lines.append(f"시리즈 '{s['title']}': {s['published']}/{s['planned']}회 발행, {state}")
     if snap['pending_findings']:
         lines.append('로그 분석 미결 지적사항: ' + '; '.join(snap['pending_findings']))
     if snap['held_drafts']:
