@@ -302,6 +302,7 @@ def _collect_gsc(start: date, end: date) -> dict:
             'clicks': data.get('clicks'), 'impressions': data.get('impressions'),
             'ctr': data.get('ctr'), 'position': data.get('position'),
             'top_queries': (data.get('top_queries') or [])[:10],
+            'groups': data.get('groups') or {},
         }
     except Exception as ex:  # noqa: BLE001 — 지표 수집 실패는 회의를 막지 않는다
         return {'available': False, 'error': str(ex)[:120]}
@@ -340,6 +341,13 @@ def snapshot_as_text(snap: dict) -> str:
     g = snap.get('gsc') or {}
     if g.get('available'):
         lines.append(f"검색(GSC): 클릭 {g.get('clicks')} · 노출 {g.get('impressions')} · CTR {g.get('ctr')} · 평균순위 {g.get('position')}")
+        grp = g.get('groups') or {}
+        if grp.get('recent'):
+            # 방문 증가가 칼럼 성장인지 야구 유입인지 섞여 보이지 않게 출처별로 나눈다(연구실 작업 #29)
+            r, p = grp['recent'], grp.get('previous') or {}
+            parts = [f"{label} {r.get(k, 0):.0f} / {p.get(k, 0):.0f}"
+                     for k, label in (('game', '야구·게임'), ('post', '글 상세(칼럼·질문)'), ('other', '기타'))]
+            lines.append('검색 클릭 출처(최근 / 직전 기간): ' + ' · '.join(parts))
         if g.get('top_queries'):
             # 노출을 함께 줘야 '클릭 0이지만 노출이 큰 검색어'와 '수요가 없는 검색어'를 구분할 수 있다
             lines.append('상위 검색어(클릭 / 노출 / CTR):')

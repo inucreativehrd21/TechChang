@@ -13,6 +13,7 @@ DailyVisitor(date, visitor_count) 한 테이블을 ORM으로 집계해
     30 8 * * 1 ... manage.py send_visitor_report --period weekly --to $ADMIN_EMAIL
 """
 import os
+import re
 from collections import OrderedDict
 from datetime import date, datetime, timedelta
 
@@ -22,6 +23,20 @@ from django.core.management.base import BaseCommand
 
 WEEKDAY_KR = ['월', '화', '수', '목', '금', '토', '일']
 LAUNCH_DATE = date(2025, 10, 1)  # 서비스 런칭일 (base_views와 동일)
+
+
+GAME_PREFIXES = ('/rookie/', '/samguk/', '/2048/', '/minesweeper/', '/baseball/', '/pybo/', '/games/')
+
+
+def gsc_page_group(url: str) -> str:
+    """검색 클릭을 야구·게임 / 글(칼럼·질문 상세 /숫자/) / 기타로 묶는다 — 방문 증가의 출처 구분용(연구실 작업 #29)."""
+    from urllib.parse import urlsplit
+    path = urlsplit(url).path or '/'
+    if path.startswith(GAME_PREFIXES):
+        return 'game'
+    if re.fullmatch(r'/\d+/', path):
+        return 'post'
+    return 'other'
 
 
 class Command(BaseCommand):
@@ -288,8 +303,18 @@ class Command(BaseCommand):
             top_p = query({'startDate': s, 'endDate': e,
                            'dimensions': ['page'], 'rowLimit': 5}).get('rows', [])
 
+            def by_group(ps_, pe_):
+                rows = query({'startDate': ps_, 'endDate': pe_, 'dimensions': ['page'],
+                              'rowLimit': 1000}).get('rows', [])
+                out = {}
+                for r in rows:
+                    g = gsc_page_group(r['keys'][0])
+                    out[g] = out.get(g, 0) + r.get('clicks', 0)
+                return out
+
             return {
                 'available': True,
+                'groups': {'recent': by_group(s, e), 'previous': by_group(ps.isoformat(), pe.isoformat())},
                 'clicks': t.get('clicks', 0), 'impressions': t.get('impressions', 0),
                 'ctr': t.get('ctr', 0), 'position': t.get('position', 0),
                 'prev_clicks': pt.get('clicks', 0), 'prev_impressions': pt.get('impressions', 0),

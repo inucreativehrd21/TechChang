@@ -46,6 +46,18 @@ class SnapshotTextTests(SimpleTestCase):
         self.assertIn('다음 회차 5편 「실행을 막는 안전장치: 권한·샌드박스·훅」(기획서 순서대로 발행)', text)
         self.assertIn("시리즈 '옛 스냅숏': 3/10회 발행, 진행 중", text)
 
+    def test_search_clicks_split_by_source(self):
+        from common.management.commands.send_visitor_report import gsc_page_group
+        self.assertEqual(gsc_page_group('https://techchang.com/rookie/lite/'), 'game')
+        self.assertEqual(gsc_page_group('https://techchang.com/samguk/'), 'game')
+        self.assertEqual(gsc_page_group('https://techchang.com/162/'), 'post')
+        self.assertEqual(gsc_page_group('https://techchang.com/162/?page=2'), 'post')
+        self.assertEqual(gsc_page_group('https://techchang.com/series/x/'), 'other')
+        self.assertEqual(gsc_page_group('https://techchang.com/'), 'other')
+        g = snap()['gsc'] | {'groups': {'recent': {'game': 288, 'post': 120}, 'previous': {'game': 100, 'other': 5}}}
+        text = services.snapshot_as_text(snap(gsc=g))
+        self.assertIn('검색 클릭 출처(최근 / 직전 기간): 야구·게임 288 / 100 · 글 상세(칼럼·질문) 120 / 0 · 기타 0 / 5', text)
+
     def test_server_log_separates_blocks_from_failures(self):
         text = services.snapshot_as_text(snap())
         self.assertIn('5xx 응답 4건', text)
