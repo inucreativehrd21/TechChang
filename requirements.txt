@@ -20,7 +20,7 @@ cryptography>=51.0.1,<52  # 관리자 TOTP 비밀키 암호화
 anthropic>=0.40.0,<2.0.0
 
 # 환경변수 관리 (.env 로드)
-python-dotenv>=1.0.0,<2.0.0
+python-dotenv>=1.2.4,<2.0.0
 
 # 이미지 처리 (모델 ImageField 이용). 운영·CI Python 3.12는 2026-10 보안 수정판을 사용한다.
 # Python 3.10 로컬은 호환되는 12.3을 쓴다. Pillow와 Autobahn의 일부 취약점이 남아 외부 공개를 금지한다.
