@@ -1,0 +1,375 @@
+"""Account isolation and command validation against an isolated Django test DB."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+from unittest.mock import patch
+
+from django.conf import settings
+from django.core.cache import caches
+from django.db import connection, connections
+from django.test import Client, TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
+from django.urls import reverse
+from django.utils import timezone
+
+from . import samguk, samguk_campaign as campaign
+from .models import SamgukActivity, SamgukCampaign, SamgukCodex, SamgukFriend
+from .test_samguk import verified
+
+
+@override_settings(SAMGUK_CAMPAIGN_ENABLED=False, GAME_CONTROLS_USE_DB=False, SAMGUK_ENABLED=True,
+                   CACHES={alias: {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                                       'LOCATION': 'campaign-tests-' + alias} for alias in settings.CACHES})
+class CampaignTests(TestCase):
+    def setUp(self):
+        # These aliases are isolated LocMemCache instances for this test class.
+        # Each test has its own player journey, including its own request counters.
+        for store in caches.all():
+            store.clear()
+        self.client.defaults['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0'
+        self.staff = verified('campaignstaff', is_staff=True)
+        self.other = verified('campaignmember')
+        self.path = reverse('community:samguk_campaign_command')
+        self.home = reverse('community:samguk_campaign')
+        self.client.force_login(self.staff)
+        self.plan = dict(team=campaign.START.copy(), pos=[0,2,4], aim=[-1]*3,
+                         stage=0, t=2, captain=None, target='guanyu', plots=list(range(5)))
+
+    def post(self, op='sync', rev=0, value=None, status=200, **extra):
+        payload = dict(op=op, revision=rev, plan=extra.pop('plan', self.plan), value=value, **extra)
+        response = self.client.post(self.path, payload, content_type='application/json')
+        self.assertEqual(response.status_code, status, response.content[:250])
+        return response.json()
+
+    @override_settings(SAMGUK_CAMPAIGN_ENABLED=True, SAMGUK_WORLD_ENABLED=True)
+    def test_cutover(self):
+        for url in ('/samguk/', '/samguk/manor/', '/samguk/tutorial/', '/samguk/codex/'):
+            self.assertRedirects(self.client.get(url), self.home, fetch_redirect_response=False)
+        self.assertRedirects(self.client.post('/samguk/start/'), self.home, fetch_redirect_response=False)
+        self.assertRedirects(Client().get('/samguk/'), self.home, fetch_redirect_response=False)
+        for agent in ('desktop', 'Mozilla/5.0 (iPhone) Mobile'):
+            html = self.client.get('/games/', HTTP_USER_AGENT=agent)
+            self.assertContains(html, self.home)
+            self.assertNotContains(html, '오늘의 천하')
+        with self.settings(SAMGUK_CAMPAIGN_ENABLED=False):
+            self.assertNotEqual(self.client.get('/samguk/').get('Location'), self.home)
+
+    def test_access_and_shell(self):
+        self.assertEqual(Client().get(self.home).status_code, 302)
+        self.assertEqual(self.client.get(self.path).status_code, 405)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.staff)
+        self.assertEqual(csrf.post(self.path, {}, content_type='application/json').status_code, 403)
+        for agent in ('desktop','Mozilla/5.0 (iPhone) Mobile'):
+            html = csrf.get(self.home, HTTP_USER_AGENT=agent)
+            self.assertContains(html, 'id="campaign-root"', count=1)
+            self.assertContains(html, 'samguk/rpg/rpg.js', count=1)
+            self.assertContains(html, 'id="app"', count=1)
+            for required in ('"foes"', '"contests"', '"missions"', '"bonds"'):
+                self.assertContains(html, required)
+            self.assertIn('no-store', html['Cache-Control'])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.home).status_code, 404)
+        with self.settings(SAMGUK_CAMPAIGN_ENABLED=True):
+            self.post()
+
+    @override_settings(SAMGUK_CAMPAIGN_ENABLED=True, SAMGUK_WORLD_ENABLED=True)
+    def test_release_initial_state_and_neutrality(self):
+        from .models import SamgukFort, SamgukSiege, SamgukGateRun
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.home).status_code, 200)
+        self.assertFalse(SamgukCampaign.objects.exists())
+        first = self.post()
+        s = first['state']
+        self.assertEqual(first['revision'],0)
+        self.assertEqual((s['level'],s['stage'],s['points'],s['count'],s['stamps']), (0,0,0,0,0))
+        self.assertEqual(s['team'], ['liaohua','zhoucang','jianyong'])
+        self.assertEqual(s['owned'],s['team'])
+        self.assertTrue(s['first'])
+        self.assertFalse(s['logs'] or s['scenes'] or s['claimed'] or s['history'])
+        self.assertIsNone(s['army'])
+        self.assertEqual(s['estate']['stock'],[36,36,36,30])
+        self.assertEqual(s['estate']['grain'],120)
+        self.assertEqual(s['estate']['level'],[1]*5)
+        fort = first['result']['fort']
+        self.assertFalse(fort['active'] or fort['shield'] or fort['pending'] or fort['honor'])
+        self.assertEqual(self.post()['result']['fort']['id'],fort['id'])
+        plan = {k:self.plan[k] for k in ('team','pos','t','aim','captain')}
+        self.post('world',value=dict(action='station',plan=plan,version=0),status=400)
+        self.assertEqual(SamgukFort.objects.count(),1)
+        self.assertFalse(SamgukFort.objects.get().defense)
+        self.assertFalse(SamgukSiege.objects.exists() or SamgukGateRun.objects.exists())
+        self.assertFalse(SamgukCampaign.objects.get().entries.exists())
+
+    @override_settings(GAME_CONTROLS_USE_DB=True, SAMGUK_WORLD_ENABLED=False)
+    def test_admin_switches_keep_progress(self):
+        from common.models import GameControlState
+        from .models import SamgukFort
+        self.client.force_login(self.other)
+        switches = dict(SAMGUK_ENABLED=True, SAMGUK_CAMPAIGN_ENABLED=False, SAMGUK_WORLD_ENABLED=True)
+        state = GameControlState.objects.create(pk=1,overrides=switches)
+        self.assertEqual(self.client.get(self.home).status_code,404)
+        denied = self.client.post(self.path, {'op':'sync'}, content_type='application/json')
+        self.assertEqual(denied.status_code,404)
+        self.assertFalse(SamgukCampaign.objects.exists())
+        switches['SAMGUK_CAMPAIGN_ENABLED'] = True
+        state.save()
+        fort = self.post()['result']['fort']
+        self.post('fight')
+        switches['SAMGUK_WORLD_ENABLED'] = False
+        state.save()
+        self.assertNotIn('fort',self.post()['result'])
+        self.post('world',rev=1,value={'action':'map'},status=400)
+        switches['SAMGUK_WORLD_ENABLED'] = True
+        state.save()
+        again = self.post()
+        self.assertEqual(again['state']['level'],1)
+        self.assertEqual(again['result']['fort']['id'],fort['id'])
+        self.assertEqual(SamgukFort.objects.count(),1)
+
+    def test_import_once_and_isolation(self):
+        for code, count in [('guanyu',3),('caocao',0),('unknown',2)]:
+            SamgukCodex.objects.create(user=self.staff, general=code, times_recruited=count)
+        s = self.post()['state']
+        self.assertEqual(s['recruits']['guanyu'], 3)
+        self.assertIn('caocao', s['seen'])
+        self.assertNotIn('caocao', s['owned'])
+        self.assertNotIn('unknown', s['seen'])
+        self.assertNotIn('guanyu', campaign.execute(self.other, {'op':'sync'})['state']['owned'])
+        self.assertEqual(self.post()['state']['recruits'], s['recruits'])
+        self.assertEqual(self.post('showcase', 0, 'guanyu')['state']['display'], 'guanyu')
+        self.post('showcase', 1, 'caocao', 400)
+
+    def test_activity_and_retry(self):
+        self.post('claim', value=0, status=400)
+        for i, source in enumerate(['checkin','column','column','comment']):
+            SamgukActivity.objects.create(user=self.staff, source=source, ref=str(i), day=samguk.game_day())
+            self.post('claim', i, i)
+            self.post('claim', i, i, status=409)
+            self.post('claim', i+1, i, status=400)
+        self.assertEqual(self.post()['state']['points'], 160)
+        self.assertEqual(SamgukCampaign.objects.get().entries.count(), 4)
+        self.assertEqual(self.post('draw', 4)['result']['code'], 'luzhi')
+        self.post('draw', 5, status=400)
+        self.assertEqual(self.post()['state']['points'], 60)
+
+    def test_invalid_commands(self):
+        self.post('fight', status=400, points=500, win=True)
+        for field, value in [('pos',[1,1,2]), ('aim',[0,0,False]), ('stage',20),
+                             ('captain','lubu'), ('target','liaohua'), ('plots',[4,0,1,2,3]),
+                             ('team',['guanyu','zhangfei','liubei'])]:
+            self.post('plan', plan={**self.plan,field:value}, status=400)
+        self.post('redeem', value='guanyu', status=400)
+        self.assertEqual(self.post()['revision'], 0)
+
+    def test_first_clear_and_practice(self):
+        self.plan['stage'] = 9
+        first = self.post('fight')
+        self.assertTrue(first['result']['practice'])
+        self.assertEqual(first['state']['points'], 0)
+        self.plan['stage'] = 0
+        result = self.post('fight', 1)
+        self.assertEqual(result['result']['reward'],100)
+        self.assertTrue(result['state']['logs'][0]['report']['support'])
+        self.assertEqual(result['state']['estate']['stock'][:3],[36]*3)
+        self.post('fight', 1, status=409)
+        self.assertEqual(self.post('fight', 2)['result']['reward'], 0)
+        self.assertEqual(self.post()['state']['points'], 100)
+        self.assertEqual(self.post('draw', 3)['state']['stage'], 1)
+
+    def test_estate_and_pity(self):
+        self.assertGreaterEqual(self.post('harvest')['result']['grain'],30)
+        self.post('upgrade', 1, True, 400)
+        self.assertEqual(self.post('upgrade', 1, 0)['state']['estate']['level'][0],2)
+        row = SamgukCampaign.objects.get()
+        row.state.update(points=100, count=29, first=False)
+        row.state['estate']['stock'][:3] = [0]*3
+        row.save()
+        self.post('fight', 2, status=400)
+        self.assertEqual(self.post('draw', 2)['result']['code'],'guanyu')
+        self.assertEqual(self.post()['state']['count'],0)
+
+    def test_production(self):
+        estate = campaign.fresh(self.staff, 0)['estate']
+        campaign.grow(estate, 4999)
+        self.assertEqual(estate['stock'][:3], [36]*3)
+        campaign.grow(estate, 5000)
+        self.assertEqual(estate['stock'][:3], [37]*3)
+        campaign.grow(estate, 86400000)
+        self.assertEqual(estate['stock'], [48,48,48,120])
+        estate['stock'][0] = 0
+        campaign.grow(estate, 86404999)
+        self.assertEqual(estate['stock'][0],0)
+
+    def test_plan_and_withdrawal(self):
+        from common.services.account import withdraw
+        from .models import SamgukCampaignEntry
+
+        self.plan.update(pos=[2, 4, 0], captain='jianyong', aim=[0, -1, 2])
+        response = self.post('plan')
+        self.assertIsNone(response['state'])
+        self.assertEqual(self.post()['state']['pos'], [2, 4, 0])
+        self.post('fight', 1)
+        self.assertTrue(SamgukCampaignEntry.objects.exists())
+        withdraw(self.staff)
+        self.assertFalse(SamgukCampaign.objects.exists())
+        self.assertFalse(SamgukCampaignEntry.objects.exists())
+
+    def test_new_day_requires_new_activity(self):
+        yesterday = samguk.game_day() - timedelta(days=1)
+        self.post()
+        row = SamgukCampaign.objects.get()
+        row.state.update(day=yesterday.isoformat(), claimed=[0], points=60)
+        row.save()
+        SamgukActivity.objects.create(user=self.staff, day=yesterday, source='checkin')
+        self.post('claim', value=0, status=400)
+        SamgukActivity.objects.create(user=self.staff, day=samguk.game_day(), source='checkin')
+        self.assertEqual(self.post('claim', value=0)['state']['points'],120)
+
+    def test_governors_and_bonds(self):
+        self.post('appoint', value=['guanyu',None], status=400)
+        self.post('appoint', value=['liaohua','liaohua'], status=400)
+        e = self.post('appoint', value=['jianyong','liaohua'])['state']['estate']
+        self.assertLess(campaign.period(e,3),4000)
+        self.assertLess(campaign.period(e,0),5000)
+        self.post('bond',1,0,400)
+        self.post('fight',1)
+        self.post('draw',2)
+        self.assertEqual(self.post('bond',3,0)['state']['points'],40)
+        self.post('bond',4,0,400)
+
+    def test_friend_consent_aid_and_revocation(self):
+        invite = self.other.pk
+        campaign.execute(self.other,dict(op='envoy',value='liaohua',revision=0,plan=self.plan))
+        SamgukFriend.objects.create(from_user=self.staff,to_user=self.other,status='accepted')
+        self.assertEqual(self.post()['result']['cities'],[])
+        link = SamgukFriend.objects.create(from_user=self.other,to_user=self.staff,status='accepted')
+        self.assertEqual(set(self.post()['result']['cities'][0]['estate']),{'level','plots'})
+        self.post('invite',0,invite)
+        link.status='blocked'
+        link.save()
+        self.assertEqual(self.post('fight',1)['state']['logs'][0]['support'],0)
+        link.status='accepted'
+        link.save()
+        self.post('invite',2,invite)
+        self.assertGreater(self.post('fight',3)['state']['logs'][0]['support'],0)
+        self.post('invite',4,invite,400)
+
+    def test_season_team_and_once_only_prize(self):
+        self.post('raid',status=400)
+        self.post('join',0,1)
+        self.post('join',1,0,400)
+        result = self.post('raid',1)
+        damage = result['result']['damage']
+        self.assertGreater(damage,0)
+        self.assertEqual(result['result']['total'],damage)
+        self.assertEqual(result['state']['level'],0)
+        self.post('raid',2,status=400)
+        self.post('prize',2,status=400)
+        row = SamgukCampaign.objects.get()
+        for i in range(5):
+            ally = verified('allied'+str(i))
+            campaign.execute(ally,dict(op='join',value=1,revision=0,plan=self.plan))
+            campaign.execute(ally,dict(op='raid',revision=1,plan=self.plan))
+        self.assertEqual(self.post()['result']['total'],damage*6)
+        self.assertEqual(self.post('prize',2)['state']['points'],100)
+        self.post('prize',3,status=400)
+        row.refresh_from_db()
+        row.state['season']='2001-01-01'
+        row.save()
+        state = self.post()['state']
+        self.assertIsNone(state['army'])
+        self.assertEqual(state['contribution'],0)
+
+    def test_missions_and_replays(self):
+        from .samguk_campaign_battle import STAGES, MISSIONS, START, fight
+        self.assertEqual(len(STAGES),20)
+        self.assertEqual(len(MISSIONS),20)
+        chiefs=set()
+        for n,(_,enemy,order) in enumerate(STAGES):
+            self.assertFalse(set(enemy).intersection(START))
+            battle=fight(n, START, (order+2)%3,advise=True)
+            self.assertEqual(battle,fight(n, START, (order+2)%3,advise=True))
+            self.assertLessEqual(len(battle['frames'])-1,MISSIONS[n][1])
+            chiefs.add(battle['duel']['pair'][0])
+        self.assertEqual(chiefs,{0,1,2})
+        self.assertIn('zhangbao_yt',STAGES[9][1])
+        self.assertNotIn('zhangjiao',STAGES[9][1])
+        self.assertFalse(set(fight(19,['dongzhuo',*START[:2]],1)['ids'][3:]).intersection(['dongzhuo']))
+
+    def test_six_estate_levels_and_cap(self):
+        self.post()
+        row = SamgukCampaign.objects.get()
+        row.state['estate']['grain']=100000
+        row.save()
+        for rev in range(5):
+            e = self.post('upgrade',rev,3)['state']['estate']
+            self.assertEqual(e['level'][3],rev+2)
+            self.assertGreater(campaign.period(e,3),0)
+        self.post('upgrade',5,3,400)
+        campaign.grow(e,e['clock'][3]+86400000)
+        self.assertEqual(e['stock'][3],16000)
+
+    def test_advice_changes_actual_result(self):
+        self.plan['stage']=9
+        first=self.post('fight')['state']['logs'][0]
+        self.assertFalse(first['win'])
+        review=first['review']
+        self.plan[review['key']]=review['value']
+        second=self.post('fight',1)['state']['logs'][0]
+        self.assertTrue(second['win'])
+        self.assertTrue(second['report']['practice'])
+        self.assertEqual(self.post()['state']['points'],0)
+
+    def test_second_chapter_progress(self):
+        self.post()
+        row=SamgukCampaign.objects.get()
+        row.state['level']=10
+        row.save()
+        self.plan.update(stage=10,t=2)
+        state=self.post('fight')['state']
+        self.assertEqual(state['level'],11)
+        self.assertIn('10-4',state['scenes'])
+        self.assertEqual(state['points'],20)
+
+    def test_complete_campaign_with_starting_roster(self):
+        # Advance the test clock between sorties so production replenishes each troop type.
+        now = timezone.now()
+        for n,(_,_,opponent) in enumerate(campaign.STAGES):
+            self.plan.update(stage=n,t=(opponent+2)%3,pos=[0,2,4],aim=[-1]*3,captain=None)
+            preview=campaign.fight(n,self.plan['team'],self.plan['t'],advise=True)
+            if not preview['win']:
+                tip=preview['review']
+                self.plan[tip['key']]=tip['value']
+            with patch('community.samguk_campaign.timezone.now',return_value=now+timedelta(minutes=5*n)):
+                state=self.post('fight',n)['state']
+            self.assertEqual(state['level'],n+1)
+        self.assertEqual(state['points'],640)
+        self.assertEqual(len(state['logs']),20)
+        self.assertEqual(len(state['scenes']),40)
+        self.assertEqual(state['boss']['stage'],9)
+        self.assertEqual(state['finale']['stage'],19)
+
+
+class CampaignFirstVisitTests(TransactionTestCase):
+    @skipUnlessDBFeature('has_select_for_update')
+    def test_simultaneous_first_visits_share_one_campaign(self):
+        user = verified('parallel-first-visit')
+        workers = 8
+        gate = Barrier(workers, timeout=15)
+
+        def first_visit(_):
+            try:
+                connection.ensure_connection()
+                gate.wait()
+                return campaign.execute(user, {'op': 'sync'})
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            replies = list(executor.map(first_visit, range(workers)))
+        row = SamgukCampaign.objects.get(user=user)
+        self.assertFalse(row.entries.exists())
+        for reply in replies:
+            self.assertEqual(reply['revision'], 0)
+            self.assertEqual(reply['state']['owned'], campaign.START)
+            self.assertEqual(reply['state']['estate']['clock'], row.state['estate']['clock'])

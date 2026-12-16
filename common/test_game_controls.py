@@ -50,6 +50,26 @@ class GameControlTests(TestCase):
         self.assertEqual(GameControlChange.objects.get().actor, self.admin)
         self.assertEqual(self.client.get(reverse('common:admin_games')).status_code, 200)
 
+    @override_settings(SAMGUK_ENABLED=False, SAMGUK_CAMPAIGN_ENABLED=False, SAMGUK_WORLD_ENABLED=False)
+    def test_samguk_open_in_stages(self):
+        from community.samguk_campaign import world_enabled
+        from community.views.samguk_campaign_views import available
+        member = User.objects.create_user('samguk-control-test')
+        url = reverse('common:admin_games')
+        self.assertFalse(available(member))
+        self.assertTrue(available(self.admin))
+        flags = dict(SAMGUK_ENABLED='on', SAMGUK_CAMPAIGN_ENABLED='on')
+        self.assertEqual(self.client.post(url,self.payload(**flags)).status_code,302)
+        self.assertTrue(available(member))
+        self.assertFalse(world_enabled())
+        flags['SAMGUK_WORLD_ENABLED'] = 'on'
+        self.assertEqual(self.client.post(url,self.payload(**flags)).status_code,302)
+        self.assertTrue(world_enabled())
+        flags['SAMGUK_CAMPAIGN_ENABLED'] = 'off'
+        self.assertEqual(self.client.post(url,self.payload(**flags)).status_code,302)
+        self.assertFalse(available(member))
+        self.assertFalse(world_enabled())
+
     def test_history_reads_manual_list_records(self):
         """운영 셸에서 [이전, 이후] 목록으로 남긴 이력이 있어도 화면이 열려야 해요(2026-11-24 500)."""
         GameControlState.objects.create(pk=1, overrides={'SAMGUK_ENABLED': True}, revision=2)

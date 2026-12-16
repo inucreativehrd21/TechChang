@@ -1500,6 +1500,76 @@ class SamgukMember(models.Model):
         verbose_name_plural = '테크창 삼국지 회원'
 
 
+class SamgukCampaign(models.Model):
+    """계정별 황건의 난 진행 정보. 매일 초기화하는 천하 판과 분리해요."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='samguk_campaign')
+    revision = models.PositiveBigIntegerField(default=0)
+    state = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SamgukFort(models.Model):
+    """A permanent map slot. The primary key determines region and position."""
+    campaign = models.OneToOneField(SamgukCampaign, on_delete=models.CASCADE, related_name='fort')
+    name_index = models.PositiveSmallIntegerField(default=0)
+    custom_name = models.CharField(max_length=8, blank=True, default='')
+    defense = models.JSONField(default=dict)
+    version = models.PositiveIntegerField(default=0)
+    power = models.PositiveIntegerField(default=0)
+    level = models.PositiveSmallIntegerField(default=1)
+    shield = models.DateTimeField(null=True)
+    ceasefire = models.DateTimeField(null=True)
+    last_attack = models.DateField(null=True)
+    last_defense = models.DateTimeField(null=True)
+    pending = models.BooleanField(default=False)
+    honor = models.JSONField(default=dict)
+
+
+class SamgukSiege(models.Model):
+    """One immutable encounter and at most one rematch, visible only to participants."""
+    attacker = models.ForeignKey(SamgukFort, on_delete=models.SET_NULL, null=True, related_name='outgoing')
+    defender = models.ForeignKey(SamgukFort, on_delete=models.SET_NULL, null=True, related_name='incoming')
+    created = models.DateTimeField(db_index=True)
+    nonce = models.CharField(max_length=64)
+    victory = models.BooleanField()
+    letter = models.PositiveSmallIntegerField()
+    opened = models.DateTimeField(null=True)
+    hidden = models.BooleanField(default=False)
+    reported = models.BooleanField(default=False)
+    reply = models.PositiveSmallIntegerField(null=True)
+    plans = models.JSONField()
+    battle = models.JSONField()
+    revenge = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['attacker', 'nonce'], name='sg_siege_retry')]
+
+
+class SamgukGateRun(models.Model):
+    fort = models.ForeignKey(SamgukFort, on_delete=models.CASCADE)
+    day = models.DateField()
+    region = models.PositiveIntegerField()
+    army = models.PositiveSmallIntegerField()
+    score = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['fort', 'day'], name='sg_gate_daily')]
+
+
+class SamgukCampaignEntry(models.Model):
+    """각 처리 번호에 영입점 증감과 정산 결과를 한 번씩 기록해요."""
+    campaign = models.ForeignKey(SamgukCampaign, on_delete=models.CASCADE, related_name='entries')
+    revision = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=16)
+    delta = models.IntegerField()
+    balance = models.PositiveIntegerField()
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['campaign', 'revision'], name='sg_campaign_seq')]
+
+
 class SamgukActivity(models.Model):
     """추가 군령의 근거 — 게임일마다 출석·칼럼 읽기·댓글/답변을 한 줄씩(같은 ref 는 한 번)."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='samguk_activity')

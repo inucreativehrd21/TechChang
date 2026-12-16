@@ -163,7 +163,21 @@ class LiteCareerAdmin(admin.ModelAdmin):
 
 
 # ── 테크창 삼국지 — 신고된 방명록을 운영진이 본다(설계 7.2) ─────────────────────
-from .models import SamgukDay, SamgukGuestbook, SamgukRun  # noqa: E402
+from .models import SamgukDay, SamgukGuestbook, SamgukRun, SamgukSiege  # noqa: E402
+
+
+@admin.register(SamgukSiege)
+class SamgukSiegeAdmin(admin.ModelAdmin):
+    list_display = ('id', 'created', 'attacker_id', 'defender_id', 'victory', 'reported', 'hidden')
+    list_filter = ('reported', 'hidden')
+    readonly_fields = ('created', 'attacker', 'defender', 'victory', 'letter', 'reply', 'opened')
+    fields = (*readonly_fields, 'reported', 'hidden')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(SamgukGuestbook)

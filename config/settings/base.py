@@ -142,6 +142,8 @@ CHANNEL_LAYERS = {
 
 # .env에서 DJANGO_DB_ENGINE=mysql 설정 시 MySQL 사용, 기본은 SQLite
 _DB_ENGINE = os.environ.get('DJANGO_DB_ENGINE', 'sqlite3')
+SAMGUK_CAMPAIGN_ENABLED = os.environ.get('SAMGUK_CAMPAIGN_ENABLED', '0') == '1'
+SAMGUK_WORLD_ENABLED = os.environ.get('SAMGUK_WORLD_ENABLED', '0') == '1'
 BACKUP_AGE_RECIPIENTS = os.environ.get('BACKUP_AGE_RECIPIENTS', '')
 BACKUP_UPLOAD_URL = os.environ.get('BACKUP_UPLOAD_URL', '')
 

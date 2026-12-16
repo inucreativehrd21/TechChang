@@ -600,7 +600,10 @@ def games_index(request):
     from .. import samguk_data as SGD
     from ..models import SamgukDay, SamgukRun
     samguk = None
-    if SG.allowed(request.user):
+    from common.game_controls import campaign_live, enabled
+    if campaign_live():
+        samguk = {'campaign': True, 'world': enabled('SAMGUK_WORLD_ENABLED')}
+    elif SG.allowed(request.user):
         today = SG.game_day()
         last = SamgukDay.objects.filter(status='closed', date__lt=today).select_related('winner__profile').order_by('-date').first()
         samguk = {

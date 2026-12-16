@@ -16,7 +16,11 @@
         <div class="gm-ball-board gm-sg-board">
             <div class="gm-ball-copy">
                 <h2 class="gm-ball-title" id="gm-sg-title">테크창 삼국지 <span class="gm-pill gm-new">NEW</span></h2>
+                {% if samguk.campaign %}
+                <p>세 장수와 함께 황건의 난부터 동탁 토벌까지 20개 전투를 돌파해 보세요. 내 영지와 장수는 다음 날에도 그대로예요.</p>
+                {% else %}
                 <p>매일 아침 6시, 모두 같은 지도와 장수로 새 천하가 열려요. 하루 군령 안에서 가장 높은 점수를 낸 사람이 그날 천하를 통일해요.</p>
+                {% endif %}
             </div>
             <ul class="gm-sg-faces" aria-hidden="true">
                 <li><img src="{% static 'samguk/officer/160/caocao.webp' %}" alt="" width="56" height="56" loading="lazy">위</li>
@@ -25,6 +29,14 @@
             </ul>
         </div>
         <div class="gm-ball-modes">
+            {% if samguk.campaign %}
+            <a class="gm-ball-mode" href="{% url 'community:samguk_campaign' %}" style="grid-column:1/-1">
+                <span class="gm-ball-tag">PC · 모바일</span>
+                <b>{% if user.is_authenticated %}내 영지로 들어가기{% else %}로그인하고 시작하기{% endif %}</b>
+                <span class="gm-ball-desc">첫 전투는 기본 편성으로 출전해요. 첫 승리로 영입점 100점을 받아 객잔에서 노식을 만날 수 있어요.</span>
+                {% if samguk.world %}<span class="gm-ball-meta">1-3을 마치고 직접 수비대를 등록하면 다른 회원과 교전할 수 있어요.</span>{% endif %}
+            </a>
+            {% else %}
             <a class="gm-ball-mode" href="{% url 'community:samguk_home' %}">
                 <span class="gm-ball-tag">로그인하고 매일</span>
                 <b>오늘의 천하 <small>하루 한 판</small></b>
@@ -43,6 +55,7 @@
                 <span class="gm-ball-desc">장수 {{ samguk.generals }}명 도감을 채우고, 객잔에서 하루 한 명을 맞이하고, 장원을 꾸며 친구를 초대해요. 숨은 외전·기연 장수도 있어요.</span>
                 <span class="gm-ball-meta">장원·도감·객잔은 PC 전용</span>
             </a>
+            {% endif %}
         </div>
     </section>
     {% endif %}

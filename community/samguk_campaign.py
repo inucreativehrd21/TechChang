@@ -1,0 +1,330 @@
+"""Account-bound campaign. Clients submit choices, never balances or combat results."""
+import math
+import secrets
+from collections import Counter
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Sum, IntegerField
+from django.db.models.functions import Cast
+from django.utils import timezone
+
+from common.game_controls import enabled
+from . import samguk
+from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukCodex, SamgukFriend
+from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight
+
+KINDS = ('창병', '방패병', '궁병')
+CREDITS = (('checkin', 1, 60), ('column', 1, 40), ('column', 2, 40), ('comment', 1, 20))
+POOL = {t: [k for k, g in OFFICERS.items() if g['tier'] == t] for t in range(1, 5)}
+
+
+class Conflict(Exception):
+    pass
+
+
+def world_enabled():
+    return enabled('SAMGUK_WORLD_ENABLED') and enabled('SAMGUK_CAMPAIGN_ENABLED') and samguk.public()
+
+
+def require(ok):
+    if not ok:
+        raise samguk.GameError('선택한 항목이나 보유 수량을 확인해 주세요.')
+
+
+def fresh(user, now):
+    roster = dict.fromkeys(START, 1)
+    seen = []
+    for code, date, count in SamgukCodex.objects.filter(user=user).values_list(
+            'general', 'first_recruited', 'times_recruited'):
+        if code in OFFICERS:
+            seen.append(code)
+            if date or count:
+                roster[code] = max(1, count)
+    return dict(team=START.copy(), owned=list(roster), seen=seen, recruits=roster, scenes=[],
+                level=0, stage=0, pos=[0, 2, 4], aim=[-1]*3, t=2, captain=None,
+                points=0, logs=[], first=True, count=0, target='guanyu', stamps=0, history=[], boss=None,
+                estate=dict(level=[1]*5, stock=[36, 36, 36, 30], clock=[now]*4, grain=120, plots=list(range(5))))
+
+
+def period(e, i):
+    rates = (4000,3000,2000,1750,1500,1250) if i == 3 else (5000,4000,3000,2700,2400,2100)
+    bonus = e.get('bonus', (0,0))[0 if i==3 else 1]
+    return rates[e['level'][i]-1]*(100-bonus)//100
+
+
+def grow(e, now):
+    for i in range(4):
+        cap = ((120,180,900,3000,7500,16000)[e['level'][3]-1] if i == 3 else
+               36 + 12*e['level'][4] + 12*(e['level'][i]-1))
+        step = period(e, i)
+        if i < 3 and e.get('returning'):
+            back = min(cap-e['stock'][i], e['returning'][i])
+            e['returning'][i] -= back
+            e['stock'][i] += back
+        made = max(0, (now-e['clock'][i])//step)
+        e['stock'][i] = min(cap, e['stock'][i]+made)
+        e['clock'][i] = max(e['clock'][i], now) if e['stock'][i] == cap else e['clock'][i]+made*step
+
+
+def remember_plan(s, plan):
+    require(isinstance(plan, dict) and set(plan) == {'team','stage','t','pos','aim','captain','target','plots'})
+    team = plan['team']
+    require(isinstance(team, list) and len(team) == 3 and all(k in s['owned'] for k in team)
+            and len(set(team)) == 3 and (plan['captain'] is None or plan['captain'] in team))
+    for field, choices in [('stage', range(len(STAGES))), ('t', range(3))]:
+        require(type(plan[field]) is int and plan[field] in choices)
+    for field, choices, length in [('aim', (-1,0,2), 3), ('pos', range(6), 3), ('plots', range(5), 5)]:
+        values = plan[field]
+        require(isinstance(values, list) and len(values) == length and
+                all(type(v) is int and v in choices for v in values))
+        require(field == 'aim' or len(set(values)) == length)
+    require(plan['plots'][4] == 4 and plan['target'] in POOL[4])
+    s['estate']['plots'] = plan['plots']
+    s.update({k: v for k, v in plan.items() if k != 'plots'})
+
+
+def obtain(s, ticket):
+    if ticket is not None:
+        require(ticket in POOL[1]+POOL[2] and ticket not in s['owned'] and s['stamps'] >= 5)
+        s['stamps'] -= 5
+        code = ticket
+    else:
+        require(s['points'] >= 100)
+        s['points'] -= 100
+        if s['first']:
+            code = 'luzhi'
+            s['first'] = False
+            if s['stage'] == 0 and s['level'] == 1:
+                s['stage'] = 1
+        else:
+            roll = secrets.randbelow(100)
+            tier = 1 + (roll >= 50) + (roll >= 85) + (roll >= 97)
+            code = s['target'] if s['count'] >= 29 else secrets.choice(POOL[tier])
+            s['count'] = 0 if code == s['target'] else s['count'] + 1
+    dup = code in s['owned']
+    if dup:
+        s['stamps'] += 1
+    else:
+        s['owned'].append(code)
+    s['recruits'][code] = s['recruits'].get(code, 0)+1
+    s['history'] = [code, *s['history'][:19]]
+    return dict(code=code, dup=dup)
+
+
+def friends(user):
+    # Both directions must still be accepted. Only a designated envoy is public.
+    accepted = SamgukFriend.objects.filter(status='accepted')
+    outgoing = accepted.filter(from_user=user).values('to_user_id')
+    incoming = accepted.filter(to_user=user).values('from_user_id')
+    return SamgukCampaign.objects.filter(user_id__in=outgoing, user__is_active=True).filter(
+        user_id__in=incoming).exclude(user=user)
+
+
+def visits(user):
+    cities = []
+    public = friends(user).values_list('user_id','user__profile__nickname','user__username',
+                                        'state__envoy','state__estate__level','state__estate__plots')
+    for uid, nickname, username, envoy, level, plots in public:
+        if envoy in OFFICERS:
+            cities.append(dict(id=uid, name=nickname or username, envoy=envoy,
+                               estate=dict(level=level, plots=plots)))
+    return cities
+
+
+def deploy(s, user):
+    n = s['stage']
+    practice = n > s['level']
+    captain = s['team'].index(s['captain']) if s['captain'] else -1
+    guest = None
+    if not practice and s.get('guest') and s.get('aided') != s['day']:
+        guest = next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
+        s['guest'] = None
+        if guest:
+            s['aided'] = s['day']
+    power = 3+OFFICERS[guest]['lead']//20 if guest else 0
+    a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power)
+    a['guest'] = guest
+    stock = s['estate']['stock']
+    lost = [0]*3
+    for i, kind in enumerate(a['roles'][:3]):
+        j = KINDS.index(kind)
+        require(practice or stock[j] >= a['roles'][:3].count(kind)*12)
+        lost[j] += 12-math.ceil(12*a['frames'][-1]['hp'][i]/a['frames'][0]['hp'][i])
+    support = n < 4 and n == s['level'] and a['win']
+    if not practice and not support:
+        for j, amount in enumerate(lost):
+            stock[j] -= amount
+    a['report'] = dict(practice=practice, lost=lost, support=support)
+    reward = 0
+    if a['win'] and n == s['level']:
+        reward = 100 if n in (0,9,19) else 20
+        s['points'] += reward
+        s['level'] += 1
+        if n == 9:
+            s['boss'] = a
+        if n == 19:
+            s['finale'] = a
+    for k in a['ids']:
+        if k in OFFICERS and k not in s['seen']:
+            s['seen'].append(k)
+    for part in (3, 4 if a['win'] else 5):
+        key = f'{n}-{part}'
+        if key not in s['scenes']:
+            s['scenes'].append(key)
+    s['logs'] = [a, *s['logs'][:19]]
+    return dict(stage=n, reward=reward, win=a['win'], practice=practice)
+
+
+def season_status(s):
+    army = s.get('army')
+    if army is None:
+        return 0
+    rows = SamgukCampaignEntry.objects.filter(action='raid', result__season=s['season'],
+                                              result__army=army)
+    return rows.aggregate(total=Sum(Cast('result__damage',IntegerField())))['total'] or 0
+
+
+def raid(s):
+    require(s.get('army') is not None and s.get('raidDay')!=s['day'])
+    captain = s['team'].index(s['captain']) if s['captain'] else -1
+    battle = fight(19,s['team'],s['t'],s['pos'],s['aim'],captain)
+    first,last = battle['frames'][0],battle['frames'][-1]
+    damage = sum(first['hp'][3:])-sum(last['hp'][3:])
+    s['raidDay'] = s['day']
+    s['contribution'] += damage
+    battle['raid'] = damage
+    s['logs'] = [battle,*s['logs'][:19]]
+    return dict(army=s['army'],season=s['season'],damage=damage)
+
+
+def command(s, op, value, ready, now, user):
+    e = s['estate']
+    if op == 'join':
+        require(type(value) is int and value in range(3) and s.get('army') is None)
+        s['army'] = value
+        return dict(army=value,season=s['season'])
+    if op == 'raid':
+        return raid(s)
+    if op == 'prize':
+        require(s['contribution']>0 and not s['prize'] and season_status(s)>=1500)
+        s.update(prize=True,points=s['points']+100)
+        return dict(season=s['season'],army=s['army'],reward=100)
+    if op == 'fight':
+        return deploy(s,user)
+    if op in ('draw','redeem'):
+        require(op == 'draw' or isinstance(value, str))
+        return obtain(s, None if op == 'draw' else value)
+    if op == 'claim':
+        require(type(value) is int and value in range(4) and ready[value] and value not in s['claimed'])
+        s['claimed'].append(value)
+        s['points'] += CREDITS[value][2]
+        return dict(slot=value, day=s['day'])
+    if op == 'harvest':
+        amount = e['stock'][3]
+        require(amount > 0)
+        e['grain'] += amount
+        e['stock'][3] = 0
+        return dict(grain=amount)
+    if op == 'bond':
+        require(type(value) is int and value in range(len(BONDS)))
+        name, members, reward = BONDS[value]
+        require(value not in s.setdefault('bonds',[]) and set(members)<=set(s['owned']))
+        s['bonds'].append(value)
+        s['points'] += reward
+        return dict(bond=name, reward=reward)
+    if op == 'appoint':
+        require(isinstance(value,list) and len(value)==2 and
+                all(k is None or k in s['owned'] for k in value) and
+                (not value[0] or value[0]!=value[1]))
+        old = [period(e,i) for i in range(4)]
+        e['governors'] = value
+        e['bonus'] = [OFFICERS[k]['pol']//5 if k else 0 for k in value]
+        for i in range(4):
+            e['clock'][i] = now-(now-e['clock'][i])*period(e,i)//old[i]
+        return dict(governors=value)
+    if op == 'upgrade':
+        require(type(value) is int and value in range(5))
+        price = (100 if value == 4 else 60)*(1,2,12,45,120,0)[e['level'][value]-1]
+        require(e['level'][value] < 6 and e['grain'] >= price)
+        e['grain'] -= price
+        ms = period(e,value) if value!=4 else 0
+        e['level'][value] += 1
+        if ms:
+            e['clock'][value] = now-(now-e['clock'][value])*period(e,value)//ms
+        return dict(building=value, level=e['level'][value])
+    if op == 'envoy':
+        require(value is None or value in s['owned'])
+        s['envoy'] = value
+        return dict(envoy=value)
+    if op == 'invite':
+        require(value is None or (type(value) is int and s.get('aided')!=s['day']
+            and any(c['id']==value for c in visits(user))))
+        s['guest'] = value
+        return dict(invited=value)
+    if op == 'showcase':
+        require(value is None or value in s['owned'] and OFFICERS[value]['tier'] >= 3)
+        s['display'] = value
+        return dict(display=value)
+    require(op == 'plan')
+    return {}
+
+
+@transaction.atomic
+def execute(user, data):
+    require(isinstance(data, dict) and set(data) <= {'op','revision','plan','value'})
+    op = data.get('op')
+    require(isinstance(op, str))
+    world = None
+    other = None
+    if world_enabled():
+        from . import samguk_world as world
+    if op == 'world':
+        require(world and isinstance(data.get('value'), dict))
+        other = world.lock_pair(user, data['value'])
+    campaigns = SamgukCampaign.objects.select_for_update()
+    row = campaigns.filter(user=user).first()
+    if row is None:
+        # A missing campaign has no row to lock. Serialize only first visits on
+        # the existing user, then recheck after the other request commits.
+        get_user_model().objects.select_for_update().only('pk').get(pk=user.pk)
+        row, _ = campaigns.get_or_create(
+            user=user, defaults={'state': lambda: fresh(user, int(timezone.now().timestamp()*1000))})
+    stamp = timezone.now()
+    now = int(stamp.timestamp()*1000)
+    day = samguk.game_day(stamp)
+    counts = Counter(SamgukActivity.objects.filter(user=user, day=day).values_list('source', flat=True))
+    ready = [counts[source] >= threshold for source,threshold,_ in CREDITS]
+    s = row.state
+    if s.get('day') != day.isoformat():
+        s.update(day=day.isoformat(), claimed=[])
+    season = (day-timedelta(days=day.weekday())).isoformat()
+    if s.get('season')!=season:
+        s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
+    grow(s['estate'], now)
+    result = {}
+    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade'):
+        fort = world.ensure(row)
+    if op == 'world':
+        result = world.command(row, fort, other, data, stamp)
+    elif op != 'sync':
+        if type(data.get('revision')) is not int or data['revision'] != row.revision:
+            raise Conflict
+        remember_plan(s, data.get('plan'))
+        before = s['points']
+        result = command(s, op, data.get('value'), ready, now, user)
+        row.revision += 1
+        row.save(update_fields=['state','revision','updated_at'])
+        if op != 'plan':
+            row.entries.create(revision=row.revision, action=op, balance=s['points'],
+                               delta=s['points']-before, result=result)
+    if world and op in ('sync','draw','redeem','upgrade'):
+        world.refresh(fort, s)
+        result['fort'] = world.summary(fort, s)
+    if op in ('sync','join','raid','prize'):
+        result['total'] = season_status(s)
+    if op in ('sync','envoy','invite'):
+        result['cities'] = visits(user)
+    # A drag already updated the board. Don't send twenty complete replays with each move.
+    return dict(state=None if op == 'plan' else s, revision=row.revision, now=now, ready=ready, result=result)

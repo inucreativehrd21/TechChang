@@ -68,8 +68,9 @@ def withdraw(user, *, request=None) -> None:
 
     # 테크창 삼국지 — 판·도감·장원·방명록(쓴 글·받은 글)·친구·소문·활동 기록을 함께 파기(설계 7.2·12장)
     from django.db.models import Q
-    from community.models import (SamgukActivity, SamgukCodex, SamgukDay, SamgukFriend, SamgukGuestbook,
-                                  SamgukInn, SamgukLegend, SamgukMember, SamgukRumor, SamgukRun)
+    from community.models import (SamgukActivity, SamgukCampaign, SamgukCodex, SamgukDay, SamgukFriend,
+                                  SamgukGuestbook, SamgukInn, SamgukLegend, SamgukMember, SamgukRumor, SamgukRun)
+    SamgukCampaign.objects.filter(user=user).delete()
     SamgukDay.objects.filter(winner=user).update(winner=None)
     SamgukRun.objects.filter(user=user).delete()                 # 행동 기록(SamgukAction)은 CASCADE
     for model in (SamgukCodex, SamgukMember, SamgukActivity, SamgukInn, SamgukLegend, SamgukRumor):

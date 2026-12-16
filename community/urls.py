@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from .views import rookie_world_views
 from .views import explore_views
 from .views import samguk_views
+from .views import samguk_campaign_views
 
 # 실시간 게임 비활성화 (나중을 위해 파일은 유지)
 # from .views import wordchain_views, tictactoe_views
@@ -132,6 +133,8 @@ urlpatterns = [
     path('rookie/p/<int:pk>/story.png', rookie_views.rookie_card_png, {'kind': 'story'}, name='rookie_card_story'),
     # samguk_views.py - 테크창 삼국지(매일 06:00 새 천하, 규칙 community/samguk_rules.py, 설계 docs/samguk-design.md)
     path('samguk/', samguk_views.home, name='samguk_home'),
+    path('samguk/campaign/', samguk_campaign_views.home, name='samguk_campaign'),
+    path('samguk/campaign/command/', samguk_campaign_views.command, name='samguk_campaign_command'),
     path('samguk/faction/', samguk_views.choose_faction, name='samguk_faction'),
     path('samguk/start/', samguk_views.start, name='samguk_start'),
     path('samguk/act/', samguk_views.act, name='samguk_act'),

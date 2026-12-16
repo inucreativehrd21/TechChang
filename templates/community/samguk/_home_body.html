@@ -3,7 +3,7 @@
 <div class="sg-home container py-3" data-step="{{ step }}" data-sg-key="daily:{{ user.pk|default:'guest' }}:{{ day.date|date:'Y-m-d' }}">
   <header class="sg-head">
     <div class="sg-title"><h1>테크창 삼국지</h1><p>{{ day.date|date:"n월 j일" }}의 천하 <span class="sg-reset-time">매일 아침 6시, 새 판이 열려요</span></p></div>
-    {% if user.is_authenticated %}<nav class="sg-nav" aria-label="삼국지 메뉴"><a href="{% url 'community:samguk_ranking' %}">순위</a>{% if not request.is_mobile %}<a href="{% url 'community:samguk_manor' %}">장원</a><a href="{% url 'community:samguk_codex' %}">도감</a><a href="{% url 'community:samguk_inn' %}">객잔</a>{% endif %}<a href="{% url 'community:samguk_tutorial' %}">도움말</a></nav>{% endif %}
+    {% if user.is_authenticated %}<nav class="sg-nav" aria-label="삼국지 메뉴">{% if campaign_available %}<a href="{% url 'community:samguk_campaign' %}">황건의 난</a>{% endif %}<a href="{% url 'community:samguk_ranking' %}">순위</a>{% if not request.is_mobile %}<a href="{% url 'community:samguk_manor' %}">장원</a><a href="{% url 'community:samguk_codex' %}">도감</a><a href="{% url 'community:samguk_inn' %}">객잔</a>{% endif %}<a href="{% url 'community:samguk_tutorial' %}">도움말</a></nav>{% endif %}
   </header>
 
   {% if step == 'guest' %}

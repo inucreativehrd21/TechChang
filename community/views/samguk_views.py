@@ -42,6 +42,9 @@ def _gate(request):
 
 
 def _render_game(request, screen, context):
+    if screen == 'home':
+        from .samguk_campaign_views import available
+        context = {**context, 'campaign_available': available(request.user)}
     # 공통 로더는 마지막 경로 앞에 mobile/을 넣어요. 삼국지는 중첩 폴더라
     # 실제 모바일 wrapper 경로를 명시하고, 본문 조각은 계속 공용으로 써요.
     if request.headers.get('X-Samguk-Partial') == '1':

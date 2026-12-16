@@ -13,5 +13,9 @@ class Command(BaseCommand):
     help = '테크창 삼국지: 지난 판 마감과 오늘 판 생성'
 
     def handle(self, *args, **opts):
+        from common.game_controls import campaign_live
+        if campaign_live():
+            self.stdout.write('회원 전역 운영 중 · 기존 일일 판 생성을 건너뛰어요.')
+            return
         out = S.daily()
         self.stdout.write(f"{timezone.localtime():%Y-%m-%d %H:%M} 삼국지 마감 {out['closed'] or '없음'} → 오늘 {out['today']}")

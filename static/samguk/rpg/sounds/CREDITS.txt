@@ -1,0 +1,4 @@
+﻿RPG Sound Package by Tuomo Untinen (Reemax), CC BY 3.0
+https://opengameart.org/content/rpg-sound-package
+https://creativecommons.org/licenses/by/3.0/
+Adaptations: excerpts from build1, smith1, smith2, headwear, bow, hit, swing, missing_arrow. Trimmed, resampled, faded, pitch shifted and mixed for this game.

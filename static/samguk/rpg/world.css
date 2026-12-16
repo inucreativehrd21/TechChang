@@ -1,0 +1,57 @@
+.sr .atlas{background:#99ba6d;user-select:none}
+.sr .terrain{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;cursor:grab}
+.sr .terrain:active{cursor:grabbing}
+.sr .province{position:relative;box-sizing:content-box;border:solid #99ba6d;border-width:38px 22px 80px}
+.sr .landscape{display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+.sr .settlement,.sr .passgate{position:absolute;translate:-50% -50%;display:grid;justify-items:center;line-height:1.15;gap:0;padding:0;color:#fff9e8;font-size:14px}
+.sr .settlement canvas{width:115px;image-rendering:pixelated;filter:drop-shadow(0 3px 2px #46372254)}
+.sr .settlement span,.sr .passgate,.sr .settlement small{background:#292540ed;border:1px solid #ffe3aeab;padding:5px 11px;border-radius:6px;box-shadow:0 2px 0 #3125358c}
+.sr .settlement span{margin-top:-4px;z-index:1;max-width:145px;overflow-wrap:anywhere;white-space:normal}
+.sr .settlement small{font-size:12px;padding:3px 7px;background:#3d3a4d}
+.sr .my-city span{background:#ffdb89;color:#362d3e;border-color:#694636}
+.sr .passgate{left:50%;top:49%;display:flex;align-items:center;background:#312844;padding:4px 11px;gap:6px}
+.sr .passgate span{color:#ffdd96;font-size:22px}
+.sr .map-head,.sr .map-foot,.sr .map-tools{position:absolute;z-index:3;display:flex;gap:6px;align-items:center}
+.sr .map-head,.sr .map-foot{left:50%;translate:-50% 0;white-space:nowrap}
+.sr .map-head{top:max(12px,env(safe-area-inset-top))}
+.sr .map-foot{bottom:max(14px,env(safe-area-inset-bottom));flex-direction:column}
+.sr .map-foot>div{font-size:14px;padding:5px 12px;background:var(--hud);color:white;border-radius:8px}
+.sr .map-foot nav{display:flex;gap:5px}
+.sr .map-foot nav .launch{min-width:85px!important}
+.sr .map-tools{right:12px;flex-direction:column;top:42%}
+.sr .map-tools button{min-width:48px;font-size:13px}
+.sr .world-panel{width:min(490px,96vw);max-height:94dvh;overscroll-behavior:contain}
+.sr .world-panel #name-error{color:#9d321d;font-size:14px;font-weight:700}
+.sr .world-panel select,.sr .world-panel #fort-name{display:block;min-width:0;width:100%;height:40px;font:inherit;font-size:16px;color:#242239;border:1px solid #c9bca2;border-radius:8px;background:white;padding:4px}
+.sr .world-panel label{display:block;min-width:0;font-size:14px;padding-block:3px}
+.sr .world-panel>small{display:block;margin-top:6px}
+.sr .world-panel blockquote{margin:14px 0;padding:14px 16px;background:#fff2d1;border-inline-start:4px solid #805240;font-size:18px}
+.sr .world-panel .wide small,.sr .war-party small,.sr .war-slot small{display:block}
+.sr .war-grid,.sr .war-party,.sr .war-form{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sr .war-form{grid-template-columns:1fr 1fr;margin-bottom:8px}
+.sr .war-party{display:flex;justify-content:space-evenly;text-align:center;align-items:center;margin-block:12px}
+.sr .war-party img,.sr .war-slot img{width:54px;height:54px;object-fit:cover;object-position:top;display:block;margin:auto;border-radius:10px;pointer-events:none}
+.sr .war-slot{background:#eee4d0;padding:6px;touch-action:none;font-size:14px;line-height:1.3;user-select:none}
+.sr .war-guide{font-size:13px;margin:0}
+.sr .war-guide button{padding:4px;color:var(--a)}
+.sr .world-panel .tip{margin:6px 0 10px}
+@media(max-width:520px),(max-height:480px){
+ .sr .map-head button,.sr .map-tools button,.sr .map-foot button{font-size:13px;padding:6px 9px}
+ .sr .map-tools{right:6px;gap:3px}
+ .sr .world-panel{padding:12px}
+ .sr .war-slot img{width:42px;height:42px}
+ .sr .war-slot{padding:4px}
+ .sr .settlement canvas{width:98px}
+}
+@media(max-height:480px){.sr .map-tools{top:21%}.sr .map-foot{bottom:5px}.sr .map-head{top:5px}}
+.sr .war-stock{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-block:7px}
+.sr .war-stock span{padding:5px 2px;text-align:center;border-radius:8px;font-size:12px;color:#205342;background:#e1efe5}
+.sr .war-stock b{display:block;font-size:14px}
+.sr .war-stock .short{background:#ffead9;color:#932f0d}
+.sr .war-editor .war-guide{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0}
+.sr .war-editor .war-guide button{flex:none;font-size:13px}
+.sr .war-editor .war-slot.chosen{background:#fff0c5;color:#482822;box-shadow:inset 0 0 0 2px #b76523}
+.sr .war-editor .war-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sr .war-editor .war-form select{font-size:14px}
+.sr .war-editor .war-form label{font-weight:700}
+.sr .war-editor .war-form select{font-weight:500}
