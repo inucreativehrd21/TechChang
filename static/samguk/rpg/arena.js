@@ -1,5 +1,5 @@
-import {battalion,rank,strength} from './soldiers.js?v=3'
-import {officer,detail} from './officers.js?v=3'
+import {battalion,strength} from './soldiers.js?v=4'
+import {officer,detail} from './officers.js?v=4'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -187,11 +187,11 @@ export function map(canvas){
  canvas.width=round(w/ratio);canvas.height=round(h/ratio)
  backdrop(canvas.getContext('2d'),canvas.width,canvas.height,0,'board')
 }
-export function portrait(canvas,g,enemy,ranged){
+export function portrait(canvas,g,enemy,role){
  const old=ctx;ctx=canvas.getContext('2d')
  ctx.setTransform(detail,0,0,detail,0,0)
  ctx.clearRect(0,0,68,52)
- general(34,47,g,enemy,.5,0,0,0,false,ranged);ctx=old
+ general(34,47,g,enemy,.5,0,0,0,false,role);ctx=old
 }
 let density=1
 function camera(host,mode,time){
@@ -227,11 +227,11 @@ function banner(x,y,dir,t,red){
 function general(...args){officer(ctx,...args)}
 
 // The front advances once, and takes the next line only when it is clear.
-function formation(a,n,phase){
+function formation(a,n,phase,roles){
  const layout=a.layout||[0,2,4,0,2,4]
  const frontStart=118
  const before=a.frames[Math.max(0,n-1)].hp
- const melee=i=>a.ids[i]&&!a.ranged?.[i]
+ const melee=i=>a.ids[i]&&roles[i]!=='궁병'
  const cleared=(side,hp)=>![0,1,2].some(k=>melee(k+side)&&hp[k+side]>0)
  const result=a.ids.map((k,i)=>{
   const foe=i>=3, opposite=foe?0:3
@@ -292,7 +292,8 @@ export function show(host,a,G,n,phase,sound){
  const f=a.frames[n],prev=a.frames[Math.max(n-1,0)],time=Math.floor((n+phase)*180)/60
  ctx=c2;camera(host,'battle',time)
  fieldScale=Math.min(1.24,fieldScale)
- const formationNow=formation(a,n,phase)
+ const roles=a.roles
+ const formationNow=formation(a,n,phase,roles)
  const pos=(_,i)=>[formationNow[i].x,formationNow[i].y]
  let flash=[0,0,0]
  const paths=f.hits.map(h=>{
@@ -307,7 +308,7 @@ export function show(host,a,G,n,phase,sound){
   if(!k)continue
   const [x,y]=pos(a,i),h=paths.find(h=>h.src===i)
   let dx=x,dy=y,attack=0,walk=formationNow[i].walk
-  if(a.ranged?.[i]){
+  if(roles[i]==='궁병'){
    if(h&&h.t>0&&h.t<.16)attack=sin(Math.PI*h.t/.16)
   }else if(h&&h.t>0&&h.t<1){
    const sign=i<3?1:-1
@@ -322,7 +323,7 @@ export function show(host,a,G,n,phase,sound){
  for(const o of actors){
   ctx.save();ctx.translate(round(o.x),round(o.y));ctx.scale(fieldScale,fieldScale)
   const count=strength(hp[o.i],a.frames[0].hp[o.i])
-  const type=a.roles?.[o.i]||rank(G[o.k],a.ranged?.[o.i])
+  const type=roles[o.i]
   battalion(ctx,G[o.k],o.i>=3,type,count,time,o)
   ctx.restore()
   const x=o.x,y=o.y
@@ -338,7 +339,7 @@ export function show(host,a,G,n,phase,sound){
  clearFrame(effectFrame)
  let effectsOn=false
  for(const h of paths){
-  if(a.ranged?.[h.src]&&h.t>=.12&&h.t<.5){
+  if(roles[h.src]==='궁병'&&h.t>=.12&&h.t<.5){
    const [x,y]=pos(a,h.src),[u,v]=pos(a,h.dst),p=(h.t-.12)/.38
    const sign=h.src<3?1:-1,dx=u-x-sign*32,dy=v-y
    const volley=Math.min(5,strength(prev.hp[h.src],a.frames[0].hp[h.src]))
@@ -349,7 +350,7 @@ export function show(host,a,G,n,phase,sound){
    bow.draw(effectFrame,'front');effectsOn=true
    }
   }
-  if(a.ranged?.[h.src]&&sound&&h.t>.06&&h.t<.22&&lastRelease!==n+':'+h.src){
+  if(roles[h.src]==='궁병'&&sound&&h.t>.06&&h.t<.22&&lastRelease!==n+':'+h.src){
    lastRelease=n+':'+h.src;sample('loose',.24)
   }
   if(h.t<.5||h.t>=.96)continue
@@ -460,7 +461,7 @@ function steed(foe,time,run,bob,flinch){
  line(28,-38,12,-34,ink);line(12,-34,3,-40,ink);rect(26,-39,3,2,gold)
  ctx.restore()
 }
-function mounted(x,dir,g,side,time,run,lean,recoil,contact,angle,turn,disarmed){
+function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disarmed){
  const foe=side===1
  const bob=round(run*sin(time*34)*1.5+(1-run)*sin(time*5+side))
  ctx.save();ctx.translate(round(x),169)
@@ -472,7 +473,7 @@ function mounted(x,dir,g,side,time,run,lean,recoil,contact,angle,turn,disarmed){
  steed(foe,time,run,bob,recoil)
  // The same officer portrait and coat as in the formation, seated in the saddle.
  const cx=round(lean*4-recoil*3),cy=-25+bob
- general(cx,cy,g,foe,time,0,0,0,false,false,true)
+ general(cx,cy,g,foe,time,0,0,0,false,role,true)
  line(cx-3,cy-8,4,cy-4,ink,5);line(4,cy-4,1,cy+4,ink,4)
  rect(0,cy+4,7,3,ink);rect(1,cy+7,5,1,gold)
  rect(3,cy-3,3,4,foe?'#dc753a':'#648ad9')
@@ -482,28 +483,37 @@ function mounted(x,dir,g,side,time,run,lean,recoil,contact,angle,turn,disarmed){
  const tangent=(contact-169)/2-hy
  const ax=Math.cos(angle),ay=Math.sin(angle)
  const tx=round(hx+length*ax-tangent*ay),ty=round(hy+tangent*ax+length*ay)
- if(!disarmed)duelProp(g,hx,hy,tx,ty)
+ if(!disarmed)duelProp(role,hx,hy,tx,ty)
  rect(hx-2,hy-1,4,4,ink);rect(hx-1,hy,3,2,'#ffca80')
  ctx=target
  ctx.drawImage(riderTile,-54,-90,124,104)
  ctx.restore()
 }
-function duelProp(g,hx,hy,tx,ty){
- const curved=g.spec===0||g.code==='guanyu'
- if(curved){
-  line(hx-9,hy+4,tx,ty,ink,2);line(hx-9,hy+4,tx,ty,gold)
-  const u=round(hx+(tx-hx)*.59),v=round(hy+(ty-hy)*.59)
-  line(u,v,tx,ty,ink,4);line(u+1,v,tx+2,ty-2,'#87bcc5',3)
-  line(u,v,tx+4,ty-5,'#fbfffa',1)
-  line(u-2,v+2,u-5,v+8,'#bf3f32',2)
-  rect(u-1,v,3,3,gold)
+function duelProp(role,hx,hy,tx,ty){
+ ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
+ const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
+ if(role==='궁병'){
+  for(const side of [-1,1]){
+   line(6,0,4,side*8,ink,3);line(4,side*8,0,side*13,ink,3)
+   line(7,0,5,side*8,gold,1.5);line(5,side*8,1,side*13,gold,1.5)
+   line(1,side*13,-5,0,'#fff5cb',.7)
+  }
+  line(-5,0,reach,0,'#fff0b8',.7)
+  mass([[reach-3,-1.5],[reach+1,0],[reach-3,1.5]],'#fff0b8')
+ }else if(role==='방패병'){
+  mass([[0,-9],[8,-10],[13,-7],[13,6],[8,10],[0,7]],ink)
+  mass([[1,-7],[8,-8],[11,-6],[11,5],[8,8],[1,6]],gold)
+  mass([[3,-6],[8,-7],[10,-5],[10,4],[7,6],[3,5]],'#6d4e59')
+  rect(6,-1,3,3,'#f9d99d')
  }else{
-  line(hx,hy,tx+2,ty-1,ink,3);line(hx+1,hy,tx+2,ty-2,'#83b6d5',2)
-  line(hx+1,hy,tx+3,ty-3,'#fafff4')
-  line(hx-1,hy-3,hx+3,hy+3,gold,2)
+  line(-10,0,reach,0,ink,2.5);line(-9,0,reach,0,gold,1)
+  mass([[reach-8,-2],[reach,-4],[reach+7,0],[reach,4],[reach-8,2]],ink)
+  mass([[reach-7,0],[reach,-3],[reach+6,0],[reach,2]],'#a6c4d6')
+  line(reach-5,0,reach+5,0,'#fbfffa',.9)
  }
+ ctx.restore()
 }
-function fallenProp(g,side,age){
+function fallenProp(role,side,age){
  const flight=clamp01(age/.69)
  const bounce=clamp01((age-.69)/.23)
  const dir=side?-1:1
@@ -513,7 +523,7 @@ function fallenProp(g,side,age){
  const dx=round(13*Math.cos(tilt)),dy=round(13*Math.sin(tilt))
  ctx.save();ctx.translate(x,y);ctx.scale(dir*2,2)
  oval(0,round((169-y)/2),round(7+10*flight),1,'#522a3499')
- duelProp(g,-dx,-dy,dx,dy)
+ duelProp(role,-dx,-dy,dx,dy)
  ctx.restore()
  const dust=(age-.69)/.42
  if(dust>=0&&dust<=1){
@@ -540,6 +550,7 @@ function trail(x,dir,time,weight){
 // One continuous ride, then a single shared contact point per scored exchange.
 export function duel(host,a,G,phase,sound){
  const {pair,exchanges,winner}=a.duel
+ const roles=a.roles
  const v=gl?screen:stage
  if(v.parentNode!==host){host.prepend(v);v.dataset.mode=gl?'webgl2':'canvas';sounded=''}
  const end=1.2+1.35*exchanges.length
@@ -577,10 +588,11 @@ export function duel(host,a,G,phase,sound){
   const angle=finish>=0?(winner===side?-.67:.39)*smooth(finish/.32):
     -.62*wind-.34*(1-arrived)+.18*recoil
   if(running>0)trail(fieldX,dir,time,running)
-  pack.push([fieldX,dir,G[a.ids[pair[side]]],side,time,running,press,recoil,contact,angle,1-.65*sin(pivot*Math.PI),lost&&fallAge>=0])
+  const officer=pair[side]
+  pack.push([fieldX,dir,G[a.ids[officer]],roles[officer],side,time,running,press,recoil,contact,angle,1-.65*sin(pivot*Math.PI),lost&&fallAge>=0])
  }
  for(const args of pack)mounted(...args)
- if(loser!==null&&fallAge>=0)fallenProp(G[a.ids[pair[loser]]],loser,fallAge)
+ if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge)
  let flash=[0,0,0]
  if(age>=0&&age<.45){
   clearFrame(effectFrame)

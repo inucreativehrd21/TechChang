@@ -22,7 +22,7 @@ function perspective(a){
   frames:a.frames.map(f=>({hp:swap(f.hp),hits:f.hits.map(h=>({...h,src:index(h.src),dst:index(h.dst)}))}))}
 }
 
-export function createWorld({account,app,pop,d,G,T,roleOf,image,modal,toast,render,stop,start,navigate}){
+export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
  let data,shown=false,busy=false,zoom=1,edit,picked,mode,focus,story,style,drag,pan
  let openRequested=false
  const now=account.now
@@ -227,6 +227,8 @@ export function createWorld({account,app,pop,d,G,T,roleOf,image,modal,toast,rend
   }).join('')
   const note=pop.querySelector('#war-letter')?.value||'0'
   const previous=pop.classList.contains('war-editor')?pop.scrollTop:0
+  const compareOpen=pop.querySelector('.war-compare')?.open
+  const position=edit.pos[picked], officer=G[edit.team[picked]]
   tag(titles[mode],`<p class="tip">${focus?focus.name+' · ':''}${text[mode]||'전적과 보상에 반영하지 않아요.'}</p>
    <div class="war-grid">${grid}</div>
    <p class="war-guide">장수를 끌거나 선택 후 빈칸을 눌러요. ${b('copy','전역 복사')}</p>
@@ -236,6 +238,8 @@ export function createWorld({account,app,pop,d,G,T,roleOf,image,modal,toast,rend
    <label>대표 · ${style}<select id="war-captain">${option('','자동 · 무력순',edit.captain||'')+edit.team.map(k=>option(k,G[k].name+' '+G[k].war,edit.captain)).join('')}</select></label>
    <label>전술<select id="war-tactic">${T.map((t,i)=>option(i,t+' · '+T[(i+1)%3]+'에 강함',edit.t)).join('')}</select></label>
    </div>
+   <p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
+   <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,d.owned,edit,position)}</details>
    ${mode==='attack'?'<label>승리 전서<select id="war-letter">'+data.letters.map((n,i)=>option(i,n,+note)).join('')+'</select></label>':''}
    <small>10합 안에 수비대를 전멸시키면 공격 승리 · 공격 측 피해 +1</small>
    ${mode==='station'||mode==='attack'?'<small>'+(mode==='station'?'추가 필요 / 병영 보유 · 주둔 병력 재사용':'필요 병력 / 병영 보유')+'</small><div class="war-stock" aria-live="polite"></div>':''}

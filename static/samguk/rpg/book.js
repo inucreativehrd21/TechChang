@@ -164,7 +164,7 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds=[],missio
    el('.found-count').textContent=matches.length+'명 · 등용하면 능력치와 열전이 열려요.'
    el('.book-grid').innerHTML=matches.map(k=>{
     const g=G[k],s=state(k)
-    return `<button class="officer-card ${s} ${s==='got'?'grade'+g.tier:''}" data-id="${k}" ${s==='locked'?'disabled':''}><img loading="lazy" alt="" src="${known(k)&&g.art.startsWith('_common')?art(k):'/static/samguk/officer/160/'+(known(k)?g.art:'_unknown')+'.webp'}">
+    return `<button class="officer-card ${s} ${s==='got'?'grade'+g.tier:''}" data-id="${k}" ${s==='locked'?'disabled':''}><img loading="lazy" alt="" src="${art(known(k)?k:null,true)}">
       <small>${groups[g.group]} · ${number(k)}</small><b>${known(k)?g.name:'???'}</b><span>${'★'.repeat(g.tier)}</span><small>${names[s]}</small></button>`
    }).join('')||'<p>조건에 맞는 장수가 없어요.</p>'
   }

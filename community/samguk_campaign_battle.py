@@ -11,12 +11,23 @@ MATCH, MISMATCH = 8, -2
 SPECIALTY = {s: i for i, skills in enumerate([
     'charge cavalry navy', 'ambush fire divine fame', 'guard fortify supply virtue archery'
 ]) for s in skills.split()}
-PORTRAITS = {'liaohua':'_guard_1', 'zhoucang':'_guard_2', 'jianyong':'_guard_3'}
+PORTRAIT_DIR = ROOT / 'static/samguk/officer'
+
+
+def portrait_art(g):
+    if (PORTRAIT_DIR / f'{g.code}.webp').is_file():
+        return g.code
+    if not g.female:
+        kind = 'martial' if g.war >= max(g.intl, g.pol) else 'civil'
+        art = f'_campaign_{g.group}_{kind}'
+        if (PORTRAIT_DIR / f'{art}.webp').is_file():
+            return art
+    return f'_common_{g.group}_{"f" if g.female else "m"}'
+
+
 OFFICERS = {}
 for g in GENERALS:
-    art = g.code if (ROOT / 'static/samguk/officer' / (g.code+'.webp')).exists() else PORTRAITS.get(
-        g.code, '_common_' + g.group + ('_f' if g.female else '_m'))
-    OFFICERS[g.code] = dict(asdict(g), art=art, spec=SPECIALTY[g.skill], hp=100+g.lead,
+    OFFICERS[g.code] = dict(asdict(g), art=portrait_art(g), spec=SPECIALTY[g.skill], hp=100+g.lead,
                             damage=20+max(g.war,g.intl)//3)
 START = ['liaohua','zhoucang','jianyong']
 P,L,B = 'bocai','zhangliang','zhangbao_yt'
@@ -26,7 +37,8 @@ FOES = {}
 
 def banner(key, name, base):
     code = 'npc_' + key
-    FOES[code] = dict(OFFICERS[base], code=code, name=name, hanja='', art='_common_qun_m',
+    art = '_campaign_qun_martial' if (PORTRAIT_DIR / '_campaign_qun_martial.webp').is_file() else '_common_qun_m'
+    FOES[code] = dict(OFFICERS[base], code=code, name=name, hanja='', art=art,
                       note='전역에 등장하는 부대 지휘관이에요.', group='qun')
     return code
 

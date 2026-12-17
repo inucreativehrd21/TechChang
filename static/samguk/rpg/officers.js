@@ -252,7 +252,7 @@ function maleHead(c,foe,[,mid,base,hi],helm,beard){
  b(12,-100,4,5,foe?'#b62d2d':mid);b(13,-100,2,2,shine)
 }
 
-export function officer(c,x,y,g,foe,time,walk,attack,stun,down,ranged,mount){
+export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
  const palette=colors[foe?3:g.spec], [shadow,mid,base,hi]=palette
  const {block:b,stroke:l,shape:p}=brush(c)
  c.save()
@@ -264,6 +264,7 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,ranged,mount){
  }
  if(down){b(-27,-12,54,12,ink);b(-21,-18,24,9,gold);c.restore();return}
  const step=round(sin(time*23)*9*walk),bob=round(sin(time*5+g.no)*2)
+ const ranged=role==='궁병'
  const strike=ranged?0:round(attack*13)
  if(!mount)for(const sign of [-1,1]){
   const x=sign*(12+step)
@@ -292,15 +293,17 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,ranged,mount){
   }
   l(hand,-55,hand+45,-55,ink,4);l(hand,-54,hand+45,-54,shine,2)
   p(ink,hand+43,-60,hand+52,-53,hand+43,-48)
- }else if(g.spec!==2){
-  const u=g.spec===0?round(68+attack*24):43+strike
-  const v=g.spec===0?round(-95+attack*42):-91
-  l(hand-3,-58,u-3,v,ink,9);l(hand,-56,u,v+2,g.spec===0?'#91b8d1':gold,5)
-  l(hand,-56,u,v+2,'#fffadd',2);b(hand-3,-64,10,5,gold)
-  if(g.spec===1){b(u-6,v,15,14,ink);b(u-4,v+2,11,10,base);b(u-1,v+3,5,4,shine)}
+ }else if(role==='창병'){
+  const x=round(65+18*attack),y=round(-83+23*attack)
+  const backX=hand-round((x-hand)*.9),backY=-56-round((y+56)*.9)
+  l(backX,backY,x,y,ink,7);l(backX+2,backY+1,x+2,y+1,bronze,4)
+  l(backX+3,backY+1,x+2,y+1,shine,1)
+  p(ink,x-4,y+2,x+6,y-13,x+23,y-17+round(8*attack),x+15,y+1,x+4,y+8)
+  p('#a8c8db',x,y+1,x+8,y-11,x+20,y-15+round(8*attack),x+13,y,x+4,y+5)
+  l(x+3,y+2,x+19,y-14+round(8*attack),'#f5fbff',2)
  }
  b(hand-4,-57,13,12,ink);b(hand-2,-55,9,8,tan);b(hand-2,-55,8,5,skin);b(hand,-55,5,2,lit)
- if(!ranged&&g.spec===2){
+ if(role==='방패병'){
   c.translate(strike,0)
   p(ink,27,-64,42,-74,57,-67,57,-30,43,-13,27,-25)
   p(gold,30,-62,42,-70,54,-65,54,-31,43,-17,30,-27)

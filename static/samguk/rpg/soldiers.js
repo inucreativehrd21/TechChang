@@ -1,9 +1,8 @@
-import {officer} from './officers.js?v=3'
+import {officer} from './officers.js?v=4'
 const ink='#242034',gold='#ffca66',cream='#ffe9b3'
 const banners=['#284d99','#a93230']
 const caches=new Map()
 export const strength=(hp,max)=>max?Math.ceil(12*hp/max):0
-export function rank(g,ranged){return ranged?'궁병':g.spec===2?'방패병':'창병'}
 
 // Small pixel tiles are shared by the regiments and the village drill yards.
 function tile(role,red,step,swing){
@@ -64,7 +63,7 @@ export function battalion(c,g,enemy,role,count,time,actor){
   if(q>2&&q<8)c.fillRect(-28-q,-29+y+Math.abs(q-5),1,2)
  }
  c.save();c.translate(-26,-5);c.scale(.53*sign,.53)
- officer(c,0,0,g,enemy,time,actor.walk,0,actor.stunned,false,role==='궁병',false)
+ officer(c,0,0,g,enemy,time,actor.walk,actor.attack,actor.stunned,false,role,false)
  c.restore()
  // Casualties open gaps at the back, leaving the line of contact intact.
  for(let row=0;row<3;row++)for(let col=3;col>=0;col--){

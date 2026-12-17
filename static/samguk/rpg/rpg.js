@@ -7,7 +7,7 @@ const rivalAt=team=>formationStage()===9?team[2]:strongest(team)
 const contest=()=>cfg.contests[cfg.styles[formationStage()]]
 const $=q=>document.querySelector(q), app=$('#app'), pop=$('#pop')
 let slots=[],book,afterBattle=false
-let account,portraits,world,ui
+let account,formation,world,ui
 const assetBase=new URL('.',document.currentScript.src)
 const profile=cfg.account?0:Number(localStorage.getItem('sr-profile'))||0
 const key='tc-samguk-preview-1'+(profile?'-'+profile:'')
@@ -17,8 +17,8 @@ let tab='전역', battle=null, frame=0, speed=1, play=false, timer, message, wai
 const save=()=>cfg.account?account?.save():localStorage.setItem(key,JSON.stringify(d))
 const clock=()=>account?account.now():Date.now()
 const all=Object.keys(G)
-const art=k=>G[k].art.startsWith('_common')?portraits.portrait(G[k]):'/static/samguk/officer/'+G[k].art+'.webp'
-const image=k=>'<img alt="" src="'+art(k)+'">'
+const art=(k,thumbnail=false)=>new URL('../officer/'+(thumbnail?'160/':'')+(k?G[k].art:'_unknown')+'.webp',assetBase).href
+const image=(k,thumbnail=true)=>'<img alt="" src="'+art(k,thumbnail)+'">'
 const btn=(a,s,v='',cl='')=>'<button class="'+cl+'" data-a="'+a+'" data-v="'+v+'">'+s+'</button>'
 const plus=n=>n>0?'+'+n:String(n)
 const mod=(k,t)=>t<0?0:G[k].spec===t?cfg.match:cfg.miss
@@ -63,17 +63,17 @@ function captain(){
  },0)
  return d.team.reduce((a,b)=>score(a)>=score(b)?a:b)
 }
-function archer(k,p){return p>=3||G[k].skill==='archery'}
 d.pos??=basePos.slice()
 d.aim??=[-1,-1,-1]
 let tray=true,pending='',scrollPos=0
-const roleOf=(k,p)=>archer(k,p)?'궁병':G[k].spec===2?'방패병':'창병'
+const roleOf=(k,p)=>formation.roleOf(G[k],p)
 function roster(){
  return `<div class="subs">
- <div class="bench-head"><b>${pending?G[pending].name+' · '+(d.team.includes(pending)?'이동할 칸 선택':'빈칸은 '+G[d.team[selected]].name+' 교체'):'끌거나 눌러서 배치해요'}</b>${undo?btn('undo','↶ 복원'):''}${btn('catalog','도감')}${btn('tray','접기')}</div>
+ <div class="bench-head"><b>${pending?G[pending].name+' · '+(d.team.includes(pending)?'이동할 칸 선택':'빈칸은 '+G[d.team[selected]].name+' 교체'):'끌거나 눌러서 배치해요'}</b>${undo?btn('undo','↶ 복원'):''}${btn('compare','능력 비교')}${btn('catalog','도감')}${btn('tray','접기')}</div>
  <div class="cards">${d.owned.map(k=>{
  const i=d.team.indexOf(k)
- return `<button class="bench ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span>${G[k].name}<small>${i<0?'대기':roleOf(k,d.pos[i])}</small></span></button>`
+ const role=i<0?'대기 · '+(d.pos[selected]<3?'앞줄 ':'후열 ')+roleOf(k,d.pos[selected]):roleOf(k,d.pos[i])
+ return `<button class="bench ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span>${G[k].name}<small>${role}</small>${formation.abilityLine(G[k])}</span></button>`
  }).join('')}</div></div>`
 }
 function place(k,p){
@@ -132,7 +132,7 @@ function redraw(){
  const sky=$('.scenery')
  if(!sky||!scene)return
  scene.map(sky)
- for(const c of app.querySelectorAll('canvas[data-person]'))scene.portrait(c,G[c.dataset.person],c.parentNode.classList.contains('rival'),c.dataset.role==='궁병')
+ for(const c of app.querySelectorAll('canvas[data-person]'))scene.portrait(c,G[c.dataset.person],c.parentNode.classList.contains('rival'),c.dataset.role)
  arrows()
 }
 const chapterName=i=>i<10?'황건의 난':'동탁 토벌'
@@ -161,7 +161,7 @@ function strategy(){
 }
 function command(){
  const e=enemyAt(formationStage()),t=formationStage()<2?-1:d.t
- modal('장수 지시',orders(t,e)+btn('pick','장수 교체',selected,'wide soft')+btn('close','완료','','wide primary'))
+ modal('장수 지시',orders(t,e)+btn('pick','장수 교체',selected,'wide soft')+btn('compare','능력 비교','','wide soft')+btn('close','완료','','wide primary'))
 }
 function arrows(positions=d.pos,i=selected){
  const svg=$('.routes')
@@ -178,7 +178,7 @@ function orders(t,enemies){
  return `<div class="rowline"><h2>대표 장수 · ${contest()[0]}</h2>${btn('duelinfo','일기토 규칙')}</div>
  <label class="captains"><select aria-label="아군 대표 장수" id="captain"><option value="">자동 · ${G[captain()].name}</option>${d.team.map(k=>'<option value="'+k+'" '+(k===d.captain?'selected':'')+'>'+G[k].name+' · 무력 '+G[k].war+'</option>').join('')}</select><b>대</b> 적장 ${G[rivalAt(enemies)].name}</label>
  <div class="rowline"><h2>개별 지시</h2>${btn('detail','능력치',k)}</div>
- <div class="picked">${image(k)}<div><b>${g.name}　${labels[d.pos[selected]]}</b><br>${badge(k,t)}　${roleOf(k,d.pos[selected])} 12명 · 지휘 +${g.damage-20}</div></div>
+ <div class="picked">${image(k)}<div><b>${g.name}　${labels[d.pos[selected]]}</b><br>${badge(k,t)}　${roleOf(k,d.pos[selected])} 12명 · 지휘 +${g.damage-20}${formation.abilityLine(g)}</div></div>
  <p class="sub">첫 공격 대상　<b>${G[enemies[target(selected)]].name}</b></p>
  <div class="choices">${['자동','왼쪽 우선','오른쪽 우선'].map((s,i)=>btn('aim',s,[-1,0,2][i],d.aim[selected]===[-1,0,2][i]?'chosen':'')).join('')}</div>`
 }
@@ -478,19 +478,22 @@ function render(){
  if(tab==='다시보기')historyView()
  tab='전역'
 }
-function card(k,t=-1){
- return image(k)+'<span><b>'+G[k].name+'</b>　'+badge(k,t)+'<br>부대 내구 '+G[k].hp+'　지휘 +'+(G[k].damage-20)+'</span>'
+function card(k,t=-1,position){
+ const g=G[k]
+ const detail=position===undefined?'':`<br>${roleOf(k,position)}${formation.abilityLine(g)}`
+ return image(k)+`<span><b>${g.name}</b>　${badge(k,t)}${detail}<span class="plan-combat"><span>부대 내구 ${g.hp}</span><span>지휘 +${g.damage-20}</span></span></span>`
 }
 function choose(i,swapOnly=false){
  const k=d.team[i]
- modal(slots[i]+' · '+G[k].name,'<p>장수를 선택하면 자리를 바꿔요.</p>'+ (swapOnly?d.team:d.owned).filter(j=>j!==k).map(j=>{
-   let index=d.team.indexOf(j)
-   return btn('assign',card(j,formationStage()<2?-1:d.t)+'<small>'+(slots[index]||'대기')+'</small>',i+','+j,'person')
- }).join('')+btn('detail','현재 장수 상세 보기',k,'wide'))
+ const t=formationStage()<2?-1:d.t, position=d.pos[i]
+ modal(slots[i]+' · 장수 교체',`<div class="picked">${card(k,t,position)}<small class="ms-auto">현재</small></div>`+
+ (swapOnly?d.team:d.owned).filter(j=>j!==k).map(j=>
+   btn('assign',card(j,t,position)+'<small>'+(slots[d.team.indexOf(j)]||'대기')+'</small>',i+','+j,'person')
+ ).join('')+btn('detail','현재 장수 상세 보기',k,'wide'))
 }
 function detail(k){
  const g=G[k]
- modal(g.name+'　'+'★'.repeat(g.tier),`<div class="bio">${image(k)}<div><h3>${T[g.spec]} 특화</h3>
+ modal(g.name+'　'+'★'.repeat(g.tier),`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
  <p>통솔 ${g.lead}　무력 ${g.war}<br>지력 ${g.intl}　정치 ${g.pol}</p>부대 내구 ${g.hp}　지휘 +${g.damage-20}</div></div>
  <p class="sub">${book.entry(k)}</p><p>${g.note}</p><p class="tip">${T[g.spec]} 선택 시 +8%, 다른 전술은 −2%예요.</p>`+
  (d.owned.includes(k)&&!battle?'<p>배치할 자리를 선택해요.</p><div class="choices">'+d.team.map((id,i)=>btn('assign',slots[i]+'<br>'+G[id].name,i+','+k)).join('')+'</div>':''))
@@ -555,7 +558,7 @@ function obtain(k){
 }
 function reveal(k,dup){
  const tier=G[k].tier
- modal(dup?'재회했어요. 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
+ modal(dup?'재회했어요. 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k,false)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
  pop.className='welcome'
 }
 function historyView(){
@@ -584,7 +587,7 @@ async function fight(ready=false){
   const a=await res.json()
   if(guest){d.guest=null;d.aided=today();a.guest=guest.envoy}
   a.title=S[n][0]
-  a.roles??=a.ids.map((k,i)=>k?roleOf(k,a.layout[i]):null)
+  a.roles??=formation.replayRoles(a,G)
   eco.settle(d.estate,a,Date.now(),d.stage>d.level,a.win&&n===d.level&&n<4)
   reward=0
   if(a.win&&n===d.level){
@@ -599,7 +602,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=16')
+const arenaReady=import('./arena.js?v=17')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -637,7 +640,7 @@ function start(a,again){
  clearTimeout(message);$('#notice').textContent=''
  afterBattle=!again&&!a.siege&&a.raid===undefined
  if(!muted)scene?.unlock()
- battle=a;frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
+ battle={...a,roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
  window.scrollTo(0,0);render()
 }
 function duration(){
@@ -820,6 +823,7 @@ document.addEventListener('click',e=>{
  if(a==='stages')return v===''?stages():stages(i)
  if(a==='menu')return menu()
  if(a==='strategy')return strategy()
+ if(a==='compare')return modal('보유 장수 능력 비교',formation.comparison(G,d.owned,d,d.pos[selected]))
  if(a==='adopt'&&battle?.review?.key&&!replay){
   const r=battle.review
   remember();d[r.key]=Array.isArray(r.value)?r.value.slice():r.value
@@ -893,16 +897,16 @@ pop.addEventListener('close',()=>{
  continueAfterClose=false
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
-Promise.all([import('./estate.js?v=6'),import('./village.js?v=6'),import('./book.js?v=6'),
- fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./portraits.js'),
+Promise.all([import('./estate.js?v=6'),import('./village.js?v=6'),import('./book.js?v=7'),
+ fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=1'),
  cfg.account?import('./account.js?v=6').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=2'):null,import('./guide.js?v=1')]).then(([economy,map,library,meta,tiles,remote,atlas,guide])=>{
+ cfg.world?import('./world.js?v=3'):null,import('./guide.js?v=1')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
- portraits=tiles;account=remote
+ formation=planner;account=remote
  book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds:cfg.bonds,missions:cfg.missions})
  eco=economy;town=map
  d.estate??=eco.found(Date.now())
- if(atlas)world=atlas.createWorld({account,app,pop,d,G,T,roleOf,image,modal,toast,render,
+ if(atlas)world=atlas.createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,toast,render,
   navigate:destination=>{
     home=destination!=='campaign';raidSetup=false;undo=null
     if(!home)d.stage=Math.min(d.level,S.length-1)
