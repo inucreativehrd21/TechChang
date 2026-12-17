@@ -3,7 +3,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import legal_views, social_views, views
 from .login_views import AccountLoginView
-from . import access_views, admin_totp, feedback, game_admin_views, member_totp_views
+from . import access_views, admin_totp, feedback, game_admin_views, member_totp_views, visitor_tracking
 
 app_name = 'common'
 
@@ -18,6 +18,7 @@ urlpatterns = [
     path('verify-email-change/', views.verify_email_change, name='verify_email_change'),
     path('email/required/', views.force_email_verification, name='force_email_verification'),
     path('theme/', views.save_theme, name='save_theme'),
+    path('visit/visible/', visitor_tracking.visit_visible, name='visit_visible'),
     path('profile/edit/', views.profile_edit, name='profile_edit'),
     path('profile/totp/', member_totp_views.setup, name='member_totp_setup'),
     path('profile/totp/reauth/<str:provider>/', social_views.member_reauth, name='member_totp_reauth'),

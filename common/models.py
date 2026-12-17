@@ -8,6 +8,17 @@ import string
 User = get_user_model()
 
 
+class VisitObservation(models.Model):
+    """일일 방문 세션의 분류 신호. 원본 IP·브라우저 정보·검색어는 저장하지 않아요."""
+
+    id = models.CharField(primary_key=True, max_length=32)
+    date = models.DateField(db_index=True)
+    visible = models.BooleanField(default=False)
+    map_agent = models.CharField(max_length=32, null=True)
+    map_address = models.CharField(max_length=32, null=True)
+    map_filters = models.CharField(max_length=32, null=True)
+
+
 class AccessRecord(models.Model):
     class Action(models.TextChoices):
         USER_LIST = 'user_list', '회원 목록 조회'

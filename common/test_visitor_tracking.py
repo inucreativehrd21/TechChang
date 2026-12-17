@@ -1,15 +1,20 @@
 """직접 유입·세션 중복 방지·비방문 요청 제외를 검증해요."""
+import time
 from datetime import datetime, timedelta, timezone as dt_timezone
+from io import StringIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.management import call_command
 from django.http import HttpResponse, JsonResponse
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from common.visitor_tracking import VisitorTrackingMiddleware
+from common.models import VisitObservation
+from common.visitor_tracking import OBSERVATION_DAYS, VisitorTrackingMiddleware, recent_visit_counts
 from community.models import Category, DailyVisitor, PortfolioCollection, Question
 from community.site_stats import CACHE_KEY
 
@@ -63,6 +68,8 @@ class VisitorIntegrationTests(TestCase):
         session.save()
         self.client.get(reverse('community:detail', args=[self.question.pk]), HTTP_USER_AGENT=PC)
         self.assertEqual(self.count(), 8)
+        self.assertEqual(recent_visit_counts(timezone.localdate())[-1]['unclassified'], 8)
+        self.assertFalse(VisitObservation.objects.exists())
 
     def test_game_direct_entry_counts(self):
         response = self.client.get('/games/', HTTP_USER_AGENT=MOBILE)
@@ -186,7 +193,11 @@ class VisitorFilterTests(TestCase):
             with patch('django.utils.timezone.now', return_value=after):
                 self.mw.record_visit(req, HttpResponse())
         self.assertEqual(list(DailyVisitor.objects.order_by('date').values_list('visitor_count', flat=True)), [1, 1])
-        self.assertEqual(req.session, {'visited_2026-11-17': True})
+        self.assertEqual(list(req.session), ['visited_2026-11-17'])
+        self.assertTrue(VisitObservation.objects.filter(
+            pk=req.session['visited_2026-11-17']['id'], date='2026-11-17',
+        ).exists())
+        self.assertEqual(VisitObservation.objects.count(), 2)
 
     def test_raw_portfolio_iframe_does_not_count_even_without_fetch_headers(self):
         from django.urls import resolve
@@ -194,6 +205,109 @@ class VisitorFilterTests(TestCase):
         req.resolver_match = resolve(req.path)
         self.mw.record_visit(req, HttpResponse())
         self.assertFalse(DailyVisitor.objects.exists())
+
+
+class VisitObservationTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.visible_url = reverse('common:visit_visible')
+
+    def test_visible_signal_requires_csrf_current_day_and_a_counted_session(self):
+        for ua in (PC, MOBILE):
+            with self.subTest(ua=ua):
+                client = Client(enforce_csrf_checks=True, HTTP_USER_AGENT=ua, HTTP_ACCEPT=HTML_ACCEPT)
+                response = client.get('/map/?q=first')
+                self.assertContains(response, 'js/visit-visibility.js')
+                self.assertContains(response, f'data-visit-day="{self.today}"')
+                visit_id = client.session[f'visited_{self.today}']['id']
+                self.assertEqual(client.post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today)).status_code, 403)
+                csrf = client.cookies[settings.CSRF_COOKIE_NAME].value
+                headers = {'HTTP_X_CSRFTOKEN': csrf, 'HTTP_X_VISIT_DAY': str(self.today - timedelta(days=1))}
+                self.assertEqual(client.post(self.visible_url, **headers).status_code, 204)
+                self.assertFalse(VisitObservation.objects.get(pk=visit_id).visible)
+                headers['HTTP_X_VISIT_DAY'] = str(self.today)
+                for _ in range(2):
+                    self.assertEqual(client.post(self.visible_url, **headers).status_code, 204)
+                observation = VisitObservation.objects.get(pk=visit_id)
+                self.assertTrue(observation.visible)
+                self.assertIsNone(observation.map_agent)
+                self.assertNotContains(client.get('/map/?q=again'), 'js/visit-visibility.js')
+
+        Client().post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today))
+        self.assertEqual(VisitObservation.objects.count(), 2)
+        self.assertEqual(DailyVisitor.objects.get(date=self.today).visitor_count, 2)
+
+    def test_distributed_map_searches_are_only_suspected_with_multiple_signals(self):
+        def get_map(number, ua=PC, search=None, **headers):
+            client = Client(HTTP_USER_AGENT=ua, HTTP_ACCEPT=HTML_ACCEPT, REMOTE_ADDR=f'198.51.100.{number}')
+            response = client.get('/map/', {'q': search or f'keyword {number}'}, **headers)
+            self.assertEqual(response.status_code, 200)
+            return client
+
+        clients = [get_map(n) for n in range(1, 29)]
+        self.assertEqual(recent_visit_counts(self.today)[-1]['suspected'], 0)
+        clients += [get_map(n) for n in range(29, 33)]
+        for n in range(33, 63):
+            get_map(n, ua=MOBILE, search='same link')
+        get_map(63, HTTP_REFERER='https://www.google.com/')
+        clients[0].get('/games/')
+        clients[1].post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today))
+
+        counts = recent_visit_counts(self.today)[-1]
+        self.assertEqual((counts['count'], counts['visible'], counts['suspected'], counts['unclassified']),
+                         (63, 1, 30, 32))
+
+    def test_retry_with_same_existing_session_counts_once(self):
+        self.client.defaults.update(HTTP_USER_AGENT=PC, HTTP_ACCEPT=HTML_ACCEPT)
+        self.client.session  # 세션 쿠키를 미리 발급해 같은 요청을 다시 보낼 수 있게 해요.
+        key = f'visited_{self.today}'
+        self.client.get('/map/?q=once')
+        session = self.client.session
+        visit_id = session.pop(key)['id']
+        session.save()
+        self.client.get('/games/')
+        self.assertEqual(self.client.session[key]['id'], visit_id)
+        self.assertEqual(DailyVisitor.objects.get(date=self.today).visitor_count, 1)
+        self.assertIsNone(VisitObservation.objects.get(pk=visit_id).map_agent)
+
+    def test_purge_removes_expired_signals_and_preserves_daily_total(self):
+        expired = self.today - timedelta(days=OBSERVATION_DAYS)
+        earliest = expired + timedelta(days=1)
+        VisitObservation.objects.create(pk='a' * 32, date=expired)
+        VisitObservation.objects.create(pk='b' * 32, date=earliest)
+        DailyVisitor.objects.create(date=expired, visitor_count=1)
+        call_command('purge_personal_data', '--dry-run', stdout=StringIO())
+        self.assertEqual(VisitObservation.objects.count(), 2)
+        call_command('purge_personal_data', stdout=StringIO())
+        self.assertEqual(VisitObservation.objects.get().date, earliest)
+        self.assertEqual(DailyVisitor.objects.get(date=expired).visitor_count, 1)
+
+    def test_server_monitor_shows_recent_daily_classification(self):
+        from common.management.commands.send_log_report import Command as LogReport
+
+        DailyVisitor.objects.create(date=self.today, visitor_count=2)
+        VisitObservation.objects.create(pk='a' * 32, date=self.today, visible=True)
+        operator = User.objects.create_user('visit-monitor', is_staff=True, is_superuser=True)
+        self.client.force_login(operator)
+        session = self.client.session
+        session['admin_otp_until'] = time.time() + 60
+        session['admin_otp_ip'] = '127.0.0.1'
+        session.save()
+
+        with patch.multiple(
+            LogReport, _collect_journal=lambda self, hours: {},
+            _collect_security_logs=lambda self, hours: {},
+            _collect_system_stats=lambda self: {},
+            _analyze_errors=lambda self, hours, journal: {},
+        ):
+            response = self.client.get(reverse('common:server_monitor'), HTTP_USER_AGENT=MOBILE)
+        self.assertContains(response, '표시 확인')
+        self.assertContains(response, '자동 수집 의심')
+        self.assertContains(response, '미판정')
+        self.assertEqual(response.context['visitor_trend'][-1], {
+            'date': self.today.strftime('%m/%d'), 'count': 2, 'observed': 1,
+            'visible': 1, 'suspected': 0, 'unclassified': 1,
+        })
 
 
 @override_settings(SITE_OWNER_USERNAME='owner')

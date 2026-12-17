@@ -215,6 +215,7 @@
     </script>
 <script src="{% static 'js/csp-actions.js' %}?v={{ STATIC_VERSION }}"></script>
 <script src="{% static 'js/reading-flow.js' %}?v={{ STATIC_VERSION }}" defer></script>
+{% if request.visitor_signal_day %}<script src="{% static 'js/visit-visibility.js' %}?v={{ STATIC_VERSION }}" data-visit-day="{{ request.visitor_signal_day }}" data-visit-url="{% url 'common:visit_visible' %}" defer></script>{% endif %}
 {% include 'common/_account_link_prompt.html' %}
 {% include 'common/_site_popups.html' %}
 </body>

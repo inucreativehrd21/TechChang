@@ -52,10 +52,16 @@ class Command(BaseCommand):
         self.stdout.write(f'접근 기록 {expired_count}건 {"삭제 대상" if dry else "삭제"}')
 
         from common.feedback import RETENTION_DAYS
-        from common.models import SiteFeedback
+        from common.models import SiteFeedback, VisitObservation
+        from common.visitor_tracking import OBSERVATION_DAYS
         old_feedback = SiteFeedback.objects.filter(created_at__lt=now - timedelta(days=RETENTION_DAYS))
         n = old_feedback.count() if dry else old_feedback.delete()[0]
         self.stdout.write(f'이용 의견 {n}건 {"삭제 대상" if dry else "삭제"}')
+
+        first_visit_day = timezone.localdate(now) - timedelta(days=OBSERVATION_DAYS - 1)
+        old_visits = VisitObservation.objects.filter(date__lt=first_visit_day)
+        n = old_visits.count() if dry else old_visits.delete()[0]
+        self.stdout.write(f'방문 분류 신호 {n}건 {"삭제 대상" if dry else "삭제"}')
 
         cutoff = now - timedelta(days=1)
         expired_login = MemberLoginChallenge.objects.filter(created_at__lt=cutoff)

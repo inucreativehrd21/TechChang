@@ -92,6 +92,8 @@ def column_map(request):
         return redirect(request.path + ('?' + query if query else ''), permanent=True)
     track_labels = dict(TRACK_CHOICES)
     track = track if track in track_labels else ''
+    if terms or cat or sub or track:
+        request.visitor_map_filters = (tuple(sorted(terms)), cat, sub, track, sort if terms or sub else '')
 
     entries = _entries()
     is_admin = request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser)

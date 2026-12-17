@@ -1720,8 +1720,8 @@ def point_ranking(request):
 def server_monitor(request):
     """서버 모니터링 대시보드 (관리자 전용 + 이메일 OTP 2차 인증)"""
     from common.management.commands.send_log_report import Command as ReportCmd
-    from community.models import Question, DailyVisitor
-    from datetime import date
+    from common.visitor_tracking import recent_visit_counts
+    from community.models import Question
 
     hours = int(request.GET.get('hours', 24))
     cmd = ReportCmd()
@@ -1749,15 +1749,8 @@ def server_monitor(request):
     pending_finding_count = LogFinding.objects.filter(status=LogFinding.STATUS_PENDING).count()
 
     # 최근 7일 방문자 추이
-    today = date.today()
-    visitor_trend = []
-    for i in range(6, -1, -1):
-        d = today - timedelta(days=i)
-        try:
-            vc = DailyVisitor.objects.filter(date=d).first()
-            visitor_trend.append({'date': d.strftime('%m/%d'), 'count': vc.visitor_count if vc else 0})
-        except Exception:
-            visitor_trend.append({'date': d.strftime('%m/%d'), 'count': 0})
+    today = timezone.localdate()
+    visitor_trend = recent_visit_counts(today)
 
     # 최근 7일 질문 추이
     question_trend = []
