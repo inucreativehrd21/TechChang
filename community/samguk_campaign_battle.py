@@ -262,16 +262,20 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
     for turn in range(1,limit+1):
         hits = []
         after = hp.copy()
-        for i,g in enumerate(units):
-            if not hp[i]:
+        # Match arena.js impact order. Each strike sees all earlier casualties.
+        for i in (0, 3, 1, 4, 2, 5):
+            if not any(after[:3]) or not any(after[3:]):
+                break
+            if not after[i]:
                 continue
+            g = units[i]
             ours = i < 3
             own, other = (tactic,rival) if ours else (rival,tactic)
             # Prioritize the appropriate row, then the nearest column.
             aim = aims[i] if ours else defense['aim'][i-3] if defense else -1
             lane = aim if aim >= 0 else layout[i]%3
             bypass = own==1 and turn in (2,4)
-            j = min((k for k in (range(3,6) if ours else range(3)) if hp[k]),
+            j = min((k for k in (range(3,6) if ours else range(3)) if after[k]),
                     key=lambda k: ((layout[k]>=3)!=bypass, abs(layout[k]%3-lane), layout[k]%3))
             base = g['damage']
             counter = own>=0 and (own+1)%3 == other
@@ -294,7 +298,7 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
                 skill_power = 5 + max(g['war'], g['intl']) // 12 + g['tier']
             unbuffed = max(1, adjusted+bonus+corps-guard-block-aid-supply+pierce+skill_power)
             morale = (unbuffed*duel['buff']+50)//100 if duel['winner']==i//3 else 0
-            fury = (unbuffed+5)//10 if not ours and mode=='boss' and sum(bool(x) for x in hp[3:])==1 else 0
+            fury = (unbuffed+5)//10 if not ours and mode=='boss' and sum(bool(x) for x in after[3:])==1 else 0
             # Defenders win draws and timeouts. A small initiative bonus offsets that asymmetry.
             initiative = int(bool(defense) and ours)
             damage = unbuffed+morale+fury+initiative

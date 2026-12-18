@@ -336,6 +336,30 @@ class CampaignTests(TestCase):
         self.assertIn('청룡언월', names)
         self.assertIn('팔진도', names)
 
+    def test_strikes_only_involve_survivors_in_animation_order(self):
+        eliminated = set()
+        order = (0, 3, 1, 4, 2, 5)
+        for stage in range(len(campaign.STAGES)):
+            for tactic in range(3):
+                frames = campaign.fight(stage, self.plan['team'], tactic, aims=[0]*3)['frames']
+                hp = frames[0]['hp'].copy()
+                for frame in frames[1:]:
+                    self.assertTrue(frame['hits'])
+                    last = -1
+                    for hit in frame['hits']:
+                        src, dst = hit['src'], hit['dst']
+                        self.assertGreater(order.index(src), last)
+                        last = order.index(src)
+                        self.assertGreater(hp[src], 0)
+                        self.assertGreater(hp[dst], 0)
+                        self.assertNotEqual(src // 3, dst // 3)
+                        hp[dst] = max(0, hp[dst] - hit['damage'])
+                    self.assertEqual(hp, frame['hp'])
+                for side in (0, 1):
+                    if not any(hp[side*3:side*3+3]):
+                        eliminated.add(side)
+        self.assertEqual(eliminated, {0, 1})
+
     def test_advice_changes_actual_result(self):
         self.plan['stage']=9
         first=self.post('fight')['state']['logs'][0]
