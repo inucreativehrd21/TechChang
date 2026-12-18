@@ -60,7 +60,7 @@ def ensure(row):
 
 
 def refresh(fort, s):
-    best = sorted((OFFICERS[k]['hp'] + 4*OFFICERS[k]['damage'] for k in s['owned']), reverse=True)[:3]
+    best = sorted((OFFICERS[k]['hp'] + 4*OFFICERS[k]['damage'] + 14*s.get('ranks', {}).get(k, 0) for k in s['owned']), reverse=True)[:3]
     power, level = sum(best), s['estate']['level'][4]
     if (fort.power, fort.level) != (power, level):
         fort.power, fort.level = power, level
@@ -134,7 +134,7 @@ def check_plan(plan, s):
         require(isinstance(values, list) and len(values)==3 and
                 all(type(i) is int and i in options for i in values))
     require(len(set(plan['pos']))==3)
-    return plan
+    return dict(plan, ranks={k: s.get('ranks', {}).get(k, 0) for k in team}, cast=s.get('cast', 2))
 
 
 def counts(plan):
@@ -148,7 +148,7 @@ def station(fort, s, plan, now):
     if plan:
         check(s['level'] >= 3, '전역 1-3을 완료하면 교전할 수 있어요.')
         check(not fort.ceasefire or fort.ceasefire <= now, '휴전이 끝나면 다시 등록할 수 있어요.')
-        check_plan(plan, s)
+        plan = check_plan(plan, s)
     else:
         check(fort.defense, '등록한 수비대가 없어요.')
         fort.ceasefire = now + DAY
@@ -156,7 +156,7 @@ def station(fort, s, plan, now):
     waiting = e.setdefault('returning', [0]*3)
     for i, (old, new) in enumerate(zip(counts(fort.defense), counts(plan))):
         need = new-old
-        check(e['stock'][i] >= need, f'{KINDS[i]} {need}명이 필요해요.')
+        check(e['stock'][i] >= need, f'{KINDS[i]} {need * 100:,}명이 필요해요.')
         e['stock'][i] -= max(0, need)
         waiting[i] += max(0, -need)
     grow(e, ms(now))
@@ -293,7 +293,7 @@ def encounter(me, other, s, v, now):
     reason = unavailable(me,other,day,now,recent,other.incoming.filter(created__gt=now-DAY).count())
     check(not reason, reason+' 상태라 출정할 수 없어요.')
     for kind, have, need in zip(KINDS,s['estate']['stock'],counts(plan)):
-        check(have>=need, f'{kind} {need}명이 필요해요. 충원 후 다시 출정해 주세요.')
+        check(have>=need, f'{kind} {need * 100:,}명이 필요해요. 충원 후 다시 출정해 주세요.')
     letter = integer(v.get('letter',0),len(LETTERS))
     battle = siege(plan,other.defense,style)
     won = battle['win']

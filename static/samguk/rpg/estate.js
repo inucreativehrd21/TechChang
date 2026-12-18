@@ -51,7 +51,7 @@ export function need(roles){
  return kinds.map(type=>12*roles.slice(0,3).filter(r=>r===type).length)
 }
 export function shortage(e,roles){
- return need(roles).map((n,i)=>n>e.stock[i]?kinds[i]+' '+(n-e.stock[i])+'명':'').filter(Boolean)
+ return need(roles).map((n,i)=>n>e.stock[i]?kinds[i]+' '+((n-e.stock[i])*100).toLocaleString('ko-KR')+'명':'').filter(Boolean)
 }
 export function settle(e,a,now,practice,support=false){
  if(a.report)return

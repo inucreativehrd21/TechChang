@@ -146,7 +146,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   const f=data.fort
   const guard=f.active?data.defense:null
   tag(f.name,`<p class="tip">${f.shield>now()?'보호 종료 '+when(f.shield):f.truce>now()?'휴전 종료 '+when(f.truce):f.active?'수비 중 · 성문을 지키고 있어요.':'중립 · 아직 공격받지 않아요.'}</p>
-   ${guard?'<div class="war-party">'+guard.team.map((k,i)=>'<span>'+image(k)+G[k].name+'<small>'+roleOf(k,guard.pos[i])+' 12</small></span>').join('')+'</div>':''}
+   ${guard?'<div class="war-party">'+guard.team.map((k,i)=>'<span>'+image(k)+G[k].name+'<small>'+roleOf(k,guard.pos[i])+' 1,200</small></span>').join('')+'</div>':''}
    <p>주간 명예 ${f.honor}점 · 5점부터 황금 군기를 달아요. 매주 월요일 오전 6시에 새로 시작해요.</p>
    ${d.level<3?'<p>'+availability()+'</p>'+unlock():f.truce>now()?'':b('station',guard?'수비대 변경':'수비대 등록','','wide primary')}
    ${guard?b('drill','모의 방어','','wide soft')+b('retire','주둔 해제 및 휴전','','wide'):''}
@@ -159,7 +159,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   const status=c.protected?'보호 중':c.status
   const why=availability()||({'중립':'수비대가 없는 이웃이에요. 친구 신청은 가능해요.','보호 중':'보호가 끝날 때까지 이 성에 출정할 수 없어요.','수비 휴식':'최근 공격을 받은 성이에요. 다른 성을 정찰해 보세요.','재대결 대기':'최근 맞붙은 상대예요. 다른 성을 정찰해 보세요.','전력 차이':'내 전력과 20% 이내인 상대에게 출정할 수 있어요.'})[status]
   tag(c.name,`<p class="tip">${!data.fort.active&&c.captain?'내 성 중립':status||'일반 출정 가능'}　·　${c.captain?'전력 '+c.power+'대':'교전 미참여'}</p>
-   ${c.captain?'<div class="war-party"><span>'+image(c.captain)+'대표 '+G[c.captain].name+'</span><div>'+c.troops.map((n,i)=>troops[i]+' '+n+'명').join('<br>')+'</div></div>':''}
+   ${c.captain?'<div class="war-party"><span>'+image(c.captain)+'대표 '+G[c.captain].name+'</span><div>'+c.troops.map((n,i)=>troops[i]+' '+(n*100).toLocaleString('ko-KR')+'명').join('<br>')+'</div></div>':''}
    ${!status?b('attack','출정 준비',c.id,'wide primary'):(why?'<p>'+why+'</p>':'')+unlock()}
    ${c.relation==='friend'?(c.captain?b('spar','친선전 · 보상 없음',c.id,'wide soft'):''):c.relation==='sent'?'<p>친구 신청을 보냈어요.</p>':b('friend',c.relation==='received'?'친구 수락':'친구 신청',c.id,'wide soft')}
    ${b('block','상대 차단',c.id,'wide')}`)
@@ -210,7 +210,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
    const need=Math.max(0,count(edit,type)-(mode==='station'?count(data.defense,type):0))
    const have=d.estate.stock[i],short=need>have
    if(short)enough=false
-   return '<span class="'+(short?'short':'')+'">'+type+'<b>'+need+' / '+have+'</b>'+(short?(need-have)+'명 부족':'')+'</span>'
+   return '<span class="'+(short?'short':'')+'">'+type+'<b>'+need*100+' / '+have*100+'</b>'+(short?(need-have)*100+'명 부족':'')+'</span>'
   }).join('')
   if(line.innerHTML!==html)line.innerHTML=html
   const button=pop.querySelector('[data-w=commit]')
@@ -220,10 +220,10 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
  function editor(){
   const titles={station:'수비대 편성',attack:'출정 준비',revenge:'복수 준비',retry:'패전 연습',spar:'친선전',training:'훈련 거점',gate:'관문전',drill:'모의 방어'}
   const labels={station:'수비 등록 및 교전 참여',attack:'출정권 1회 사용',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전'}
-  const text={station:'병사 36명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'공격 승리 시 전서를 보내요. 병력 손실 없이 하루 한 번 출정해요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
+  const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'공격 승리 시 전서를 보내요. 병력 손실 없이 하루 한 번 출정해요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
   const grid=Array.from({length:6},(_,p)=>{
    const i=edit.pos.indexOf(p)
-   return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' 12</small></span>',p,'war-slot '+(picked===i?'chosen':''))
+   return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' 1,200</small></span>',p,'war-slot '+(picked===i?'chosen':''))
   }).join('')
   const note=pop.querySelector('#war-letter')?.value||'0'
   const previous=pop.classList.contains('war-editor')?pop.scrollTop:0
@@ -238,7 +238,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
    <label>대표 · ${style}<select id="war-captain">${option('','자동 · 무력순',edit.captain||'')+edit.team.map(k=>option(k,G[k].name+' '+G[k].war,edit.captain)).join('')}</select></label>
    <label>전술<select id="war-tactic">${T.map((t,i)=>option(i,t+' · '+T[(i+1)%3]+'에 강함',edit.t)).join('')}</select></label>
    </div>
-   <p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
+   <small>전법 발동 · ${d.cast||2}합 (전역 지시에서 설정) · 수비대는 등록 시점 기준</small><p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
    <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,d.owned,edit,position)}</details>
    ${mode==='attack'?'<label>승리 전서<select id="war-letter">'+data.letters.map((n,i)=>option(i,n,+note)).join('')+'</select></label>':''}
    <small>10합 안에 수비대를 전멸시키면 공격 승리 · 공격 측 피해 +1</small>

@@ -187,6 +187,37 @@ export function map(canvas){
  canvas.width=round(w/ratio);canvas.height=round(h/ratio)
  backdrop(canvas.getContext('2d'),canvas.width,canvas.height,0,'board')
 }
+// Pixel cut-in uses the combat sprite and its actual weapon, including in replays.
+export function technique(canvas,g,role,hit,phase){
+ const c=canvas.getContext('2d')
+ const enemy=hit.src>=3,flame=hit.skill.includes('화공')||hit.skill.includes('화계')
+ const light=flame?'#ff8d45':hit.magic?'#8ee2d5':'#ffe89b'
+ c.fillStyle=enemy?'#581c36':'#17274f'
+ c.fillRect(0,0,320,104)
+ c.save()
+ if(enemy){c.translate(320,0);c.scale(-1,1)}
+ const surge=Math.sin(phase*Math.PI)
+ for(let i=0;i<38;i++){
+  c.fillStyle=i%5?'#ffffff24':light
+  c.fillRect((i*87+Math.floor(phase*350))%370-50,i*17%104,10+i%36,1)
+ }
+ const x=Math.round(45+45*surge)
+ c.save()
+ c.translate(x,97);c.scale(2,2)
+ officer(c,0,0,g,false,phase,0,surge,0,false,role,false)
+ c.restore()
+ const center=115+Math.floor(phase*145)
+ for(let i=0;i<105;i++){
+  const arc=i*.06
+  const radius=(flame?12+i%24:hit.magic?32:42)*surge
+  const u=hit.magic?Math.cos(arc+phase*5)*radius:i*.9
+  const v=flame?-Math.abs(Math.sin(arc*4))*radius:hit.magic?Math.sin(arc+phase*5)*radius:34-i*.67
+  c.fillStyle=i%7?light:'#fffaf0'
+  c.fillRect(Math.round(center+u),Math.round(49+v),3,3)
+  if(i%4===0)c.fillRect(Math.round(center+u-12),Math.round(51+v),6,1)
+ }
+ c.restore()
+}
 export function portrait(canvas,g,enemy,role){
  const old=ctx;ctx=canvas.getContext('2d')
  ctx.setTransform(detail,0,0,detail,0,0)
@@ -332,7 +363,7 @@ export function show(host,a,G,n,phase,sound){
    label.style.left=x/W*100+'%';label.style.top=(y+1)/H*100+'%'
    label.style.zIndex=o.walk||o.attack?2:1
    label.hidden=!hp[o.i];label.classList.toggle('fallen',!hp[o.i])
-   label.querySelector('b').textContent=type+' '+count
+   label.querySelector('b').textContent=type+' '+(count*100).toLocaleString('ko-KR')
    label.querySelector('i').style.width=100*hp[o.i]/a.frames[0].hp[o.i]+'%'
   }
  }

@@ -187,11 +187,11 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds=[],missio
     <h2>${g.name}</h2>${label(k)}<br>${tiers[g.tier]} · ${'★'.repeat(g.tier)}<br>${eras[g.era]}</div></div>
     ${owned(k)?`<p class="tip">${skills[g.skill]} · ${T[g.spec]} 특화<br>앞줄 ${roleOf(k,0)}　후열 궁병</p>
     <p>통솔 ${g.lead}　무력 ${g.war}　지력 ${g.intl}　정치 ${g.pol}</p>
-    <p>${g.note}</p><small>${g.source} · 등용 ${d.recruits[k]}회${d.partialHistory?' 이상':''}</small>
+    <p>${g.note}</p><small>${g.source} · 등용 ${d.recruits[k]}회 · 돌파 ${d.ranks?.[k]||0}단계${d.partialHistory?' 이상':''}</small>
     ${g.tier>=3?`<div class="honor grade${g.tier}"><b>${special?'전설 · '+special[0]:'영웅 인장 · '+seal+' '+highest}</b>
      ${special?'<p>“'+special[1]+'”</p><small>수집 특전 · 창작 대사</small>':'<p>'+g.hanja+' · '+skills[g.skill]+'의 인장을 얻었어요.</p>'}
      ${btn('showcase',d.display===k?'영지 대표 해제':'영지 대표로 전시',d.display===k?'':k,'wide soft')}</div>`:''}
-    ${btn('detail','편성에 넣기',k,'primary wide')}`:'<p class="tip">객잔에서 등용하면 능력치와 열전이 열려요.</p>'+btn('tab','객잔으로','객잔','primary wide')}
+    ${btn('detail','한계돌파 · 편성에 넣기',k,'primary wide')}`:'<p class="tip">객잔에서 등용하면 능력치와 열전이 열려요.</p>'+btn('tab','객잔으로','객잔','primary wide')}
     ${g.art.startsWith('_common')?'<p class="sub">장수별 픽셀 초상</p>':''}`)
    el('[data-book=return]').onclick=()=>catalog(true)
   }

@@ -85,6 +85,18 @@ def remember_plan(s, plan):
     s.update({k: v for k, v in plan.items() if k != 'plots'})
 
 
+def breakthrough(s, code):
+    require(isinstance(code, str) and code in s['owned'])
+    ranks = s.setdefault('ranks', {})
+    level = ranks.get(code, 0)
+    base = OFFICERS[code]['tier']
+    cost = base + level
+    spent = level * (2 * base + level - 1) // 2
+    require(cost <= 5 and s['recruits'].get(code, 1) - 1 >= spent + cost)
+    ranks[code] = level + 1
+    return dict(code=code, level=level+1, spent=cost)
+
+
 def obtain(s, ticket):
     if ticket is not None:
         require(ticket in POOL[1]+POOL[2] and ticket not in s['owned'] and s['stamps'] >= 5)
@@ -108,7 +120,7 @@ def obtain(s, ticket):
         s['stamps'] += 1
     else:
         s['owned'].append(code)
-    s['recruits'][code] = s['recruits'].get(code, 0)+1
+    s['recruits'][code] = s['recruits'].get(code, int(dup))+1
     s['history'] = [code, *s['history'][:19]]
     return dict(code=code, dup=dup)
 
@@ -144,7 +156,8 @@ def deploy(s, user):
         if guest:
             s['aided'] = s['day']
     power = 3+OFFICERS[guest]['lead']//20 if guest else 0
-    a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power)
+    a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power,
+              ranks=s.get('ranks'), cast=s.get('cast', 2))
     a['guest'] = guest
     stock = s['estate']['stock']
     lost = [0]*3
@@ -189,7 +202,8 @@ def season_status(s):
 def raid(s):
     require(s.get('army') is not None and s.get('raidDay')!=s['day'])
     captain = s['team'].index(s['captain']) if s['captain'] else -1
-    battle = fight(19,s['team'],s['t'],s['pos'],s['aim'],captain)
+    battle = fight(19,s['team'],s['t'],s['pos'],s['aim'],captain,
+                   ranks=s.get('ranks'), cast=s.get('cast', 2))
     first,last = battle['frames'][0],battle['frames'][-1]
     damage = sum(first['hp'][3:])-sum(last['hp'][3:])
     s['raidDay'] = s['day']
@@ -201,6 +215,12 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op == 'breakthrough':
+        return breakthrough(s, value)
+    if op == 'cast':
+        require(type(value) is int and value in (1, 2, 3))
+        s['cast'] = value
+        return dict(turn=value)
     if op == 'join':
         require(type(value) is int and value in range(3) and s.get('army') is None)
         s['army'] = value
@@ -304,7 +324,7 @@ def execute(user, data):
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
     grow(s['estate'], now)
     result = {}
-    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade'):
+    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade', 'breakthrough'):
         fort = world.ensure(row)
     if op == 'world':
         result = world.command(row, fort, other, data, stamp)
@@ -319,7 +339,7 @@ def execute(user, data):
         if op != 'plan':
             row.entries.create(revision=row.revision, action=op, balance=s['points'],
                                delta=s['points']-before, result=result)
-    if world and op in ('sync','draw','redeem','upgrade'):
+    if world and op in ('sync','draw','redeem','upgrade','breakthrough'):
         world.refresh(fort, s)
         result['fort'] = world.summary(fort, s)
     if op in ('sync','join','raid','prize'):

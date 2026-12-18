@@ -67,6 +67,24 @@ d.pos??=basePos.slice()
 d.aim??=[-1,-1,-1]
 let tray=true,pending='',scrollPos=0
 const roleOf=(k,p)=>formation.roleOf(G[k],p)
+function growth(k){
+ const g=G[k],level=d.ranks?.[k]||0,cost=g.tier+level
+ const spent=level*(2*g.tier+level-1)/2
+ const copies=Math.max(0,(d.recruits?.[k]||1)-1-spent)
+ return {level,cost,copies,stars:Math.min(cost,5),ready:cost<=5&&copies>=cost}
+}
+function rankLabel(k){
+ const {stars,level}=growth(k)
+ return '★'.repeat(stars)+(level?' · 돌파 '+level:'')
+}
+function training(k){
+ const g=G[k],{cost,stars,copies,ready}=growth(k)
+ const skill=stars>=3?(g.artName||g.name+'의 결단'):'3성에서 전법 개방'
+ const effect=stars>=3?' · 추가 피해 '+(5+Math.floor(Math.max(g.war,g.intl)/12)+stars):''
+ const action=cost>5?'최종 돌파 완료':(cost===5?'최종 돌파':(cost+1)+'성 승급')+' · 중복 '+copies+'/'+cost+'장'
+ return '<p class="tip">'+rankLabel(k)+'<br>'+skill+effect+'</p>'+
+  (ready?btn('breakthrough',action,k,'wide primary'):'<p class="sub">'+action+'</p>')
+}
 function roster(){
  return `<div class="subs">
  <div class="bench-head"><b>${pending?G[pending].name+' · '+(d.team.includes(pending)?'이동할 칸 선택':'빈칸은 '+G[d.team[selected]].name+' 교체'):'끌거나 눌러서 배치해요'}</b>${undo?btn('undo','↶ 복원'):''}${btn('compare','능력 비교')}${btn('catalog','도감')}${btn('tray','접기')}</div>
@@ -178,7 +196,10 @@ function orders(t,enemies){
  return `<div class="rowline"><h2>대표 장수 · ${contest()[0]}</h2>${btn('duelinfo','일기토 규칙')}</div>
  <label class="captains"><select aria-label="아군 대표 장수" id="captain"><option value="">자동 · ${G[captain()].name}</option>${d.team.map(k=>'<option value="'+k+'" '+(k===d.captain?'selected':'')+'>'+G[k].name+' · 무력 '+G[k].war+'</option>').join('')}</select><b>대</b> 적장 ${G[rivalAt(enemies)].name}</label>
  <div class="rowline"><h2>개별 지시</h2>${btn('detail','능력치',k)}</div>
- <div class="picked">${image(k)}<div><b>${g.name}　${labels[d.pos[selected]]}</b><br>${badge(k,t)}　${roleOf(k,d.pos[selected])} 12명 · 지휘 +${g.damage-20}${formation.abilityLine(g)}</div></div>
+ <div class="picked">${image(k)}<div><b>${g.name}　${labels[d.pos[selected]]}</b><br>${badge(k,t)}　${roleOf(k,d.pos[selected])} 1,200명 · 공격 +${g.damage-20+growth(k).level*2}${formation.abilityLine(g)}</div></div>
+ ${training(k)}
+ <p class="sub">아군 전법 발동 · 3성 이상 생존 장수가 한 번씩 사용해요.</p>
+ <div class="choices">${[1,2,3].map(n=>btn('cast',n+'합',n,(d.cast||2)===n?'chosen':'')).join('')}</div>
  <p class="sub">첫 공격 대상　<b>${G[enemies[target(selected)]].name}</b></p>
  <div class="choices">${['자동','왼쪽 우선','오른쪽 우선'].map((s,i)=>btn('aim',s,[-1,0,2][i],d.aim[selected]===[-1,0,2][i]?'chosen':'')).join('')}</div>`
 }
@@ -267,14 +288,14 @@ function updateCamp(){
  world?.update()
  for(let i=0;i<4;i++){
   const label=$('[data-status="'+i+'"]'),stock=$('[data-stock="'+i+'"]')
-  const left=eco.remaining(e,i,now),cap=eco.capacity(e,i)
-  if(stock)stock.textContent=e.stock[i]+'/'+cap
+  const left=eco.remaining(e,i,now),scale=i===3?1:100,cap=eco.capacity(e,i)*scale
+  if(stock)stock.textContent=e.stock[i]*scale+'/'+cap
   if(label){
    label.textContent=i===3?(e.stock[i]?'수확 +'+e.stock[i]:'생산 중'):left?'충원 '+left+'초':'정원 도달'
    label.style.setProperty('--fill',100*(left?1-left*1000/eco.period(e,i):1)+'%')
   }
   if(detailId===i&&pop.open&&$('#production')){
-   $('#production').textContent=e.stock[i]+' / '+cap+(left?'　다음 '+(i===3?'군량':'병사')+'까지 '+left+'초':'　가득 찼어요')
+   $('#production').textContent=e.stock[i]*scale+' / '+cap+(left?'　다음 '+(i===3?'군량':'병사')+'까지 '+left+'초':'　가득 찼어요')
    if($('#harvest')){$('#harvest').disabled=!e.stock[3];$('#harvest').textContent='군량 '+e.stock[3]+' 수확'}
   }
  }
@@ -293,15 +314,15 @@ function updateCamp(){
 function buildingPanel(i){
  detailId=i
  const e=d.estate,lv=e.level[i],name=eco.names[i],cost=eco.cost(e,i)
- const desc=i===4?'대전을 올리면 병종마다 정원이 12명씩 늘어요.':i===3?'시간이 지나면 군량이 쌓여요. 수확한 군량으로 건물을 키울 수 있어요.':'장수 한 명이 12명을 지휘해요. 전투가 끝나면 생존자는 바로 복귀하고, 빈자리는 자동으로 충원돼요.'
+ const desc=i===4?'대전을 올리면 병종마다 정원이 1,200명씩 늘어요.':i===3?'시간이 지나면 군량이 쌓여요. 수확한 군량으로 건물을 키울 수 있어요.':'장수 한 명이 1,200명을 지휘해요. 전투가 끝나면 생존자는 바로 복귀하고, 빈자리는 자동으로 충원돼요.'
  const role=['앞줄에 수비 특화 외 장수를 두면 창병을 지휘해요.','앞줄에 수비 특화 장수를 두면 방패병을 지휘해요.','후열 장수와 궁술 특기 장수는 궁병을 지휘해요.']
  modal(name+'　'+lv+'단계',`
  <p>${desc}</p>${role[i]?'<p>'+role[i]+'</p>':''}
- ${i!==4?`<p class="tip"><b id="production"></b><br>${eco.period(e,i)/1000}초마다 ${i===3?'군량 1':'1명'} · 접속하지 않아도 상한까지 쌓여요.</p>`:eco.kinds.map((k,j)=>btn('site',k+'　'+e.stock[j]+' / '+eco.capacity(e,j),j,'wide soft')).join('')}
+ ${i!==4?`<p class="tip"><b id="production"></b><br>${eco.period(e,i)/1000}초마다 ${i===3?'군량 1':'100명'} · 접속하지 않아도 상한까지 쌓여요.</p>`:eco.kinds.map((k,j)=>btn('site',k+'　'+e.stock[j]*100+' / '+eco.capacity(e,j)*100,j,'wide soft')).join('')}
  ${i===3?'<button class="primary wide" data-a="harvest" id="harvest">수확</button>':''}
  <h3>보유 군량　${e.grain}</h3>
  ${btn('office','내정 관리 · '+(e.governors||[]).filter(Boolean).length+'/2명','','wide soft')}
- ${lv===6?'<p>최고 단계에 도달했어요.</p>':'<p class="tip">'+(lv+1)+'단계 · '+(i===4?'병종별 정원 +12':i===3?'저장량·생산 속도 증가':'정원 +12 · 충원 가속')+'<br>필요 군량 '+cost+(cost>e.grain?' · '+(cost-e.grain)+' 더 필요해요':'')+'</p>'+(cost<=e.grain?btn('upgrade','군량 '+cost+'으로 강화',i,'primary wide'):'')}
+ ${lv===6?'<p>최고 단계에 도달했어요.</p>':'<p class="tip">'+(lv+1)+'단계 · '+(i===4?'병종별 정원 +1,200':i===3?'저장량·생산 속도 증가':'정원 +1,200 · 충원 가속')+'<br>필요 군량 '+cost+(cost>e.grain?' · '+(cost-e.grain)+' 더 필요해요':'')+'</p>'+(cost<=e.grain?btn('upgrade','군량 '+cost+'으로 강화',i,'primary wide'):'')}
  ${i!==3?btn('site','농장으로',3,'wide soft'):''}
  ${i!==4?btn('movePlot','건물 위치 바꾸기',i,'wide'):btn('profiles',account?'계정 안내':'개인 영지 전환','','wide')}`)
  updateCamp()
@@ -432,7 +453,7 @@ function losses(a){
  if(!a.report)return ''
  if(a.report.practice)return '연습 · 병력 소모 없음'
  if(a.report.support)return '첫 승리 지원 · 전원 보충'
- const s=a.report.lost.map((n,i)=>n?eco.kinds[i]+' −'+n:'').filter(Boolean)
+ const s=a.report.lost.map((n,i)=>n?eco.kinds[i]+' −'+(n*100).toLocaleString('ko-KR'):'').filter(Boolean)
  return s.length?s.join('　'):'전원 귀환'
 }
 
@@ -481,7 +502,7 @@ function render(){
 function card(k,t=-1,position){
  const g=G[k]
  const detail=position===undefined?'':`<br>${roleOf(k,position)}${formation.abilityLine(g)}`
- return image(k)+`<span><b>${g.name}</b>　${badge(k,t)}${detail}<span class="plan-combat"><span>부대 내구 ${g.hp}</span><span>지휘 +${g.damage-20}</span></span></span>`
+ return image(k)+`<span><b>${g.name}</b>　${badge(k,t)}${detail}<span class="plan-combat"><span>부대 내구 ${g.hp+growth(k).level*6}</span><span>공격 +${g.damage-20+growth(k).level*2}</span></span></span>`
 }
 function choose(i,swapOnly=false){
  const k=d.team[i]
@@ -493,10 +514,10 @@ function choose(i,swapOnly=false){
 }
 function detail(k){
  const g=G[k]
- modal(g.name+'　'+'★'.repeat(g.tier),`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
- <p>통솔 ${g.lead}　무력 ${g.war}<br>지력 ${g.intl}　정치 ${g.pol}</p>부대 내구 ${g.hp}　지휘 +${g.damage-20}</div></div>
+ modal(g.name+'　'+(d.owned.includes(k)?rankLabel(k):'★'.repeat(g.tier)),`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
+ <p>통솔 ${g.lead}　무력 ${g.war}<br>지력 ${g.intl}　정치 ${g.pol}</p>부대 내구 ${g.hp+growth(k).level*6}　공격 +${g.damage-20+growth(k).level*2}</div></div>
  <p class="sub">${book.entry(k)}</p><p>${g.note}</p><p class="tip">${T[g.spec]} 선택 시 +8%, 다른 전술은 −2%예요.</p>`+
- (d.owned.includes(k)&&!battle?'<p>배치할 자리를 선택해요.</p><div class="choices">'+d.team.map((id,i)=>btn('assign',slots[i]+'<br>'+G[id].name,i+','+k)).join('')+'</div>':''))
+ (d.owned.includes(k)&&!battle?training(k)+'<p>배치할 자리를 선택해요.</p><div class="choices">'+d.team.map((id,i)=>btn('assign',slots[i]+'<br>'+G[id].name,i+','+k)).join('')+'</div>':''))
 }
 function earn(){
  if(account){
@@ -526,7 +547,10 @@ function inn(){
  ${btn('rates','장수별 확률 보기','','wide soft')}
  <label class="appoint">4성 지정 장수<select id="target">${all.filter(k=>G[k].tier===4).map(k=>'<option value="'+k+'" '+(k===d.target?'selected':'')+'>'+G[k].name+'</option>').join('')}</select></label>
  <p class="sub">확정까지 최대 ${30-d.count}회 · 장수를 바꿔도 횟수는 유지돼요.</p>
- </div><div><h3>교환 도장　${d.stamps} / 5</h3><p>중복 영입마다 도장을 하나 받아요. 5개로 미보유 1·2성 장수 한 명을 골라요.</p>
+ </div><div><h3>한계돌파</h3>
+ <p class="sub">현재 별 수만큼 같은 장수의 중복 카드를 써요. 돌파마다 내구 +6, 공격 +2예요. 5성은 5장으로 최종 돌파해요.</p>
+ ${d.owned.filter(k=>growth(k).ready).map(k=>btn('detail',G[k].name+' · 돌파 가능',k,'wide soft')).join('')}
+ <h3>교환 도장　${d.stamps} / 5</h3><p>중복 영입마다 도장을 하나 받아요. 5개로 미보유 1·2성 장수 한 명을 골라요.</p>
  ${d.stamps>=5?btn('exchange','교환할 장수 선택','','wide soft'):'<progress aria-label="교환 도장" value="'+d.stamps+'" max="5"></progress>'}
  <h3>최근 영입</h3>${d.history.map(k=>btn('detail',card(k),k,'person')).join('')||'<p class="sub">영입한 장수를 여기서 바로 편성할 수 있어요.</p>'}</div></div>`)
  pop.classList.add('tavern')
@@ -558,8 +582,25 @@ function obtain(k){
 }
 function reveal(k,dup){
  const tier=G[k].tier
- modal(dup?'재회했어요. 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k,false)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
+ modal(dup?'재회 · 카드와 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k,false)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
  pop.className='welcome'
+ if(dup)pop.querySelector('.reveal').insertAdjacentHTML('afterend',training(k))
+ if(tier>=3){
+  const reveal=pop.querySelector('.reveal')
+  reveal.classList.add('arrival')
+  reveal.insertAdjacentHTML('beforeend','<strong>'+G[k].artName+'</strong>')
+  if(!reduce.matches){
+   const entry=document.createElement('button')
+   entry.className='inn-entry'
+   entry.innerHTML='<span>'+('★'.repeat(tier))+'</span><b>객잔에 발소리가 들려요</b><small>건너뛰기</small>'
+   entry.onclick=()=>{
+    reveal.classList.remove('arrival')
+    entry.remove()
+   }
+   reveal.prepend(entry)
+   setTimeout(()=>entry.remove(),1600)
+  }
+ }
 }
 function historyView(){
  const row=(a,i)=>btn('watch',(a.raid!==undefined?'연합 · ':a.report?.practice?'연습 · ':'')+stageNo(a.stage)+'　'+S[a.stage][0]+'　'+tactic(a.tactic)+'　'+(a.win?'승리':'패배')+'　▶',i,'wide soft')
@@ -602,7 +643,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=17')
+const arenaReady=import('./arena.js?v=18')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -624,6 +665,8 @@ async function submit(op,value,destination){
    else if(destination==='social')friends()
    else if(op==='claim'||op==='sync')earn()
    else if(op==='upgrade'||op==='harvest')buildingPanel(op==='harvest'?3:value)
+   else if(op==='breakthrough'){detail(value);toast(G[value].name+' 한계돌파 · 내구 +6, 공격 +2')}
+   else if(op==='cast')command()
    else if(op==='draw'||op==='redeem')reveal(result.code,result.dup)
    else if(op==='bond')book.relations()
    else if(op==='appoint')buildingPanel(4)
@@ -643,9 +686,12 @@ function start(a,again){
  battle={...a,roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
  window.scrollTo(0,0);render()
 }
+function casts(turn){
+ return battle.frames[turn]?.hits.filter(h=>h.skill)||[]
+}
 function duration(){
  if(frame<0)return reduce.matches?2100:2850+1350*battle.duel.exchanges.length
- return reduce.matches?1300:3050
+ return reduce.matches?1300:3050+casts(frame+1).length*850
 }
 function duelResult(a){
  const u=a.duel
@@ -662,7 +708,21 @@ function screenAt(n,p){
   for(const el of document.querySelectorAll('[data-exchange]'))el.hidden=Number(el.dataset.exchange)>shown
   return
  }
- scene.show(host,battle,G,n,reduce.matches?1:p,!muted&&play&&!reduce.matches)
+ const skills=casts(n)
+ const ms=p*(3050+skills.length*850)
+ const index=Math.floor(ms/850)
+ const cut=host.querySelector('.art-cut')
+ const showCut=!reduce.matches&&index<skills.length
+ if(cut){
+  cut.hidden=!showCut
+  if(showCut){
+   const hit=skills[index],g=G[battle.ids[hit.src]]
+   cut.querySelector('b').textContent=g.name+' · '+hit.skill+'　+'+hit.skillPower
+   scene.technique(cut.querySelector('canvas'),g,battle.roles[hit.src],hit,ms/850-index)
+  }
+ }
+ const progress=Math.max(0,(ms-skills.length*850)/3050)
+ scene.show(host,battle,G,n,reduce.matches?1:progress,!muted&&play&&!reduce.matches&&!showCut)
 }
 function animate(now){
  if(!battle||!play)return
@@ -687,7 +747,7 @@ function paint(){
  a.win&&d.level<S.length?btn('stage','다음 전투',d.level,'launch'):btn('leave','편성으로','','launch')
  const outcome=a.siege?a.title:a.raid!==undefined?'연합 피해 +'+a.raid:replay?'다시보기':reward?'영입점 +'+reward:a.win?'전투 완료':a.review?'패인과 조언을 확인해요':'배치를 바꿔 다시 도전해요'
  app.innerHTML=`<section class="game fight">
- <div class="arena ${solo?'solo':''}">${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
+ <div class="arena ${solo?'solo':''}"><div hidden class="art-cut"><canvas width="320" height="104"></canvas><b></b></div>${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
  a.ids.map((k,i)=>k?'<span class="tag '+(i>=3?'enemy-tag':'')+'" data-label="'+i+'">'+name(i)+' <b></b><i></i></span>':'').join('')}</div>
  <div class="top">
  ${btn('leave',a.siege?'‹ 천하도':replay?'‹ 목록':a.raid!==undefined?'‹ 연합':'‹ 편성','','glass')}
@@ -736,7 +796,7 @@ function timeline(){
  ${a.guest?'<p>지원 장수　'+G[a.guest].name+' · 첫 두 합 피해 −'+a.support+'</p>':''}
  ${u?duelResult(a):''}
  ${frame<0?u.exchanges.map(r=>'<div class="hit">'+r.title+'　'+r.values.map(x=>(x/10).toFixed(1)).join(' 대 ')+'<strong>'+(r.winner===null?'무승부':name(u.pair[r.winner])+' 승')+'</strong></div>').join(''):
- f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>피해 ${h.damage}</strong><br>병력 20　지휘 +${h.base-20}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
+ f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>피해 ${h.damage}</strong><br>${h.skill?'<strong>'+h.skill+' +'+h.skillPower+'</strong><br>':''}기본 20　${h.war==null?'지휘 +'+(h.base-20):'무력 +'+h.war+'　지력 +'+h.strategy+'　돌파 +'+(h.base-20-h.war-h.strategy)+'　보급 −'+h.supply+'　간파 +'+h.pierce}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
  ${lost>0?btn('seek',lost+'합 · 첫 퇴장 보기',lost,'wide soft'):''}
  ${btn('resume','이 장면부터 재생','','primary wide')}`)
 }
@@ -822,6 +882,16 @@ document.addEventListener('click',e=>{
  if(a==='chapter')return stages(i)
  if(a==='stages')return v===''?stages():stages(i)
  if(a==='menu')return menu()
+ if(a==='breakthrough'&&d.owned.includes(v)&&growth(v).ready){
+  if(account)return submit(a,v)
+  d.ranks??={}
+  d.ranks[v]=growth(v).level+1
+  render();return detail(v)
+ }
+ if(a==='cast'){
+  if(account)return submit(a,i)
+  d.cast=i;render();return command()
+ }
  if(a==='strategy')return strategy()
  if(a==='compare')return modal('보유 장수 능력 비교',formation.comparison(G,d.owned,d,d.pos[selected]))
  if(a==='adopt'&&battle?.review?.key&&!replay){
@@ -850,7 +920,7 @@ document.addEventListener('click',e=>{
  if(a==='earn'){if(battle){play=false;clearTimeout(timer);paint()}return earn()}
  if(a==='duelinfo')return modal('일기토 · '+contest()[0],'<p>자동 대표는 적장과 세 합을 비교해 우세한 합이 많은 장수를 골라요. 무력 · 통솔 · 지력 비중이에요.</p>'+contest()[1].map((w,n)=>'<p>'+(n+1)+'합　'+w.map(v=>v*10+'%').join(' / ')+'</p>').join('')+'<p>동점인 합은 득점이 없어요. 두 점을 먼저 얻거나 세 합 뒤 앞선 쪽의 전군 피해가 '+cfg.morale+'% 올라요.</p>')
  if(a==='begin'){scene?.silence();frame=0;elapsed=0;play=true}
- if(a==='info')return modal('전투 규칙','<p>장수 한 명이 병사 12명을 지휘해요. 후열과 궁술 특기는 궁병, 앞줄 수비 특화는 방패병, 나머지는 창병이에요. 창병은 첫 두 합 피해 +5, 방패병은 매 타격 피해 −5, 궁병은 제자리를 지키며 3합부터 피해 +6이에요.</p><p>부대 내구는 100 + 통솔이에요. 병사 기본 피해 20에 장수의 무력과 지력 중 높은 값의 1/3을 버림해 더해요. 특화 전술과 일치하면 +8%, 불일치하면 −2%예요.</p><p> 장수를 빈칸으로 끌면 이동하고 다른 장수 위에 놓으면 교대해요. 자동은 자기 열에서 가장 가까운 앞줄을, 좌우 지시는 그쪽 앞줄을 먼저 노려요. 거리가 같으면 왼쪽부터 공격해요. 교란은 2·4합에 후열이 우선이에요. 일반전은 8합 안에 아군이 생존하고 적을 전멸시키면 이겨요. 전투마다 별도 목표도 확인하세요.</p>'+T.map((s,j)=>'<h3>'+s+'　→　'+T[(j+1)%3]+'에 강해요</h3><p>'+rules[j]+'</p>').join('')+'<p>피해는 기본값에 상성 15%를 적용한 뒤 소수점을 버려요. 특화 보정 후 반올림하고 전술 효과를 더해요. 아군과 적군 모두 같은 규칙을 써요.</p><p>아직 열리지 않은 전투는 보상 없이 연습해요.</p>')
+ if(a==='info')return modal('전투 규칙','<p>장수 한 명이 병사 1,200명을 지휘해요. 후열과 궁술 특기는 궁병, 앞줄 수비 특화는 방패병, 나머지는 창병이에요. 창병은 첫 두 합 피해 +5, 방패병은 매 타격 피해 −5, 궁병은 제자리를 지키며 3합부터 피해 +6이에요.</p><p>부대 내구는 100 + 통솔이에요. 기본 피해 20에 무력 4마다 1, 지력 10마다 1을 더해요. 정치는 25마다 받는 피해를 1 줄이고 지력은 20마다 적의 방어를 1 무시해요. 3성부터 지시에서 선택한 합에 고유 전법을 써요. 전법 이름은 일화와 별칭에서 따와 각색했어요. 특화 전술과 일치하면 +8%, 불일치하면 −2%예요.</p><p> 장수를 빈칸으로 끌면 이동하고 다른 장수 위에 놓으면 교대해요. 자동은 자기 열에서 가장 가까운 앞줄을, 좌우 지시는 그쪽 앞줄을 먼저 노려요. 거리가 같으면 왼쪽부터 공격해요. 교란은 2·4합에 후열이 우선이에요. 일반전은 8합 안에 아군이 생존하고 적을 전멸시키면 이겨요. 전투마다 별도 목표도 확인하세요.</p>'+T.map((s,j)=>'<h3>'+s+'　→　'+T[(j+1)%3]+'에 강해요</h3><p>'+rules[j]+'</p>').join('')+'<p>피해는 기본값에 상성 15%를 적용한 뒤 소수점을 버려요. 특화 보정 후 반올림하고 전술 효과를 더해요. 아군과 적군 모두 같은 규칙을 써요.</p><p>아직 열리지 않은 전투는 보상 없이 연습해요.</p>')
  if(a==='claim'){
    if(i===0){const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);if(d.checkin===day)return;d.checkin=day}
    else{if(d.claimed.includes(i))return;d.claimed.push(i)}
@@ -897,10 +967,10 @@ pop.addEventListener('close',()=>{
  continueAfterClose=false
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
-Promise.all([import('./estate.js?v=6'),import('./village.js?v=6'),import('./book.js?v=7'),
+Promise.all([import('./estate.js?v=7'),import('./village.js?v=6'),import('./book.js?v=8'),
  fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=1'),
  cfg.account?import('./account.js?v=6').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=3'):null,import('./guide.js?v=1')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
+ cfg.world?import('./world.js?v=4'):null,import('./guide.js?v=2')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
  formation=planner;account=remote
  book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds:cfg.bonds,missions:cfg.missions})

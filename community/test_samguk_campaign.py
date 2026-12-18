@@ -309,6 +309,33 @@ class CampaignTests(TestCase):
         campaign.grow(e,e['clock'][3]+86400000)
         self.assertEqual(e['stock'][3],16000)
 
+    def test_duplicate_cards_are_spent_once_per_star(self):
+        self.post()
+        row = SamgukCampaign.objects.get()
+        row.state['recruits']['zhoucang'] = 16
+        row.save()
+        for level in range(1, 6):
+            result = self.post('breakthrough', level-1, 'zhoucang')
+            self.assertEqual(result['result']['spent'], level)
+            self.assertEqual(result['state']['ranks']['zhoucang'], level)
+        self.post('breakthrough', 5, 'zhoucang', 400)
+        self.post('breakthrough', 5, 'liaohua', 400)
+        self.post('breakthrough', 5, 'guanyu', 400)
+        self.post('cast', 5, 0, 400)
+        self.post('cast', 5, 1)
+        battle = self.post('fight', 6)['state']['logs'][0]
+        hits = [h for f in battle['frames'] for h in f['hits'] if h['src']==1 and h.get('skill')]
+        self.assertEqual(len(hits), 1)
+        self.assertIn(hits[0], battle['frames'][1]['hits'])
+        self.assertEqual(battle['frames'][0]['hp'][1], campaign.OFFICERS['zhoucang']['hp'] + 30)
+
+    def test_rare_officers_have_named_arts(self):
+        names = [g['artName'] for g in campaign.OFFICERS.values() if g['tier'] >= 3]
+        self.assertTrue(all(names))
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn('청룡언월', names)
+        self.assertIn('팔진도', names)
+
     def test_advice_changes_actual_result(self):
         self.plan['stage']=9
         first=self.post('fight')['state']['logs'][0]
