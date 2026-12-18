@@ -165,24 +165,24 @@ body:has(#campaign-root){overflow:hidden}
 }
 
 .sr .piece em{font-size:.82em;color:#ffe0a4;font-style:normal}
-.sr .with-tray{--bench:clamp(90px,13vh,122px);--controls:calc(max(var(--edge),env(safe-area-inset-bottom)) + clamp(45px,6.5vh,64px) + 10px)}
+.sr .with-tray{--bench:124px;--controls:calc(max(var(--edge),env(safe-area-inset-bottom)) + clamp(45px,6.5vh,64px) + 10px)}
 .sr .with-tray .hint{display:none}
 .sr .game.with-tray .pitch{bottom:calc(var(--bench) + var(--controls) + 6px);top:24%}
-.sr .subs{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:var(--controls);height:var(--bench);width:min(720px,96%);background:#201c32dd;border:1px solid #fff4;box-shadow:0 4px 0 #30213555;border-radius:14px;padding:3px 8px 7px;color:#fff8e4}
+.sr .subs{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:var(--controls);width:min(720px,96%);background:#201c32dd;border:1px solid #fff4;box-shadow:0 4px 0 #30213555;border-radius:14px;padding:3px 8px 7px;color:#fff8e4}
 .sr .bench-head,.sr .cards,.sr .bench{display:flex;align-items:center;gap:7px}
 .sr .bench-head{height:30px;font-size:13px}
 .sr .bench-head b{margin-right:auto;padding-left:4px}
 .sr .bench-head button{font-size:12px;min-height:26px;padding:2px 6px;background:#ffffff19;border-radius:6px}
-.sr .cards{height:calc(100% - 30px);overflow:auto hidden;scrollbar-width:thin;overscroll-behavior:contain}
-.sr .bench{position:relative;flex:none;background:#464467;color:white;min-height:0;height:100%;border:1px solid #ffffff38;padding:3px 9px 3px 3px;cursor:grab;touch-action:pan-x;user-select:none;-webkit-touch-callout:none;font-size:14px;line-height:1.2}
-.sr .bench img{height:100%;aspect-ratio:1;object-fit:cover;object-position:top;border-radius:7px;pointer-events:none}
+.sr .cards{overflow:auto hidden;scrollbar-width:thin;overscroll-behavior:contain}
+.sr .bench{position:relative;flex:none;background:#464467;color:white;min-height:70px;border:1px solid #ffffff38;padding:3px 9px 3px 3px;cursor:grab;touch-action:pan-x;user-select:none;-webkit-touch-callout:none;font-size:14px;line-height:1.2}
+.sr .bench img{height:52px;aspect-ratio:1;object-fit:cover;object-position:top;border-radius:7px;pointer-events:none}
 .sr .bench span{display:grid;text-align:left}
 .sr .bench small{color:#ffe4a0;font-size:11px}
 .sr .bench .plan-abilities{font-size:11px;line-height:1.15;gap:1px 6px;margin-top:2px}
 .sr .bench .plan-abilities>span{display:inline}
 .sr .bench.ghost .plan-abilities{display:none}
 .sr .bench.marked{outline:2px solid #ffda82;outline-offset:-3px;background:#654e47}
-.sr .bench.ghost{position:fixed;width:92px;height:58px;flex-direction:row;z-index:70}
+.sr .bench.ghost{position:fixed;width:92px;min-height:0;height:58px;flex-direction:row;z-index:70}
 @media(max-aspect-ratio:1/1){
  .sr .game.with-tray .pitch{top:17%}
  .sr .with-tray .side b:first-child{top:32dvh}
@@ -193,17 +193,18 @@ body:has(#campaign-root){overflow:hidden}
  .sr .bench-head button{padding:2px 4px;font-size:11px}
 }
 @media(max-height:620px){
- .sr .with-tray{--bench:82px;--controls:58px}
+ .sr .with-tray{--bench:119px;--controls:58px}
  .sr .bench-head{height:25px}
  .sr .bench-head button{min-height:21px}
- .sr .cards{height:calc(100% - 24px)}
+
  .sr .piece span{font-size:10px}
 }
 @media(max-height:480px) and (orientation:landscape){
  .sr .game.with-tray .pitch{inset:22% 24% 15% 3%}
  .sr .subs{width:21%;height:68%;left:auto;right:1%;transform:none;bottom:15%}
- .sr .cards{flex-direction:column;overflow:auto}
- .sr .bench{height:49px;touch-action:pan-y;width:100%}
+ .sr .cards{height:calc(100% - 25px);flex-direction:column;overflow:auto}
+ .sr .bench{min-height:49px;touch-action:pan-y;width:100%}
+ .sr .bench img{height:40px}
  .sr .bench-head b,.sr .bench-head [data-a="tray"],.sr .bench .plan-abilities{display:none}
 }
 
