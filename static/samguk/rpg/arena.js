@@ -1,5 +1,5 @@
-import {battalion,strength} from './soldiers.js?v=5'
-import {officer,detail} from './officers.js?v=5'
+import {battalion,strength} from './soldiers.js?v=6'
+import {officer,detail,verticalOfficer} from './officers.js?v=6'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -222,7 +222,9 @@ export function portrait(canvas,g,enemy,role){
  const old=ctx;ctx=canvas.getContext('2d')
  ctx.setTransform(detail,0,0,detail,0,0)
  ctx.clearRect(0,0,68,52)
- general(34,47,g,enemy,.5,0,0,0,false,role);ctx=old
+ if(matchMedia('(max-aspect-ratio: 1/1)').matches)verticalOfficer(ctx,g,enemy,role)
+ else general(34,47,g,enemy,.5,0,0,0,false,role)
+ ctx=old
 }
 let density=1
 function camera(host,mode,time){
