@@ -408,6 +408,18 @@ body:has(#campaign-root){overflow:hidden}
 .sr .village .standard{bottom:102px}
 .sr .village .plot strong{font-size:max(12px,.85em)}
 .sr .village .stockbar button{min-height:37px}
+@media(max-width:960px),(max-height:540px){
+ .sr .village .stockbar{display:grid;grid-template-columns:repeat(3,1fr);gap:0;width:min(84%,306px);padding:0 4px;background:#282439f2;border:1px solid #f6cf86b0;border-radius:12px;box-shadow:0 2px 0 #21152c80}
+ .sr .village .stockbar button{position:relative;background:none;box-shadow:none;border:0;padding:0 0 4px;font-size:12px;font-variant-numeric:tabular-nums;min-height:36px}
+ .sr .stockbar .stock-cap{display:none}
+ .sr .stockbar button::after{content:"";position:absolute;bottom:5px;left:10%;width:80%;height:2px;border-radius:2px;background:linear-gradient(to right,#ffdd84 var(--stock-fill),#ffffff30 var(--stock-fill))}
+}
+@media(max-width:960px) and (min-height:541px){
+ .sr .village .stockbar{top:calc(max(var(--edge),env(safe-area-inset-top)) + 63px)}
+}
+@media(max-width:650px) and (max-height:540px) and (orientation:landscape){
+ .sr .village .stockbar{top:52px}
+}
 .sr .village .plot[data-a=site][data-v="3"] strong{color:#ffefbc}
 .sr .help-entry{display:flex;align-items:center;justify-content:center;gap:7px}
 .sr .manual section{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}

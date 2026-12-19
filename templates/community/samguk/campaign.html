@@ -1,6 +1,6 @@
 {% extends shell %}{% load static %}
 {% block extra_css %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'samguk/rpg/rpg.css' %}?v=10">
+<link rel="stylesheet" href="{% static 'samguk/rpg/rpg.css' %}?v=11">
 {% if data.world %}<link rel="stylesheet" href="{% static 'samguk/rpg/world.css' %}?v=2">{% endif %}
 {% endblock %}
 {% block content %}
@@ -12,5 +12,5 @@
 </div>
 {% endblock %}
 {% block script %}{{ block.super }}
-<script src="{% static 'samguk/rpg/rpg.js' %}?v=12" defer></script>
+<script src="{% static 'samguk/rpg/rpg.js' %}?v=13" defer></script>
 {% endblock %}

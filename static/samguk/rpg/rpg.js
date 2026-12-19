@@ -278,7 +278,7 @@ function villageHud(){
  <div class="top">
  ${btn('profiles','<small>'+eco.settlements[e.level[4]-1]+' · '+e.level[4]+'단계</small><strong>'+(account?.fort?.()?.name||homeNames[profile])+' ﹀</strong>','','glass title')}
  <div class="quick">${btn('site','군량 <b data-grain>'+e.grain+'</b>',3,'glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div></div>
- <div class="stockbar">${eco.kinds.map((k,i)=>btn('site',k+' <b data-stock="'+i+'"></b>',i,'glass')).join('')}</div>
+ <div class="stockbar">${eco.kinds.map((k,i)=>btn('site',k+' <b data-stock="'+i+'"></b><b class="stock-cap">/'+(eco.capacity(e,i)*100).toLocaleString('ko-KR')+'</b>',i,'glass')).join('')}</div>
  ${eco.names.map((name,i)=>`<button class="plot ${movePlot===i?'relocate':''}" data-a="site" data-v="${i}"><span>${name} <small>${e.level[i]}단계</small></span><strong data-status="${i}"></strong></button>`).join('')}
  ${movePlot>=0?
   '<div class="village-nav relocating"><span>'+eco.names[movePlot]+' · 맞바꿀 건물을 눌러요.</span>'+btn('cancelPlot','취소','','glass')+'</div>':
@@ -295,7 +295,14 @@ function updateCamp(){
  for(let i=0;i<4;i++){
   const label=$('[data-status="'+i+'"]'),stock=$('[data-stock="'+i+'"]')
   const left=eco.remaining(e,i,now),scale=i===3?1:100,cap=eco.capacity(e,i)*scale
-  if(stock)stock.textContent=e.stock[i]*scale+'/'+cap
+  if(stock){
+   const amount=(e.stock[i]*scale).toLocaleString('ko-KR')
+   if(stock.textContent!==amount){
+    stock.textContent=amount
+    stock.parentElement.style.setProperty('--stock-fill',100*e.stock[i]*scale/cap+'%')
+    stock.parentElement.setAttribute('aria-label',eco.kinds[i]+' '+amount+'명, 정원 '+cap.toLocaleString('ko-KR')+'명')
+   }
+  }
   if(label){
    label.textContent=i===3?(e.stock[i]?'수확 +'+e.stock[i]:'생산 중'):left?'충원 '+left+'초':'정원 도달'
    label.style.setProperty('--fill',100*(left?1-left*1000/eco.period(e,i):1)+'%')
