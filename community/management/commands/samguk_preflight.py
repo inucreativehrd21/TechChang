@@ -12,7 +12,9 @@ from common.game_controls import enabled, snapshot_scope
 from community.models import (SamgukCampaign, SamgukCampaignEntry, SamgukFort,
                               SamgukGateRun, SamgukSiege)
 from community.samguk_campaign import world_enabled
-from community.samguk_campaign_battle import OFFICERS, START, STAGES, MISSIONS, STYLES
+from community.samguk_campaign_battle import OFFICERS, START, STAGES, MISSIONS, STYLES, UNITS
+from community.samguk_story import CHAPTERS
+from community.samguk_legends import HIDDEN
 
 MODELS = (SamgukCampaign, SamgukCampaignEntry, SamgukFort, SamgukSiege, SamgukGateRun)
 REQUIRED = {('community','0064_samguk_campaign'), ('community','0065_samguk_world'), ('community','0066_samgukfort_custom_name'),
@@ -43,8 +45,9 @@ class Command(BaseCommand):
                 files.add((path.parent / module).resolve())
         files.update(folder / 'sounds' / (clip+'.wav') for clip in
                      'clash0 clash1 clash2 impact0 impact1 impact2 hoof0 hoof1 hoof2 loose sweep drop'.split())
-        files.update(source / 'samguk/officer' / (g['art']+'.webp') for g in OFFICERS.values()
-                     if not g['art'].startswith('_common'))
+        files.update(folder / 'story' / f'ch{i:02}.json' for i in range(1,21))
+        files.update(source / 'samguk/officer' / size / (g['art']+'.webp')
+                     for g in UNITS.values() for size in ('','160'))
         problems = []
         for path in sorted(files):
             if not path.is_relative_to(source):
@@ -57,10 +60,10 @@ class Command(BaseCommand):
                 target = Path(settings.STATIC_ROOT) / name
                 if not target.is_file() or path.read_bytes()!=target.read_bytes():
                     problems.append(f'수집본 누락 또는 불일치 {name}')
-        if len(OFFICERS)!=302 or not set(START)<=OFFICERS.keys() or len(START)!=3:
+        if len(OFFICERS)!=302+len(HIDDEN) or not set(START)<=OFFICERS.keys() or len(START)!=3:
             problems.append('초기 장수 또는 도감 구성을 확인해 주세요.')
-        if not len(STAGES)==len(MISSIONS)==len(STYLES)==20:
-            problems.append('20개 전투의 임무와 일기토 규칙이 일치하지 않아요.')
+        if not len(STAGES)==len(MISSIONS)==len(STYLES)==10*len(CHAPTERS)==200:
+            problems.append('장별 전투와 임무, 일기토 규칙의 개수가 일치하지 않아요.')
         try:
             codes = json.loads((folder/'catalog.json').read_text(encoding='utf-8'))['codes']
             if len(codes)!=len(OFFICERS) or set(codes)!=OFFICERS.keys():
@@ -83,14 +86,15 @@ class Command(BaseCommand):
                             problems.append(f'열 누락 {table}.{field.column}')
             if not missing:
                 with snapshot_scope():
-                    flags = {k:enabled(k) for k in ('SAMGUK_ENABLED','SAMGUK_CAMPAIGN_ENABLED','SAMGUK_WORLD_ENABLED')}
+                    flags = {k:enabled(k) for k in ('SAMGUK_ENABLED','SAMGUK_CAMPAIGN_ENABLED','SAMGUK_WORLD_ENABLED',
+                                                    'SAMGUK_CHAPTER_LIMIT','SAMGUK_BATTLE_V8')}
                     self.stdout.write(' · '.join(k+'='+str(int(v)) for k,v in flags.items()))
                     self.stdout.write('천하도 접근 가능' if world_enabled() else '천하도 비공개')
                     if options['private'] and (flags['SAMGUK_CAMPAIGN_ENABLED'] or flags['SAMGUK_WORLD_ENABLED']):
                         problems.append('전역 또는 천하도 공개 스위치가 켜져 있어요.')
         if problems:
             raise CommandError('\n'.join(problems))
-        self.stdout.write(self.style.SUCCESS(f'전투 20개, 장수 302명, 정적 파일 {len(files)}개 점검 완료'))
+        self.stdout.write(self.style.SUCCESS(f'전투 {len(STAGES)}개, 장수 {len(OFFICERS)}명, 정적 파일 {len(files)}개 점검 완료'))
         if not options['database']:
             self.stdout.write('DB와 공개 상태 검사는 생략했어요.')
         if not options['collected']:

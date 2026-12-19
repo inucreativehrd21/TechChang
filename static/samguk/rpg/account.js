@@ -13,7 +13,8 @@ export async function connect(url,d){
   if(response.redirected||!response.headers.get('content-type')?.includes('application/json'))throw Error('로그인을 다시 확인해 주세요.')
   const data=await response.json()
   if(op==='feedback'&&[400,429].includes(response.status))throw Object.assign(Error(data.error),{feedback:true})
-  if(op==='world'&&response.status===400)throw Object.assign(Error(data.error),{world:true})
+   if(op==='side'&&response.status===400)throw Object.assign(Error(data.error),{side:true})
+   if(op==='world'&&response.status===400)throw Object.assign(Error(data.error),{world:true})
   if(!response.ok)throw Error(data.error||'새로고침해 주세요.')
   revision=data.revision
   offset=data.now-Date.now()
@@ -31,7 +32,7 @@ export async function connect(url,d){
   const snapshot=op==='sync'?undefined:JSON.parse(JSON.stringify(plan()))
   const next=chain.then(()=>send(op,value,snapshot))
   chain=next.catch(error=>{
-   if(stale||error.world||error.feedback)return
+   if(stale||error.world||error.feedback||error.side)return
    stale=true
    const pop=document.querySelector('#pop')
    pop.className=''

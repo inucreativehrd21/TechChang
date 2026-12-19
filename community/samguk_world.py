@@ -8,7 +8,7 @@ from django.db.models import Q, Sum, F
 
 from . import samguk, samguk_social as social
 from .models import SamgukCampaign, SamgukFort as Fort, SamgukSiege as Siege, SamgukFriend, SamgukGateRun as Gate
-from .samguk_campaign import Conflict, KINDS, grow, require
+from .samguk_campaign import Conflict, KINDS, engine, grow, require
 from .samguk_campaign_battle import OFFICERS, START, CONTESTS, commander, corps_role, siege
 
 NAMES = ('청하성', '운계성', '도원성', '월영성', '강릉성', '백운성', '소하성', '장림성')
@@ -267,7 +267,7 @@ def map_data(me, s, now, zone):
 def fort_battle(attack, defense, style, attacker, defender):
     # On exact ties the daily priority belongs to a fort, not to the attacker.
     tie_first = (int(attacker.pk > defender.pk) if attacker else 0) ^ (style % 2)
-    return siege(attack, defense, style, tie_first=tie_first)
+    return siege(attack, defense, style, tie_first=tie_first, engine=engine())
 
 
 def encounter(me, other, s, v, now):
@@ -284,7 +284,7 @@ def encounter(me, other, s, v, now):
     plan = check_plan(v.get('plan'),s)
     if action in ('training','gate'):
         enemy = dict(team=START, pos=[0,2,4], t=style%3, aim=[-1]*3, captain=None)
-        battle = siege(plan, enemy, style)
+        battle = siege(plan, enemy, style, engine=engine())
         battle['title'] = '훈련 거점'
         if action=='gate':
             check(s['army'] is not None, '영지의 연합에서 먼저 소속을 정해 주세요.')
@@ -297,7 +297,7 @@ def encounter(me, other, s, v, now):
         return battle
     if action=='drill':
         check(me.defense,'먼저 수비대를 등록해 주세요.')
-        return dict(siege(plan, me.defense, style),title='모의 방어',defending=True)
+        return dict(siege(plan, me.defense, style, engine=engine()),title='모의 방어',defending=True)
     check(other.defense and integer(v.get('version'))==other.version,
           '수비대가 바뀌었어요. 다시 정찰해 주세요.')
     if action=='spar':

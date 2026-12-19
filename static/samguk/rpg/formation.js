@@ -2,7 +2,7 @@ import {strength} from './soldiers.js?v=10'
 
 // Round the displayed troops on either side of each hit, never the damage itself.
 // Keep the saved report untouched so a replay can start or seek at any round.
-export function troopFrames(frames){
+export function troopFrames(frames,version){
  const maximum=frames[0].hp
  return frames.map((frame,i)=>{
   if(!i)return frame
@@ -10,7 +10,7 @@ export function troopFrames(frames){
   const hits=frame.hits.map(hit=>{
    const j=hit.dst,before=hp[j]
    hp[j]=Math.max(0,before-hit.damage)
-   const fallen=100*(strength(before,maximum[j])-strength(hp[j],maximum[j]))
+   const fallen=version===8?before-hp[j]:100*(strength(before,maximum[j])-strength(hp[j],maximum[j]))
    return {...hit,fallen}
   })
   return {...frame,hits}
@@ -19,7 +19,12 @@ export function troopFrames(frames){
 
 const abilities=[['lead','통솔'],['war','무력'],['intl','지력'],['pol','정치']]
 // 원정 전투 규칙(samguk_campaign_battle.py)과 같은 내용이어야 해요.
-const abilityTips={
+const abilityTips=JSON.parse(document.querySelector('#game')?.textContent||'{}').engine===8?{
+ lead:'통솔 1마다 병력이 5명 늘고 지휘 배율과 방어력, 반격 피해가 올라요.',
+ war:'무력이 높으면 창병과 방패병 공격이 강해지고 돌파 첫 합 피해도 늘어요.',
+ intl:'궁병과 교란 공격을 강화하고 지력 차에 따라 적 방어를 최대 절반까지 무시해요.',
+ pol:'방어력이 오르고 병력이 줄어도 공격력을 더 잘 유지해요. 태수의 생산 속도도 높여요.'
+}:{
  lead:'부대 내구가 100 + 통솔이에요. 영지전 선공(통솔+지력)과 지원 장수 피해 감소에도 쓰여요.',
  war:'공격 피해가 무력 4마다 1 올라요. 일기토 대표 장수를 고를 때도 봐요.',
  intl:'공격 피해가 지력 10마다 1 오르고, 20마다 적의 방어를 1 무시해요.',

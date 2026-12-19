@@ -1,0 +1,525 @@
+{
+  "chapter": 1,
+  "title": "황건의 난",
+  "episodes": [
+    {
+      "id": "1-1",
+      "title": "탁현에 모인 사람들",
+      "setting": "184년 · 탁군",
+      "narration": "장각의 봉기 소식이 퍼지자 각지에서 의병이 모였다. 장세평과 소쌍의 후원을 받은 유비도 사람들을 모았다.",
+      "before": [
+        [
+          "liubei",
+          "이 장부를 보게. 어제까진 짚신을 판 돈을 적었는데, 오늘은 함께 가겠다는 사람들 이름으로 꽉 찼네."
+        ],
+        [
+          "zhangfei",
+          "그럼 맨 끝에 내 이름도 좀 크게 써 주시오. 멀리서도 알아보게!"
+        ]
+      ],
+      "win": [
+        [
+          "liubei",
+          "첫 장을 다 채웠군. 이젠 누가 돌아왔는지도 적어야겠어."
+        ],
+        [
+          "guanyu",
+          "붓을 이리 주십시오. 제가 한 사람씩 부르겠습니다."
+        ]
+      ],
+      "loss": [
+        [
+          "liubei",
+          "이름을 적어 둔 게 다행이군. 마을로 돌아가서 아직 오지 않은 이들부터 찾세."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_vanguard",
+          "banner": "황건 선봉",
+          "base": "bocai",
+          "group": "qun"
+        },
+        null,
+        null
+      ],
+      "rival": -1,
+      "mission": "STANDARD",
+      "style": 0,
+      "scale": 100,
+      "scale8": 128
+    },
+    {
+      "id": "1-2",
+      "title": "의병의 첫 행군",
+      "setting": "184년 · 유주",
+      "narration": "유비가 무리를 이끌고 교위 추정의 황건 토벌에 합류했다.",
+      "before": [
+        [
+          "guanyu",
+          "교위 추정의 군기가 보입니다. 우리 깃발은 어디에 세울까요?"
+        ],
+        [
+          "liubei",
+          "저 수레 곁에 세우게. 집을 떠나는 이들이 길을 잃지 않도록."
+        ]
+      ],
+      "win": [
+        [
+          "zhangfei",
+          "한나절을 걸었는데도 저 아이가 우리 깃발만 보고 따라오는군."
+        ],
+        [
+          "liubei",
+          "고향으로 갈 길이 열릴 때까지 저 아이도 우리 식구일세."
+        ]
+      ],
+      "loss": [
+        [
+          "guanyu",
+          "수레가 진흙에 빠졌습니다. 모두 건너기 전에는 이 길을 떠날 수 없습니다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_vanguard",
+          "banner": "황건 선봉",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_flank",
+          "banner": "황건 부장",
+          "base": "zhangliang",
+          "group": "qun"
+        },
+        null
+      ],
+      "rival": -1,
+      "mission": "STANDARD",
+      "style": 1,
+      "scale": 100,
+      "scale8": 128
+    },
+    {
+      "id": "1-3",
+      "title": "노란 천의 약속",
+      "setting": "184년 · 기주, 봉기 직전의 회상",
+      "narration": "태평도는 여러 지역에 서른여섯 방을 조직했다. 거사 계획이 발각되자 장각은 봉기를 앞당겼다.",
+      "before": [
+        [
+          "zhangjiao",
+          "낙양에서 소식이 왔다. 약속한 날을 기다릴 수 없게 됐구나."
+        ],
+        [
+          "zhangjiao",
+          "병든 가족을 업고 나를 찾아온 이들이 이제 머리에 노란 천을 두르고 있다. 그 눈을 어떻게 외면하랴."
+        ]
+      ],
+      "win": [
+        [
+          "liubei",
+          "저 노란 천에 아이 이름이 수놓여 있네."
+        ],
+        [
+          "guanyu",
+          "주인을 찾아 돌려주겠습니다. 이곳에도 누군가를 기다리는 집이 있겠지요."
+        ]
+      ],
+      "loss": [
+        [
+          "zhangjiao",
+          "한 고을에서 잠잠해지면 다음 고을에서 깃발이 오른다. 이 외침은 벌써 내 손을 떠났다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_flank",
+          "banner": "황건 부장",
+          "base": "zhangliang",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        },
+        null
+      ],
+      "rival": 0,
+      "mission": "STANDARD",
+      "style": 2,
+      "scale": 100,
+      "scale8": 128
+    },
+    {
+      "id": "1-4",
+      "title": "장사성의 긴 밤",
+      "setting": "184년 · 영천 장사성",
+      "narration": "주준이 파재에게 패한 뒤 황보숭이 장사성에 들어갔다. 성 밖을 황건군이 에워쌌다.",
+      "before": [
+        [
+          "huangfusong",
+          "밤이 깊었는데 성안의 등불이 하나도 꺼지지 않는군."
+        ],
+        [
+          "huangfusong",
+          "성문을 두드리는 소리가 들리거든 먼저 이름을 물어라. 아직 돌아오지 못한 우리 사람들이 있다."
+        ]
+      ],
+      "win": [
+        [
+          "huangfusong",
+          "마지막 수레가 들어왔다. 이제야 문을 닫을 수 있겠구나."
+        ],
+        [
+          "huangfusong",
+          "성 밖 풀밭이 바람에 기운다. 이 긴 밤도 끝이 보이는군."
+        ]
+      ],
+      "loss": [
+        [
+          "huangfusong",
+          "지붕 위에서까지 북소리가 들리는군. 다들 성안으로 물러나 잠시 숨을 고르자."
+        ]
+      ],
+      "enemy": [
+        "bocai",
+        {
+          "code": "npc_vanguard",
+          "banner": "황건 선봉",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "HOLD",
+      "style": 3,
+      "scale": 74,
+      "scale8": 66
+    },
+    {
+      "id": "1-5",
+      "title": "장사의 새벽",
+      "setting": "184년 · 영천 장사성",
+      "narration": "밤사이 큰바람이 불고 황건군 진영에 불길이 번졌다. 조조의 지원군이 도착해 황보숭·주준과 합류했다.",
+      "before": [
+        [
+          "caocao",
+          "해가 뜨기도 전에 하늘이 붉습니다. 저기가 장사성입니까?"
+        ],
+        [
+          "huangfusong",
+          "그렇소. 어젯밤에는 저 불빛 너머로 성벽조차 보이지 않았지."
+        ]
+      ],
+      "win": [
+        [
+          "caocao",
+          "잿더미 아래에서 군량 장부를 찾았습니다. 절반은 아직 읽을 수 있군요."
+        ],
+        [
+          "huangfusong",
+          "살릴 수 있는 곡식부터 세어 주시오. 이 고을이 다시 겨울을 나야 하니까."
+        ]
+      ],
+      "loss": [
+        [
+          "caocao",
+          "연기가 걷히니 아군 깃발도 보이지 않는군. 흩어진 이들을 다시 모아야겠어."
+        ]
+      ],
+      "enemy": [
+        "bocai",
+        {
+          "code": "npc_defence",
+          "banner": "황건 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 1,
+      "mission": "STANDARD",
+      "style": 0,
+      "scale": 88,
+      "scale8": 94
+    },
+    {
+      "id": "1-6",
+      "title": "양책으로 이어진 길",
+      "setting": "184년 · 영천 양책",
+      "narration": "황보숭과 주준은 장사성 전투에서 물러난 파재의 무리를 양책까지 추격했다.",
+      "before": [
+        [
+          "huangfusong",
+          "장사성에서 놓친 파재의 깃발이 양책에 나타났다."
+        ],
+        [
+          "huangfusong",
+          "길가에 버려진 농기구를 보았느냐? 이 들판이 텅 빈 지 얼마나 되었을까."
+        ]
+      ],
+      "win": [
+        [
+          "huangfusong",
+          "논둑에서 누군가 물길을 다시 트고 있군. 저 소리를 얼마 만에 듣는지 모르겠구나."
+        ]
+      ],
+      "loss": [
+        [
+          "huangfusong",
+          "앞서 나간 소식과 우리가 들은 소식이 다르군. 양책으로 가는 길부터 다시 확인하자."
+        ]
+      ],
+      "enemy": [
+        "bocai",
+        {
+          "code": "npc_flank",
+          "banner": "황건 부장",
+          "base": "zhangliang",
+          "group": "qun"
+        },
+        {
+          "code": "npc_vanguard",
+          "banner": "황건 선봉",
+          "base": "bocai",
+          "group": "qun"
+        }
+      ],
+      "rival": 2,
+      "mission": "CHASE",
+      "style": 1,
+      "scale": 88,
+      "scale8": 87
+    },
+    {
+      "id": "1-7",
+      "title": "빈 안장의 귀환",
+      "setting": "184년 · 여남 서화",
+      "narration": "주준을 따라 종군한 손견은 서화에서 부상으로 말에서 떨어졌다. 《오서》에는 돌아온 말이 병사들을 손견에게 이끌었다고 전한다.",
+      "before": [
+        [
+          "sunjian",
+          "저 말이 보이느냐? 고향에서부터 내 곁을 떠나지 않은 녀석이지."
+        ],
+        [
+          "sunjian",
+          "오늘따라 자꾸 뒤를 돌아보는구나. 내가 너무 멀리 온 모양이다."
+        ]
+      ],
+      "win": [
+        [
+          "sunjian",
+          "눈을 뜨니 풀 냄새가 났다. 그리고 익숙한 울음소리가 들렸지."
+        ],
+        [
+          "sunjian",
+          "나를 찾으러 돌아온 게 너였구나. 오늘은 내가 네 고삐를 잡고 걸으마."
+        ]
+      ],
+      "loss": [
+        [
+          "sunjian",
+          "……내 목소리가 들리면 한 번만 더 울어 다오. 그 소리라면 우리 사람들이 알아들을 거다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_wan",
+          "banner": "완성 잔군",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_defence",
+          "banner": "황건 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 1,
+      "mission": "ESCORT",
+      "style": 2,
+      "scale": 80,
+      "scale8": 91
+    },
+    {
+      "id": "1-8",
+      "title": "창정의 나루",
+      "setting": "184년 · 동군 창정",
+      "narration": "동군으로 진군한 황보숭이 창정에서 황건군의 복기를 붙잡았다. 이어 기주로 향하라는 조서가 도착했다.",
+      "before": [
+        [
+          "huangfusong",
+          "나루에 배는 많은데 사공은 한 명도 없군."
+        ],
+        [
+          "huangfusong",
+          "복기의 무리가 물러가면 이 강에서 가장 먼저 무엇이 건너올지 궁금하구나."
+        ]
+      ],
+      "win": [
+        [
+          "huangfusong",
+          "첫 배에 실린 건 조정의 문서 한 통이었다. 다음 행선지는 광종이란다."
+        ]
+      ],
+      "loss": [
+        [
+          "huangfusong",
+          "배가 모두 맞은편 기슭으로 떠났다. 여기서 멈추고 뒤따르던 사람들을 기다리자."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_river",
+          "banner": "나루 수비장",
+          "base": "zhangliang",
+          "group": "qun"
+        },
+        {
+          "code": "npc_vanguard",
+          "banner": "황건 선봉",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 2,
+      "mission": "VANGUARD",
+      "style": 0,
+      "scale": 104,
+      "scale8": 93
+    },
+    {
+      "id": "1-9",
+      "title": "광종의 새벽",
+      "setting": "184년 · 기주 광종",
+      "narration": "황보숭은 장량과 맞서 처음에는 이기지 못했다. 군사를 쉬게 한 뒤 새벽부터 다시 싸웠고, 장각은 이미 병으로 숨진 뒤였다.",
+      "before": [
+        [
+          "huangfusong",
+          "어제는 우리보다 저쪽이 더 오래 버텼다. 오늘 밤은 병사들을 쉬게 하라."
+        ],
+        [
+          "huangfusong",
+          "광종에서 사람들을 이끄는 이는 장량이다. 장각의 목소리를 들었다는 자는 오래전부터 없었지."
+        ]
+      ],
+      "win": [
+        [
+          "huangfusong",
+          "장량의 깃발이 내려갔다. 장각이 이미 세상을 떠났다는 소식도 사실이었군."
+        ],
+        [
+          "huangfusong",
+          "이제 남은 건 하곡양에서 장보가 이끄는 무리다."
+        ]
+      ],
+      "loss": [
+        [
+          "huangfusong",
+          "광종의 문은 여전히 닫혀 있다. 오늘 돌아오는 이들에게 따뜻한 밥 한 그릇씩은 내어 주어라."
+        ]
+      ],
+      "enemy": [
+        "zhangliang",
+        {
+          "code": "npc_defence",
+          "banner": "황건 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_archer",
+          "banner": "황건 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "STANDARD",
+      "style": 3,
+      "scale": 104,
+      "scale8": 113
+    },
+    {
+      "id": "1-10",
+      "title": "마지막 황건",
+      "setting": "184년 · 거록 하곡양",
+      "narration": "황보숭과 거록태수 곽전이 하곡양에서 장보를 격파했다. 장각은 전장에 남은 기억으로 등장한다.",
+      "before": [
+        [
+          "zhangjiao",
+          "내가 꿈꾸던 세상은 말이다…… 아픈 아이를 업고 밤길을 헤매는 사람이 없는 곳이었다.",
+          "회상"
+        ],
+        [
+          "huangfusong",
+          "장각은 떠났지만 장보의 사람들은 아직 그 이름 아래 모여 있다. 저곳이 하곡양이다."
+        ]
+      ],
+      "win": [
+        [
+          "huangfusong",
+          "장보의 깃발이 내려갔다. 전황을 적을 종이는 한 장이면 충분하겠지."
+        ],
+        [
+          "liubei",
+          "하지만 돌아오지 못한 사람들 이름은 한 권에도 다 담을 수 없네. 탁현에서 쓰던 장부를 다시 꺼내 주게."
+        ]
+      ],
+      "loss": [
+        [
+          "huangfusong",
+          "하곡양에서 물러난다. 오늘로 이 싸움이 끝나기를 바랐는데, 아직 할 일이 남았구나."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_flank",
+          "banner": "황건 부장",
+          "base": "zhangliang",
+          "group": "qun"
+        },
+        {
+          "code": "npc_defence",
+          "banner": "황건 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        "zhangbao_yt"
+      ],
+      "rival": 2,
+      "mission": "LAST",
+      "style": 2,
+      "scale": 103,
+      "duelist": 2,
+      "scale8": 98
+    }
+  ]
+}

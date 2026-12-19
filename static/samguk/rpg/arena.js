@@ -1,5 +1,5 @@
 import {battalion,strength} from './soldiers.js?v=10'
-import {officer,detail,verticalOfficer} from './officers.js?v=10'
+import {officer,detail,verticalOfficer} from './officers.js?v=12'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -336,7 +336,7 @@ export function show(host,a,G,n,phase,sound){
    label.style.left=x/W*100+'%';label.style.top=(y+1)/H*100+'%'
    label.style.zIndex=o.walk||o.attack?2:1
    label.hidden=!hp[o.i];label.classList.toggle('fallen',!hp[o.i])
-   label.querySelector('b').textContent=type+' '+(count*100).toLocaleString('ko-KR')
+   label.querySelector('b').textContent=type+' '+(a.version===8?hp[o.i]:count*100).toLocaleString('ko-KR')
    label.querySelector('i').style.width=100*hp[o.i]/a.frames[0].hp[o.i]+'%'
   }
  }

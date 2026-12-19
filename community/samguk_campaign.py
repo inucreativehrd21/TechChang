@@ -12,13 +12,37 @@ from django.utils import timezone
 
 from common.game_controls import enabled
 from common.models import SiteFeedback
-from . import samguk
+from . import samguk, samguk_quests as quests
 from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukCodex, SamgukFriend
-from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight
+from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight as simulate
+from .samguk_story import RAID_STAGE, MISSIONS, LAST, EPISODES
+from .samguk_strategy import ORDERS, permits, preset
+
+REWARDS = (20, 100)
+
+
+def reward_for(n):
+    return REWARDS[n == 0 or MISSIONS[n] == LAST]
+
+
+def engine():
+    return 8 if enabled('SAMGUK_BATTLE_V8') else 7
+
+
+def support_power(guest):
+    if not guest:
+        return 0
+    lead = OFFICERS[guest]['lead']
+    return 3 + (lead/20 if engine()==8 else lead//20)
+
+
+def fight(*args, **kwargs):
+    return simulate(*args, engine=engine(), **kwargs)
+
 
 KINDS = ('창병', '방패병', '궁병')
 CREDITS = (('checkin', 1, 60), ('column', 1, 40), ('column', 2, 40), ('comment', 1, 20))
-POOL = {t: [k for k, g in OFFICERS.items() if g['tier'] == t] for t in range(1, 5)}
+POOL = {t: [k for k, g in OFFICERS.items() if not g.get('hidden') and g['tier'] == t] for t in range(1, 5)}
 
 
 class Conflict(Exception):
@@ -39,7 +63,7 @@ def fresh(user, now):
     seen = []
     for code, date, count in SamgukCodex.objects.filter(user=user).values_list(
             'general', 'first_recruited', 'times_recruited'):
-        if code in OFFICERS:
+        if code in OFFICERS and not OFFICERS[code].get('hidden'):
             seen.append(code)
             if date or count:
                 roster[code] = max(1, count)
@@ -74,7 +98,7 @@ def remember_plan(s, plan):
     team = plan['team']
     require(isinstance(team, list) and len(team) == 3 and all(k in s['owned'] for k in team)
             and len(set(team)) == 3 and (plan['captain'] is None or plan['captain'] in team))
-    for field, choices in [('stage', range(len(STAGES))), ('t', range(3))]:
+    for field, choices in [('stage', range(min(enabled('SAMGUK_CHAPTER_LIMIT'),s['level']//10+1)*10)), ('t', range(3))]:
         require(type(plan[field]) is int and plan[field] in choices)
     for field, choices, length in [('aim', (-1,0,2), 3), ('pos', range(6), 3), ('plots', range(5), 5)]:
         values = plan[field]
@@ -151,7 +175,7 @@ def available_guest(s, user):
         return next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
 
 
-CARD_STAGES = (3, 6, 10, 15, 20)
+CARD_STAGES = (3, 6, 10, 15, 20, 30, 50, 100, 150, 200)
 FEEDBACK_REWARD = 300
 FEEDBACK_LIMIT = 200
 
@@ -190,17 +214,18 @@ def card_reward(s, code):
 def recommend(s, user, raid):
     """Bounded search using the same battle rules and stock as deployment."""
     used = s.get('recommendations', 0)
-    stage = 19 if raid else s['stage']
+    stage = RAID_STAGE if raid else s['stage']
     guest = None if raid else available_guest(s, user)
-    support = 3 + OFFICERS[guest]['lead']//20 if guest else 0
+    support = support_power(guest)
     ranks = s.get('ranks', {})
     key = 'raid' if raid else str(stage)
     cache = s.setdefault('suggestions', {})
-    fields = ('team', 'pos', 'aim', 't', 'captain')
+    fields = ('team', 'pos', 'aim', 't', 'captain', 'cast')
+    s.setdefault('cast', 2)
     before = {k: s[k] for k in fields}
     # Only deployable squad counts matter, not individual replacement soldiers.
     stock = [] if raid or stage > s['level'] else [min(3, x//12) for x in s['estate']['stock'][:3]]
-    context = [len(s['owned']), sum(ranks.values()), s.get('cast', 2), support, stock]
+    context = [engine(), len(s['owned']), sum(ranks.values()), s.get('cast', 2), support, stock]
     last = cache.get(key)
     if last and last['context'] == context and before in (last['before'], last['choice']):
         s.update(last['choice'])
@@ -209,6 +234,8 @@ def recommend(s, user, raid):
         return dict(reason='오늘 추천을 모두 사용했어요.')
     def strength(k):
         g = OFFICERS[k]
+        if context[0] == 8:
+            return 2*g['lead']+g['war']+g['intl']+.5*g['pol']+6*g['tier']+10*ranks.get(k,0)
         return g['hp'] + 6*g['damage'] + g['pol']//3 + 18*ranks.get(k, 0)
 
     pool = sorted(s['owned'], key=strength, reverse=True)
@@ -217,11 +244,16 @@ def recommend(s, user, raid):
         for i in range(3):
             teams.append(s['team'][:i]+[k]+s['team'][i+1:])
     best = choice = None
+    routes = ORDERS[stage] if context[0] == 8 and not raid else ()
+    rival = STAGES[stage][2]
+    plans = [preset(route) for route in routes]
 
-    def evaluate(team, pos, aim, tactic, captain):
+    def evaluate(team, pos, aim, tactic, captain, cast=None):
         nonlocal best, choice
-        battle = fight(stage, team, tactic, pos, aim, captain, support=support,
-                       ranks=ranks, cast=s.get('cast', 2))
+        if not permits(routes, tactic, rival, pos, aim, cast or s['cast']):
+            return
+        battle = simulate(stage, team, tactic, pos, aim, captain, support=support, engine=context[0],
+                          ranks=ranks, cast=cast or s['cast'])
         roles = battle['roles'][:3]
         if not raid and stage <= s['level'] and any(
                 s['estate']['stock'][i] < 12*roles.count(kind) for i, kind in enumerate(KINDS)):
@@ -233,11 +265,14 @@ def recommend(s, user, raid):
         score = (damage if raid else battle['win'], damage, -losses, sum(last[:3]), -len(frames))
         if best is None or score > best:
             best = score
-            choice = dict(team=team, pos=pos, aim=aim, t=tactic,
+            choice = dict(team=team, pos=pos, aim=aim, t=tactic, cast=cast or s['cast'],
                           captain=team[captain] if captain >= 0 else None)
 
     evaluate(s['team'], s['pos'], s['aim'], s['t'], s['team'].index(s['captain']) if s['captain'] else -1)
     for team in dict.fromkeys(tuple(t) for t in teams):
+        for pos, aim, cast in plans:
+            for tactic in range(3):
+                evaluate(list(team), pos, aim, tactic, -1, cast)
         for pos in ([0,2,4], [4,0,2], [2,4,0], [1,3,5], [3,1,5], [3,5,1], [0,1,2], [3,4,5]):
             for tactic in range(3):
                 evaluate(list(team), pos, [-1]*3, tactic, -1)
@@ -245,7 +280,21 @@ def recommend(s, user, raid):
         return dict(reason='출전할 병력이 부족해요. 충원 후 다시 시도해 주세요.')
     for captain in range(3):
         for lane in (-1, 0, 2):
-            evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain)
+            evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain, choice['cast'])
+    if context[0] == 8 and not raid and not best[0]:
+        # Concentrate fire and rotate the formation if the regular search found no win.
+        from itertools import permutations
+        for team in permutations(pool[:5],3):
+            for pos, aim, cast in plans:
+                for lanes in (aim, [0]*3, [2]*3, [0,2,0]):
+                    evaluate(list(team),pos,lanes,(rival+2)%3,-1,cast)
+            for pos in ([0,2,4], [3,4,5], [1,3,5], [0,1,2], [0,1,3], [0,1,5]):
+                for lane in (0,2,-1):
+                    evaluate(list(team),pos,[lane]*3,(STAGES[stage][2]+2)%3,-1,1)
+                if pos[1]==1:
+                    evaluate(list(team),pos,[2]*3,(STAGES[stage][2]+2)%3,-1,2)
+            if best[0]:
+                break
     changed = before != choice
     charge = changed and not (last and choice == last['choice'])
     cache[key] = dict(context=context, before=before, choice=choice)
@@ -255,6 +304,8 @@ def recommend(s, user, raid):
 
 def deploy(s, user):
     n = s['stage']
+    if engine() == 8:
+        require(permits(ORDERS[n], s['t'], STAGES[n][2], s['pos'], s['aim'], s.get('cast', 2)))
     practice = n > s['level']
     captain = s['team'].index(s['captain']) if s['captain'] else -1
     guest = available_guest(s, user)
@@ -262,7 +313,7 @@ def deploy(s, user):
         s['guest'] = None
         if guest:
             s['aided'] = s['day']
-    power = 3+OFFICERS[guest]['lead']//20 if guest else 0
+    power = support_power(guest)
     a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power,
               ranks=s.get('ranks'), cast=s.get('cast', 2))
     a['guest'] = guest
@@ -279,21 +330,26 @@ def deploy(s, user):
     a['report'] = dict(practice=practice, lost=lost, support=support)
     reward = 0
     if a['win'] and n == s['level']:
-        reward = 100 if n in (0,9,19) else 20
+        reward = reward_for(n)
         s['points'] += reward
         s['level'] += 1
-        if n == 9:
+        if MISSIONS[n] == LAST and n//10 == 0:
             s['boss'] = a
-        if n == 19:
+        if MISSIONS[n] == LAST and n//10 == 1:
             s['finale'] = a
     for k in a['ids']:
         if k in OFFICERS and k not in s['seen']:
             s['seen'].append(k)
     for part in (3, 4 if a['win'] else 5):
+        for line in EPISODES[n][('before','win','loss')[part-3]]:
+            if line[0] not in s['seen']:
+                s['seen'].append(line[0])
         key = f'{n}-{part}'
         if key not in s['scenes']:
             s['scenes'].append(key)
     s['logs'] = [a, *s['logs'][:19]]
+    if not practice:
+        quests.advance(s, a)
     return dict(stage=n, reward=reward, win=a['win'], practice=practice)
 
 
@@ -309,7 +365,7 @@ def season_status(s):
 def raid(s):
     require(s.get('army') is not None and s.get('raidDay')!=s['day'])
     captain = s['team'].index(s['captain']) if s['captain'] else -1
-    battle = fight(19,s['team'],s['t'],s['pos'],s['aim'],captain,
+    battle = fight(RAID_STAGE,s['team'],s['t'],s['pos'],s['aim'],captain,
                    ranks=s.get('ranks'), cast=s.get('cast', 2))
     first,last = battle['frames'][0],battle['frames'][-1]
     damage = sum(first['hp'][3:])-sum(last['hp'][3:])
@@ -322,6 +378,8 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op in ('legend','side','rumor'):
+        return quests.action(s, op, value, engine())
     if op == 'feedback':
         return feedback(s, user, value)
     if op == 'card':
@@ -438,22 +496,43 @@ def execute(user, data):
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
     grow(s['estate'], now)
     result = {}
-    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade', 'breakthrough'):
+    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade', 'breakthrough', 'legend'):
         fort = world.ensure(row)
-    if op == 'world':
+    if op == 'sync':
+        previous = (len(s['owned']), 'legends' in s, s['stage'])
+        quests.sync(s, user)
+        s['stage'] = min(s['stage'], enabled('SAMGUK_CHAPTER_LIMIT')*10-1, (s['level']//10+1)*10-1)
+        if previous != (len(s['owned']), True, s['stage']):
+            row.save(update_fields=['state'])
+    if op == 'final':
+        key = data.get('value')
+        require(isinstance(key,str) and key in s.get('finals',{}))
+        result = dict(replay=row.entries.get(pk=s['finals'][key], action='fight').result['replay'])
+    elif op == 'world':
         result = world.command(row, fort, other, data, stamp)
     elif op != 'sync':
         if type(data.get('revision')) is not int or data['revision'] != row.revision:
             raise Conflict
         remember_plan(s, data.get('plan'))
+        if 'legends' not in s:
+            quests.sync(s,user)
         before = s['points']
         result = command(s, op, data.get('value'), ready, now, user)
+        if op != 'plan':
+            quests.advance(s)
         row.revision += 1
+        final = op == 'fight' and result['reward'] and MISSIONS[s['stage']] == LAST
+        if final:
+            result['replay'] = s['logs'][0]
         row.save(update_fields=['state','revision','updated_at'])
         if op != 'plan':
-            row.entries.create(revision=row.revision, action=op, balance=s['points'],
+            entry = row.entries.create(revision=row.revision, action=op, balance=s['points'],
                                delta=s['points']-before, result=result)
-    if world and op in ('sync','draw','redeem','upgrade','breakthrough'):
+            if final:
+                s.setdefault('finals', {})[str(s['stage']//10+1)] = entry.pk
+                row.save(update_fields=['state'])
+                result.pop('replay')
+    if world and op in ('sync','draw','redeem','upgrade','breakthrough','legend'):
         world.refresh(fort, s)
         result['fort'] = world.summary(fort, s)
     if op in ('sync','join','raid','prize'):

@@ -26,7 +26,8 @@ def home(request):
         'shell': 'base_mobile.html' if getattr(request, 'is_mobile', False) else 'base.html',
         'data': dict(**rules.client_rules(), roster=rules.OFFICERS, stages=rules.STAGES, team=rules.START,
                      tactics=rules.TACTICS, match=rules.MATCH, miss=rules.MISMATCH,
-                     world=campaign.world_enabled(), cardStages=campaign.CARD_STAGES,
+                     quests=campaign.quests.catalog(), chapterLimit=enabled('SAMGUK_CHAPTER_LIMIT'), engine=campaign.engine(),
+                     rewards=campaign.REWARDS, world=campaign.world_enabled(), cardStages=campaign.CARD_STAGES,
                      feedbackReward=campaign.FEEDBACK_REWARD, feedbackLimit=campaign.FEEDBACK_LIMIT,
                      account=reverse('community:samguk_campaign_command'))
     })

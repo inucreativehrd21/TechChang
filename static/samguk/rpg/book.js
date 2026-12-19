@@ -20,19 +20,33 @@ const legends={
  lubu:['적토의 그림자','세상이 나를 뭐라 부르든 너는 내 발걸음을 알아듣는구나.'],
  yuanshao:['사세삼공','가문의 이름만으로 천하를 품을 수 있을까.']
 }
-import {chapters} from './chronicle.js?v=5'
+const chapters=[]
+const loads=new Map()
+async function loadChapter(n){
+ if(!loads.has(n)){
+  const url=new URL('./story/ch'+String(n+1).padStart(2,'0')+'.json?v=20261219b',import.meta.url)
+  loads.set(n,fetch(url).then(r=>{
+   if(!r.ok)throw Error()
+   return r.json()
+  }).then(data=>{
+   data.episodes.forEach((e,i)=>{chapters[n*10+i]=[e.title,e.setting,e.narration,e.before,e.win,e.loss]})
+  }).catch(error=>{loads.delete(n);throw error}))
+ }
+ return loads.get(n)
+}
 
-export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bonds=[],missions=[]}){
+export function createBook({cfg,G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bonds=[],missions=[]}){
  const {groups,tiers,eras,skills,duplicates}=meta
  const ids=Object.keys(G).sort((a,b)=>G[a].no-G[b].no)
  if(ids.length!==meta.codes.length||ids.some((k,i)=>k!==meta.codes[i]))console.warn('도감 목록과 장수 데이터가 달라요.')
- chapters.forEach(([title],i)=>{S[i][0]=title})
+ const hints={}
+ for(const quest of Object.values(cfg.quests))for(const k of quest.codes)hints[k]=quest.steps[0].text
  const f={q:'',state:'all',group:'',tier:'',spec:'',role:'',era:''}
  const el=s=>pop.querySelector(s)
  const number=k=>String(G[k].no).padStart(3,'0')
  const owned=k=>d.owned.includes(k)
  const appeared=k=>d.scenes.some(key=>{const [i,p]=key.split('-');return chapters[i]?.[p]?.some(([code])=>code===k)})
- const state=k=>owned(k)?'got':d.seen.includes(k)||appeared(k)?'met':'locked'
+ const state=k=>owned(k)?'got':G[k].hidden?'locked':d.seen.includes(k)||appeared(k)?'met':'locked'
  const names={got:'등용',met:'발견',locked:'미발견'}
  const known=k=>state(k)!=='locked'
  const label=k=>groups[G[k].group]+' · '+G[k].hanja
@@ -51,7 +65,7 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bon
   for(const k of keys)if(k&&G[k]&&!k.startsWith("npc_")&&!d.seen.includes(k))d.seen.push(k)
  }
  function record(a){
-  if(a.raid!==undefined)return
+  if(a.side||a.raid!==undefined)return
   meet(...a.ids)
   for(const n of [3,a.win?4:5]){
    const key=a.stage+'-'+n
@@ -69,14 +83,25 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bon
   el('button')?.focus({preventScroll:true})
  }
  const action=(a,label,cls='')=>'<button class="'+cls+'" data-book="'+a+'">'+label+'</button>'
- function story(i,part,done){
+ async function story(i,part,done){
+  open('chronicle','<p role="status">이야기를 불러오고 있어요.</p>'+btn('close','닫기'))
+  const loading=el('p')
+  try{await loadChapter(Math.floor(i/10))}
+  catch{
+   if(pop.open&&loading.isConnected){
+    open('chronicle','<p>이야기를 불러오지 못했어요.</p>'+action('retry','다시 시도')+btn('close','닫기'))
+    el('[data-book=retry]').onclick=()=>story(i,part,done)
+   }
+   return
+  }
+  if(!pop.open||!loading.isConnected)return
   const chapter=chapters[i],lines=chapter[part]
   let index=0
   function page(){
    const [k,line,aside]=lines[index],last=index===lines.length-1
    meet(k);save()
    open('chronicle',`
-    <div class="chapter-top"><b>${i<10?'황건의 난':'동탁 토벌'}　${Math.floor(i/10)+1}-${i%10+1}　${['전투 전','승전','패전'][part-3]}</b>
+    <div class="chapter-top"><b>${cfg.chapters[Math.floor(i/10)]}　${Math.floor(i/10)+1}-${i%10+1}　${['전투 전','승전','패전'][part-3]}</b>
     ${action('finish',done?(part===3?'바로 출전':'건너뛰기'):'목록')}</div>
     <div class="scene-main">
      <figure><img src="${art(k)}" alt="${G[k].name}"></figure>
@@ -123,8 +148,13 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bon
  }
  function archive(){
   open('book',header('archive')+'<p class="sub">출전한 전투의 이야기를 다시 읽을 수 있어요. 전투 편성은 게임에 맞춰 각색했어요.</p>'+
-   chapters.map(([title,where],i)=>`<section class="archive-row"><div><small>${Math.floor(i/10)+1}-${i%10+1} · ${where}</small><br><b>${title}</b></div><div>${[3,4,5].map(p=>d.scenes.includes(i+'-'+p)?action(i+'-'+p,['전투 전','승전','패전'][p-3],'soft'):'').join('')||'미개방'}</div></section>`).join('')+
-   '<p class="sub">사료　《후한서》 권71 황보숭·주준열전, 《삼국지》 권1 무제기, 권6 동탁전, 권32 선주전과 권46 손파로토역전 및 주석</p>')
+   cfg.chapters.slice(0,cfg.chapterLimit).map((title,n)=>
+    '<details class="story-list" '+(n===Math.floor(d.stage/10)?'open':'')+'><summary>'+(n+1)+'장　'+title+'</summary>'+
+    S.slice(n*10,n*10+10).map(([name],j)=>{
+     const i=n*10+j
+     const links=[3,4,5].map(p=>d.scenes.includes(i+'-'+p)?action(i+'-'+p,['전투 전','승전','패전'][p-3],'soft'):'').join('')
+     return '<section class="archive-row"><b>'+(j+1)+'　'+name+'</b><div>'+(links||'미개방')+'</div></section>'
+    }).join('')+'</details>').join(''))
   tabs()
   for(const b of pop.querySelectorAll('.archive-row button'))b.onclick=()=>story(...b.dataset.book.split('-').map(Number))
  }
@@ -164,8 +194,8 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bon
    el('.found-count').textContent=matches.length+'명 · 등용하면 능력치와 열전이 열려요.'
    el('.book-grid').innerHTML=matches.map(k=>{
     const g=G[k],s=state(k)
-    return `<button class="officer-card ${s} ${s==='got'?'grade'+g.tier:''}" data-id="${k}" ${s==='locked'?'disabled':''}><img loading="lazy" alt="" src="${art(known(k)?k:null,true)}">
-      <small>${groups[g.group]} · ${number(k)}</small><b>${known(k)?g.name:'???'}</b><span>${'★'.repeat(g.tier)}</span><small>${names[s]}</small></button>`
+    return `<button class="officer-card ${s} ${s==='got'?'grade'+g.tier:''}" data-id="${k}" ${s==='locked'?'disabled':''}><img loading="lazy" alt="" src="${art(known(k)||g.hidden?k:null,true)}">
+      <small>${groups[g.group]} · ${number(k)}</small><b>${known(k)?g.name:'???'}</b><span>${'★'.repeat(g.tier)}</span><small>${g.hidden&&!owned(k)?hints[k]:names[s]}</small></button>`
    }).join('')||'<p>조건에 맞는 장수가 없어요.</p>'
   }
   el('input').value=f.q

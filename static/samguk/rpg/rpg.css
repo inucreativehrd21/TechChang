@@ -370,7 +370,7 @@ body:has(#campaign-root){overflow:hidden}
 .sr .art-cut[hidden]{display:none}
 .sr .art-cut.hostile{background:linear-gradient(112deg,#ab4230,#371828 62%)}
 .sr .art-cut img{width:36%;height:100%;object-fit:cover;object-position:50% 22%;mask-image:linear-gradient(105deg,black 75%,transparent);border:0;border-radius:0}
-.sr .art-cut>div{width:64%;padding:0 3% 0 1%;word-break:keep-all;line-height:1.35}
+.sr .art-cut>div{width:64%;padding:0 3%;text-align:center;text-wrap:balance;overflow-wrap:anywhere;word-break:keep-all;line-height:1.35}
 .sr .art-cut b{display:block;color:var(--trim);font-size:clamp(13px,2.4vmin,21px)}
 .sr .art-cut q{display:block;color:#fff7dc;font:bold clamp(16px,3.6vmin,29px)/1.32 Batang,serif;margin-top:6px;text-shadow:1px 2px 1px #211b32}
 @media(prefers-reduced-motion:no-preference){
@@ -571,3 +571,11 @@ body:has(#campaign-root){overflow:hidden}
 .sr .stat-tip{position:relative;display:inline-grid;place-items:center;width:16px;height:16px;min-height:0;margin-left:4px;padding:0;border:1px solid currentColor;border-radius:50%;background:none;color:inherit;opacity:.6;font-size:10px;font-weight:800;line-height:1;vertical-align:1px;cursor:help;box-shadow:none}
 .sr .stat-tip:hover,.sr .stat-tip:focus-visible{opacity:1;outline:none}
 .sr .stat-tip:hover::after,.sr .stat-tip:focus::after{content:attr(data-tip);position:absolute;z-index:40;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(230px,70vw);padding:7px 9px;border-radius:6px;background:#18181b;color:#fff;font-size:12px;font-weight:400;line-height:1.45;text-align:left;white-space:normal;word-break:keep-all;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+
+.sr .chapter-rail{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x proximity}
+.sr .chapter-rail button{flex:none;scroll-snap-align:center}
+.sr .chapter-rail button:disabled{opacity:.66}
+.sr .story-list summary{padding:14px 0;font-weight:700;cursor:pointer}
+.sr .factions{flex-wrap:wrap}
+.sr .officer-card.locked img{filter:brightness(0)}
+.sr .officer-card.locked small{white-space:normal;word-break:keep-all}

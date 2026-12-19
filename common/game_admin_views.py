@@ -19,6 +19,10 @@ class GameControlsForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for spec in FEATURES:
+            if spec.get('numeric'):
+                self.fields[spec['key']] = forms.ChoiceField(label=spec['label'], choices=[
+                    ('inherit','환경 설정 사용'), *((str(i), f'{i}장까지') for i in range(2,21))])
+                continue
             self.fields[spec['key']] = forms.ChoiceField(label=spec['label'], choices=[
                 ('inherit', '환경 설정 사용'), ('on', '켜기'), ('off', '끄기')], widget=forms.RadioSelect)
 
@@ -44,15 +48,15 @@ def _context(form=None):
     initial = {'revision': state.revision if state else 0}
     for spec in FEATURES:
         value = overrides.get(spec['key'])
-        initial[spec['key']] = 'on' if value is True else 'off' if value is False else 'inherit'
+        initial[spec['key']] = str(value) if spec.get('numeric') and type(value) is int else 'on' if value is True else 'off' if value is False else 'inherit'
     form = form or GameControlsForm(initial=initial)
     features = []
     for spec in FEATURES:
         key = spec['key']
         value = overrides.get(key)
         base = environment_value(key)
-        features.append(dict(spec, field=form[key], effective=value if type(value) is bool else base,
-                             inherited=type(value) is not bool, environment=base, ready=spec['schema'] in applied))
+        features.append(dict(spec, field=form[key], effective=value if type(value) is (int if spec.get('numeric') else bool) else base,
+                             inherited=value is None, environment=base, ready=spec['schema'] in applied))
     history = []
     if storage_ready:
         labels = {f['key']: f['label'] for f in FEATURES}
@@ -93,7 +97,7 @@ def game_admin(request):
         overrides = {}
         for spec in FEATURES:
             selected = form.cleaned_data[spec['key']]
-            value = {'on': True, 'off': False, 'inherit': None}[selected]
+            value = int(selected) if spec.get('numeric') and selected != 'inherit' else {'on': True, 'off': False, 'inherit': None}[selected]
             if value is not None:
                 overrides[spec['key']] = value
             effective = environment_value(spec['key']) if value is None else value

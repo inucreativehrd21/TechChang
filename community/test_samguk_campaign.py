@@ -282,11 +282,12 @@ class CampaignTests(TestCase):
 
     def test_missions_and_replays(self):
         from .samguk_campaign_battle import STAGES, MISSIONS, START, fight
-        self.assertEqual(len(STAGES),20)
-        self.assertEqual(len(MISSIONS),20)
+        from .samguk_story import EPISODES
+        self.assertEqual(len(STAGES),len(EPISODES))
+        self.assertEqual(len(MISSIONS),len(STAGES))
         chiefs=set()
         for n,(_,enemy,order) in enumerate(STAGES):
-            self.assertFalse(set(enemy).intersection(START))
+            self.assertFalse(set(fight(n, START, 0)["ids"][3:]).intersection(START))
             battle=fight(n, START, (order+2)%3,advise=True)
             self.assertEqual(battle,fight(n, START, (order+2)%3,advise=True))
             self.assertLessEqual(len(battle['frames'])-1,MISSIONS[n][1])
@@ -473,10 +474,59 @@ class CampaignTests(TestCase):
         self.assertIn('10-4',state['scenes'])
         self.assertEqual(state['points'],20)
 
+    @override_settings(SAMGUK_CHAPTER_LIMIT=3, SAMGUK_BATTLE_V8=True)
+    def test_unlock_practice_and_final_replay(self):
+        self.post()
+        self.plan['stage'] = 10
+        self.post('fight', status=400)
+        row = SamgukCampaign.objects.get(user=self.staff)
+        team = ['guanyu','caocao','zhaoyun']
+        row.state.update(level=9, owned=team)
+        row.save()
+        self.plan.update(stage=9,team=team,t=1)
+        s = self.post('fight')['state']
+        self.assertEqual(s['level'],10)
+        self.assertEqual(s['boss']['version'],8)
+        self.assertEqual(self.post('final',1,'1')['result']['replay'],s['boss'])
+        self.plan['stage'] = 19
+        self.assertEqual(self.post('fight',1)['state']['tally'],s['tally'])
+        self.plan['stage'] = 20
+        self.post('fight',2,status=400)
+        row.refresh_from_db()
+        row.state.update(level=20)
+        row.save()
+        with self.settings(SAMGUK_CHAPTER_LIMIT=2):
+            self.post('fight',2,status=400)
+        from .samguk_strategy import ORDERS, preset
+        self.plan.update(t=(campaign.STAGES[20][2]+1)%3, aim=[-1]*3)
+        self.post('fight',2,status=400)
+        pos, aim, cast = preset(ORDERS[20][0])
+        self.plan.update(pos=pos, aim=aim, t=(campaign.STAGES[20][2]+2)%3)
+        self.post('cast',2,cast)
+        self.assertTrue(self.post('fight',3)['state']['logs'][0]['ordersMet'])
+        self.client.force_login(verified('other-campaign-reviewer', is_staff=True))
+        self.post('final',value='1',status=400)
+
+    def test_legacy_grants_after_first_sync(self):
+        from .models import SamgukLegend
+        s = self.post()['state']
+        self.assertNotIn('milu',s['owned'])
+        SamgukLegend.objects.create(user=self.staff,series='milu',recruited_at=timezone.localdate())
+        for _ in range(2):
+            s = self.post()['state']
+            self.assertTrue(s['legends']['milu']['recruited'])
+            self.assertEqual(s['points'],0)
+            for code in ('milu','yuyu'):
+                self.assertEqual(s['owned'].count(code),1)
+                self.assertEqual(s['recruits'][code],1)
+        self.post('legend',value='milu',status=400)
+        self.plan['target']='kenshin'
+        self.post('plan',status=400)
+
     def test_complete_campaign_with_starting_roster(self):
         # Advance the test clock between sorties so production replenishes each troop type.
         now = timezone.now()
-        for n,(_,_,opponent) in enumerate(campaign.STAGES):
+        for n,(_,_,opponent) in enumerate(campaign.STAGES[:20]):
             self.plan.update(stage=n,t=(opponent+2)%3,pos=[0,2,4],aim=[-1]*3,captain=None)
             preview=campaign.fight(n,self.plan['team'],self.plan['t'],advise=True)
             if not preview['win']:
@@ -485,7 +535,7 @@ class CampaignTests(TestCase):
             with patch('community.samguk_campaign.timezone.now',return_value=now+timedelta(minutes=5*n)):
                 state=self.post('fight',n)['state']
             self.assertEqual(state['level'],n+1)
-        self.assertEqual(state['points'],640)
+        self.assertEqual(state['points'],sum(map(campaign.reward_for, range(20))))
         self.assertEqual(len(state['logs']),20)
         self.assertEqual(len(state['scenes']),40)
         self.assertEqual(state['boss']['stage'],9)

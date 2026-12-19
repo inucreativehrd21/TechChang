@@ -12,9 +12,9 @@
 {% if not storage_ready %}<p class="ad-notice">설정 저장소가 아직 준비되지 않았어요. 현재 환경 설정을 표시하고 있어요.</p>{% endif %}
 <form method="post" class="ad-feature-form" data-ad-feature-form>{% csrf_token %}{{ form.revision }}
     {% if form.non_field_errors %}<div class="ad-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-    {% for feature in features %}<fieldset class="ad-feature"><legend>{{ feature.label }}</legend><div class="ad-feature-summary"><p>{{ feature.description }}</p><span class="ad-status{% if feature.effective %} is-on{% endif %}">{% if feature.effective %}사용 중{% else %}꺼짐{% endif %}</span></div>
+    {% for feature in features %}<fieldset class="ad-feature"><legend>{{ feature.label }}</legend><div class="ad-feature-summary"><p>{{ feature.description }}</p><span class="ad-status{% if feature.effective %} is-on{% endif %}">{% if feature.numeric %}{{ feature.effective }}장{% elif feature.effective %}사용 중{% else %}꺼짐{% endif %}</span></div>
         <div class="ad-feature-options">{{ feature.field }}</div>{{ feature.field.errors }}
-        <p class="ad-feature-meta">{% if feature.ready %}DB 준비됨{% else %}<span class="ad-danger">DB 준비 필요</span>{% endif %} · 기본값 {% if feature.environment %}켜짐{% else %}꺼짐{% endif %} · {% if feature.inherited %}환경 설정 사용 중{% else %}관리자 설정 사용 중{% endif %}</p>
+        <p class="ad-feature-meta">{% if feature.ready %}DB 준비됨{% else %}<span class="ad-danger">DB 준비 필요</span>{% endif %} · 기본값 {% if feature.numeric %}{{ feature.environment }}장{% elif feature.environment %}켜짐{% else %}꺼짐{% endif %} · {% if feature.inherited %}환경 설정 사용 중{% else %}관리자 설정 사용 중{% endif %}</p>
     </fieldset>{% endfor %}
     <div class="ad-save-bar"><p data-ad-dirty aria-live="polite">현재 설정을 확인하고 저장해 주세요.</p><button class="btn btn-primary" type="submit"{% if not storage_ready %} disabled{% endif %}>변경 내용 저장</button></div>
 </form></section>

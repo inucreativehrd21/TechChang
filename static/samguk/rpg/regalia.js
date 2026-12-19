@@ -44,7 +44,21 @@ const court={
  mateng:'wing teal earth grey bolt', tianfeng:'tower jade snow elder moon',
  jushou:'fan blue sun trim arrow', huaxiong:'tiger wine onyx full axe',
  xurong:'peak onyx fire full sun', zhangren:'tail jade sun full moon',
- huangfusong:'peak violet sun grey wall'
+ huangfusong:'peak violet sun grey wall',
+ menghuo:'tiger earth jade wild sun', zhurong:'tail fire teal bare arrow',
+ huatuo:'wrap snow jade elder flower', simahui:'tower teal snow elder moon',
+ huangyueying:'fan sun teal bare wall', zuoci:'wrap violet snow grey bolt',
+ guanlu:'court ice onyx bare moon', yuji:'tower snow violet long flower',
+ dongcheon:'crown wine onyx full arrow', milu:'fort earth ice trim wall',
+ yuyu:'band blue wine bare bolt', eulpaso:'court teal sun grey wall',
+ seokuro:'wing blue snow trim sun', goi:'crown violet sun fork wall',
+ himiko:'orchid snow wine bare sun', eulji:'wing onyx ice full moon',
+ yangmanchun:'fort wine snow grey wall', gyebaek:'tail earth onyx full axe',
+ kimyusin:'peak blue sun grey bolt', gwanggaeto:'crown onyx sun full arrow',
+ gangamchan:'court blue ice elder moon', yisunsin:'fort onyx wine long sun',
+ musashi:'band onyx earth trim axe', yoshitsune:'wing violet snow bare moon',
+ kenshin:'wrap snow blue trim moon', shingen:'mane wine sun full bolt',
+ yukimura:'horn wine fire trim sun'
 }
 const motifs={
  sun:['01110','11011','10001','11011','01110'],

@@ -22,7 +22,8 @@ function perspective(a){
   frames:a.frames.map(f=>({hp:swap(f.hp),hits:f.hits.map(h=>({...h,src:index(h.src),dst:index(h.dst)}))}))}
 }
 
-export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
+export function createWorld({account,app,pop,d,G,T,v8,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
+ const headcount=(k,ranks)=>v8?(G[k].fortHp+40*(ranks?.[k]||0)).toLocaleString('ko-KR'):'1,200'
  let data,shown=false,busy=false,zoom=1,edit,picked,mode,focus,story,style,drag,pan
  let openRequested=false
  const now=account.now
@@ -146,7 +147,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   const f=data.fort
   const guard=f.active?data.defense:null
   tag(f.name,`<p class="tip">${f.shield>now()?'보호 종료 '+when(f.shield):f.truce>now()?'휴전 종료 '+when(f.truce):f.active?'수비 중 · 성문을 지키고 있어요.':'중립 · 아직 공격받지 않아요.'}</p>
-   ${guard?'<div class="war-party">'+guard.team.map((k,i)=>'<span>'+image(k)+G[k].name+'<small>'+roleOf(k,guard.pos[i])+' 1,200</small></span>').join('')+'</div>':''}
+   ${guard?'<div class="war-party">'+guard.team.map((k,i)=>'<span>'+image(k)+G[k].name+'<small>'+roleOf(k,guard.pos[i])+' '+headcount(k,guard.ranks)+'</small></span>').join('')+'</div>':''}
    <p>주간 명예 ${f.honor}점 · 5점부터 황금 군기를 달아요. 매주 월요일 오전 6시에 새로 시작해요.</p>
    ${d.level<3?'<p>'+availability()+'</p>'+unlock():f.truce>now()?'':b('station',guard?'수비대 변경':'수비대 등록','','wide primary')}
    ${guard?b('drill','모의 방어','','wide soft')+b('retire','주둔 해제 및 휴전','','wide'):''}
@@ -223,7 +224,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'출정권 '+data.fort.tickets+' / '+data.fort.ticketMax+' · 승리하면 유지되고 패배할 때만 1회 차감돼요. 매일 오전 6시에 충전돼요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
   const grid=Array.from({length:6},(_,p)=>{
    const i=edit.pos.indexOf(p)
-   return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' 1,200</small></span>',p,'war-slot '+(picked===i?'chosen':''))
+   return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' '+headcount(edit.team[i],d.ranks)+'</small></span>',p,'war-slot '+(picked===i?'chosen':''))
   }).join('')
   const note=pop.querySelector('#war-letter')?.value||'0'
   const previous=pop.classList.contains('war-editor')?pop.scrollTop:0
@@ -231,6 +232,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   const position=edit.pos[picked], officer=G[edit.team[picked]]
   tag(titles[mode],`<p class="tip">${focus?focus.name+' · ':''}${text[mode]||'전적과 보상에 반영하지 않아요.'}</p>
    <div class="war-grid">${grid}</div>
+   ${v8?'<details><summary>영지전 보정과 상성</summary><p>영지전에서는 통솔·무력·지력 격차를 줄이고 정치로 보급을 강화해요. 최고 능력이 장수의 유형을 정하고 최고와 최저 차가 15 미만이면 균형형이에요.</p><p>통솔 → 무력 → 지력 → 정치 → 균형 → 통솔 순으로 다음 유형에 강해요. 유리하면 피해 ×1.09, 불리하면 ×0.92예요.</p></details>':''}
    <p class="war-guide">장수를 끌거나 선택 후 빈칸을 눌러요. ${b('copy','전역 복사')}</p>
    <div class="war-form">
    <label>${G[edit.team[picked]].name} 교체<select id="war-officer">${d.owned.map(k=>option(k,G[k].name+' · '+T[G[k].spec],edit.team[picked])).join('')}</select></label>

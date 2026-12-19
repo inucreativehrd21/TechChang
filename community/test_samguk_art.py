@@ -10,6 +10,15 @@ from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
 class SamgukArtTests(SimpleTestCase):
+    def test_hidden_women_have_their_own_silk_tiles(self):
+        source = (Path(settings.BASE_DIR) / 'static/samguk/rpg/officers.js').read_text(encoding='utf8')
+        styles = dict(re.findall(r"(\w+):\['(\w+)','#", source))
+        women = {k for k,officer in L.HIDDEN.items() if officer.female}
+        self.assertEqual(women, {'zhurong','huangyueying','himiko'})
+        for k in women:
+            self.assertEqual(list(styles.values()).count(styles[k]),1)
+            self.assertIn(f"style==='{styles[k]}'",source)
+
     def test_rare_campaign_officers_have_distinct_sprite_designs(self):
         from community.samguk_campaign_battle import OFFICERS
 

@@ -1,0 +1,515 @@
+{
+  "chapter": 2,
+  "title": "동탁 토벌",
+  "episodes": [
+    {
+      "id": "2-1",
+      "title": "성문을 지나온 군기",
+      "setting": "189년 · 낙양",
+      "narration": "하진이 죽고 궁정이 혼란에 빠진 틈에 동탁이 낙양에 들어와 병권을 장악했다.",
+      "before": [
+        [
+          "dongzhuo",
+          "저 성문을 보아라. 문지기가 바뀌는데도 저잣사람들은 아직 아무것도 모르는군."
+        ],
+        [
+          "caocao",
+          "문을 지나는 사람마다 이름을 적어 둬. 내일부터는 누구를 다시 만날지 모르겠어."
+        ]
+      ],
+      "win": [
+        [
+          "caocao",
+          "한 장이 벌써 찼군. 이 명부는 내가 맡지."
+        ]
+      ],
+      "loss": [
+        [
+          "dongzhuo",
+          "문을 단단히 닫아라. 이제부터 내 허락 없이는 아무도 못 나간다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "STANDARD",
+      "style": 1,
+      "scale": 99,
+      "scale8": 108
+    },
+    {
+      "id": "2-2",
+      "title": "낙양을 떠나는 길",
+      "setting": "189년 · 진류로 가는 길",
+      "narration": "동탁의 부름을 거절하고 낙양을 떠난 조조는 진류에서 사람들을 모았다.",
+      "before": [
+        [
+          "caocao",
+          "해가 지기 전에는 내 이름을 부르지 마라."
+        ],
+        [
+          "caocao",
+          "진류에 닿으면 그때는 되도록 크게 불러 다오. 사람이 많이 필요하거든."
+        ]
+      ],
+      "win": [
+        [
+          "caocao",
+          "내 이름을 듣고 달려온 이들이 이렇게 많을 줄이야."
+        ]
+      ],
+      "loss": [
+        [
+          "caocao",
+          "걸음을 늦춰라. 뒤따르는 이가 한 명 줄었어."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_gate",
+          "banner": "관문 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 1,
+      "mission": "ESCORT",
+      "style": 2,
+      "scale": 92,
+      "scale8": 108
+    },
+    {
+      "id": "2-3",
+      "title": "산조에 모인 깃발",
+      "setting": "190년 · 산조",
+      "narration": "관동의 여러 세력이 동탁에 맞서 일어났다. 원소를 맹주로 추대하고 여러 곳에 나뉘어 주둔했다.",
+      "before": [
+        [
+          "yuanshao",
+          "저마다 다른 군기를 달아도 되네. 오늘만큼은 한곳을 바라보게나."
+        ],
+        [
+          "caocao",
+          "한곳을 보면서도 먼저 걸음을 뗄 사람이 없군."
+        ]
+      ],
+      "win": [
+        [
+          "caocao",
+          "먼저 간다고 전하게. 뒤에 올 이들을 위해 길을 남겨 두지."
+        ]
+      ],
+      "loss": [
+        [
+          "yuanshao",
+          "각 진영으로 서신을 보내라. 오늘은 서로의 위치부터 확인해야겠다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_gate",
+          "banner": "관문 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        }
+      ],
+      "rival": 2,
+      "mission": "VANGUARD",
+      "style": 3,
+      "scale": 104,
+      "scale8": 94
+    },
+    {
+      "id": "2-4",
+      "title": "불타는 옛 도읍",
+      "setting": "190년 · 낙양",
+      "narration": "동탁은 황제를 장안으로 옮기고 낙양의 궁실을 불태웠다. 피란길을 지키는 임무로 각색했다.",
+      "before": [
+        [
+          "xiandi",
+          "저 붉은 빛이 아침 해가 아니란 말이냐."
+        ],
+        [
+          "wangyun",
+          "전하, 뒤를 돌아보셔도 좋습니다. 저곳에 살던 이들의 얼굴을 기억해 주십시오."
+        ]
+      ],
+      "win": [
+        [
+          "wangyun",
+          "마지막 수레도 길을 건넜습니다."
+        ]
+      ],
+      "loss": [
+        [
+          "xiandi",
+          "수레를 세워라. 저 멀리 아이가 뛰어오고 있다."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_gate",
+          "banner": "관문 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "HOLD",
+      "style": 0,
+      "scale": 115,
+      "scale8": 469
+    },
+    {
+      "id": "2-5",
+      "title": "변수의 갈림길",
+      "setting": "190년 · 형양 변수",
+      "narration": "조조는 서쪽으로 향하다 서영에게 패했다. 조홍이 말을 내어 주어 밤에 벗어났다. 퇴로를 여는 싸움으로 각색했다.",
+      "before": [
+        [
+          "xurong",
+          "물이 얕아지는 곳에 발자국이 몰려 있군."
+        ],
+        [
+          "caocao",
+          "조홍이 내게 말을 주었네. 그럼 걸어서 돌아올 사람들은 누가 데려오지?"
+        ]
+      ],
+      "win": [
+        [
+          "caocao",
+          "이 명부에 줄을 그어야 하는 밤은 언제쯤 끝날까."
+        ]
+      ],
+      "loss": [
+        [
+          "caocao",
+          "저 불빛을 따라가세. 산조로 돌아가는 길이야."
+        ]
+      ],
+      "enemy": [
+        "xurong",
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 1,
+      "mission": "CHASE",
+      "style": 2,
+      "scale": 94,
+      "scale8": 101
+    },
+    {
+      "id": "2-6",
+      "title": "노양의 술잔",
+      "setting": "190년경 · 노양",
+      "narration": "손견은 노양의 성문 밖에서 전송연을 열다가 동탁군이 다가온다는 소식을 들었다.",
+      "before": [
+        [
+          "sunjian",
+          "술잔은 그 자리에 두어라. 놀라서 먼저 일어나는 사람이 없도록."
+        ],
+        [
+          "sunjian",
+          "모두가 안으로 들어가거든 그때 내 자리도 치워 다오."
+        ]
+      ],
+      "win": [
+        [
+          "sunjian",
+          "술이 다 식었군. 그래도 오늘만큼은 이 잔이 달다."
+        ]
+      ],
+      "loss": [
+        [
+          "sunjian",
+          "성문에 사람이 몰렸다. 내 목소리를 들을 수 있게 길을 비켜라."
+        ]
+      ],
+      "enemy": [
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_gate",
+          "banner": "관문 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "STANDARD",
+      "style": 1,
+      "scale": 102,
+      "scale8": 107
+    },
+    {
+      "id": "2-7",
+      "title": "붉은 두건",
+      "setting": "191년경 · 양현",
+      "narration": "손견이 전투에서 밀리자 조무가 손견의 붉은 두건을 대신 써 추격군을 유인했다.",
+      "before": [
+        [
+          "sunjian",
+          "제일 먼저 눈에 띄라고 붉은 걸 골랐는데, 하필 오늘은 그게 화근이구나."
+        ],
+        [
+          "sunjian",
+          "조무야, 그 두건은 내일 아침에 꼭 돌려다오."
+        ]
+      ],
+      "win": [
+        [
+          "sunjian",
+          "저기 나무에 매달린 붉은 천이 보이는가? 그 친구다운 꾀로군."
+        ]
+      ],
+      "loss": [
+        [
+          "sunjian",
+          "두건은 됐다. 조무를 본 사람이 있느냐?"
+        ]
+      ],
+      "enemy": [
+        "xurong",
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 2,
+      "mission": "ESCORT",
+      "style": 3,
+      "scale": 88,
+      "scale8": 83
+    },
+    {
+      "id": "2-8",
+      "title": "양인의 새벽",
+      "setting": "191년경 · 양인",
+      "narration": "손견이 부대를 다시 모아 양인에서 동탁군을 크게 격파했다. 화웅도 이 전투에서 전사했다.",
+      "before": [
+        [
+          "huaxiong",
+          "밤새 먼 길을 왔다. 성 안이 조용한 게 마음에 걸리는군."
+        ],
+        [
+          "sunjian",
+          "어제 헤어졌던 얼굴들이 다시 모였다. 오늘은 그걸로 충분하다."
+        ]
+      ],
+      "win": [
+        [
+          "sunjian",
+          "양인에서 이겼다고 알려라. 그리고 군량 수레는 어디쯤인지 물어봐라."
+        ]
+      ],
+      "loss": [
+        [
+          "huaxiong",
+          "해가 밝았다. 이제야 저쪽 군기의 글자가 읽히는군."
+        ]
+      ],
+      "enemy": [
+        "huaxiong",
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 1,
+      "mission": "VANGUARD",
+      "style": 0,
+      "scale": 109,
+      "scale8": 97
+    },
+    {
+      "id": "2-9",
+      "title": "돌아온 낙양",
+      "setting": "191년경 · 낙양",
+      "narration": "손견은 여포의 군대를 물리치고 폐허가 된 낙양에 들어가 황실의 능묘를 정비했다.",
+      "before": [
+        [
+          "lubu",
+          "저 문 위에 달려 있던 현판은 어디로 사라졌지?"
+        ],
+        [
+          "sunjian",
+          "예전 지도에는 이 자리에 시장이 있었다네. 이제는 주춧돌만 남았군."
+        ]
+      ],
+      "win": [
+        [
+          "sunjian",
+          "먼저 우물을 찾아라. 물이 있어야 사람들이 돌아올 테니."
+        ]
+      ],
+      "loss": [
+        [
+          "sunjian",
+          "저 무너진 담 너머로 돌아가자. 내가 알던 길은 이제 없구나."
+        ]
+      ],
+      "enemy": [
+        "lubu",
+        {
+          "code": "npc_gate",
+          "banner": "관문 수비장",
+          "base": "liaohua",
+          "group": "qun"
+        },
+        {
+          "code": "npc_scout",
+          "banner": "서량 척후",
+          "base": "bocai",
+          "group": "qun"
+        }
+      ],
+      "rival": 0,
+      "mission": "CHASE",
+      "style": 1,
+      "scale": 92,
+      "scale8": 112
+    },
+    {
+      "id": "2-10",
+      "title": "장안의 닫힌 문",
+      "setting": "192년 · 장안",
+      "narration": "왕윤과 여포가 장안에서 동탁을 제거했다. 궁중에서 벌어진 정변을 마지막 결전으로 각색했다.",
+      "before": [
+        [
+          "wangyun",
+          "아무도 잠들지 못한 밤이 끝났군. 문을 열게."
+        ],
+        [
+          "lubu",
+          "오늘 저 문을 지나면 다시는 예전으로 돌아갈 수 없겠지."
+        ]
+      ],
+      "win": [
+        [
+          "wangyun",
+          "동탁이 죽었다. 이제 저 문밖에서 기다리는 사람들에게 뭐라고 말해야 할까."
+        ],
+        [
+          "caocao",
+          "낙양에서 가져온 명부를 펴 보게. 아직 돌아오지 못한 이들이 많아."
+        ]
+      ],
+      "loss": [
+        [
+          "dongzhuo",
+          "이상하군. 저 문이 이렇게 오래 닫혀 있었던 적이 없는데."
+        ]
+      ],
+      "enemy": [
+        "dongzhuo",
+        {
+          "code": "npc_west",
+          "banner": "서량 선봉",
+          "base": "guosi",
+          "group": "qun"
+        },
+        {
+          "code": "npc_rear",
+          "banner": "서량 궁장",
+          "base": "zhangbao_yt",
+          "group": "qun"
+        }
+      ],
+      "rival": 2,
+      "mission": "LAST",
+      "style": 3,
+      "scale": 98,
+      "scale8": 89
+    }
+  ]
+}

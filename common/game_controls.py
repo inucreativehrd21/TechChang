@@ -14,6 +14,8 @@ FEATURES = (
     {'key': 'SAMGUK_ENABLED', 'label': '테크창 삼국지 공개', 'description': '회원과 손님에게 테크창 삼국지를 공개해요. 꺼져 있으면 운영진만 들어가서 시험할 수 있어요.', 'schema': ('community', '0059_samguk')},
     {'key': 'SAMGUK_CAMPAIGN_ENABLED', 'label': '삼국지 회원 전역 공개', 'description': '삼국지 공개 중 켜면 기존 일일 판을 종료하고 회원 전역으로 연결해요. 끄면 일일 판으로 돌아가요.', 'schema': ('community', '0066_samgukfort_custom_name')},
     {'key': 'SAMGUK_WORLD_ENABLED', 'label': '천하도와 영지전 공개', 'description': '삼국지와 회원 전역이 모두 공개된 경우에만 작동해요. 끄면 기존 기록과 주둔 병력을 유지하고 교전을 중단해요.', 'schema': ('community', '0066_samgukfort_custom_name')},
+    {'key':'SAMGUK_BATTLE_V8', 'label':'삼국지 전투 규칙 v8', 'description':'새 전투에 병력과 지휘 보정을 적용해요.', 'schema':('community','0066_samgukfort_custom_name')},
+    {'key':'SAMGUK_CHAPTER_LIMIT', 'label':'원정 공개 범위', 'description':'선택한 장까지 순서대로 열려요.', 'numeric':True, 'schema':('community','0066_samgukfort_custom_name')},
 )
 FEATURE_KEYS = {f['key'] for f in FEATURES}
 STORAGE_MIGRATION = ('common', '0017_game_controls')
@@ -22,6 +24,8 @@ _state = ContextVar('game_control_snapshot', default=None)
 
 def environment_value(key):
     value = getattr(settings, key, os.environ.get(key, 'false'))
+    if key == 'SAMGUK_CHAPTER_LIMIT':
+        return int(value) if str(value) in {str(n) for n in range(2,21)} else 2
     return value is True or str(value).lower() in (('true', '1') if key.startswith('ROOKIE_EXTREME') else ('true',))
 
 
@@ -33,6 +37,13 @@ def read_state():
         return None  # 새 저장소 준비 전에는 기존 환경 설정을 사용해요.
 
 
+def resolved(key, overrides):
+    value = overrides.get(key)
+    if key == 'SAMGUK_CHAPTER_LIMIT':
+        return value if type(value) is int and 2 <= value <= 20 else environment_value(key)
+    return value if type(value) is bool else environment_value(key)
+
+
 def enabled(key):
     if key not in FEATURE_KEYS:
         raise KeyError(key)
@@ -42,11 +53,11 @@ def enabled(key):
     if snapshot is None:
         state = read_state()
         overrides = state.overrides if state else {}
-        return overrides[key] if type(overrides.get(key)) is bool else environment_value(key)
+        return resolved(key, overrides)
     if not snapshot:
         state = read_state()
         overrides = state.overrides if state else {}
-        snapshot.update({k: overrides[k] if type(overrides.get(k)) is bool else environment_value(k) for k in FEATURE_KEYS})
+        snapshot.update({k: resolved(k, overrides) for k in FEATURE_KEYS})
     return snapshot[key]
 
 
