@@ -1,6 +1,6 @@
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
 
@@ -33,6 +33,16 @@ class MediaAuthorizationTests(TestCase):
 
     def auth(self, path):
         return self.client.get('/media/_authorize/', HTTP_X_ORIGINAL_URI=path)
+
+    def test_column_feed_excludes_bot_inquiry(self):
+        from .feeds import ColumnFeed
+
+        self.owner.username = Question.BOT_USERNAME
+        self.owner.save(update_fields=['username'])
+        self.assertNotIn(self.question, ColumnFeed().items())
+        self.question.category = Category.objects.create(name='HRD')
+        self.question.save(update_fields=['category'])
+        self.assertIn(self.question, ColumnFeed().items())
 
     def test_private_question_and_portfolio_media_require_owner(self):
         for path in ('/media/question_files/private.pdf',
@@ -101,8 +111,92 @@ class MediaAuthorizationTests(TestCase):
         self.collection.refresh_from_db()
         self.assertFalse(self.collection.profile_image)
 
+    def test_inaccessible_questions_cannot_change_answers_votes_or_points(self):
+        from common.models import PointHistory
+
+        answer = Answer.objects.create(author=self.owner, question=self.question, content='답변',
+                                       create_date=timezone.now())
+        self.client.force_login(self.other)
+        points = self.other.profile.points
+        history_count = PointHistory.objects.filter(user=self.other).count()
+        for deleted in (False, True):
+            if deleted:
+                self.question.is_deleted = True
+                self.question.category = Category.objects.create(name='일반')
+                self.question.save()
+            for name, target in [('answer_create', self.question), ('question_vote', self.question),
+                                 ('answer_vote', answer)]:
+                response = self.client.post(reverse(f'community:{name}', args=[target.pk]), {'content': '답변'})
+                self.assertEqual(response.status_code, 404, name)
+        self.assertEqual(self.question.answer_set.count(), 1)
+        self.assertFalse(self.question.voter.exists())
+        self.assertFalse(answer.voter.exists())
+        self.other.profile.refresh_from_db()
+        self.assertEqual(self.other.profile.points, points)
+        self.assertEqual(PointHistory.objects.filter(user=self.other).count(), history_count)
+
+    def test_deleting_answer_once_revokes_only_its_comment_media(self):
+        from common.models import PointHistory
+
+        self.client.force_login(self.owner)
+        create = reverse('community:answer_create', args=[self.question.pk])
+        for text in ('첫째', '둘째'):
+            self.assertEqual(self.client.post(create, {'content': text}).status_code, 302)
+        first, second = Answer.objects.filter(question=self.question).order_by('pk')
+        for answer in (first, second):
+            Comment.objects.create(author=self.owner, answer=answer, content='첨부', create_date=timezone.now(),
+                                   image=f'comments/{answer.pk}.png')
+            self.assertEqual(self.auth(f'/media/comments/{answer.pk}.png').status_code, 204)
+        delete = reverse('community:answer_delete', args=[first.pk])
+        self.assertEqual(self.client.post(delete).status_code, 302)
+        self.owner.profile.refresh_from_db()
+        balance = self.owner.profile.points
+        self.assertEqual(self.client.post(delete).status_code, 404)
+        self.owner.profile.refresh_from_db()
+        self.assertEqual(self.owner.profile.points, balance)
+        refunds = PointHistory.objects.filter(user=self.owner, description__startswith=f'답변 삭제 #{first.pk}:')
+        self.assertEqual(refunds.count(), 1)
+        self.assertEqual(self.auth(f'/media/comments/{first.pk}.png').status_code, 403)
+        self.assertEqual(self.auth(f'/media/comments/{second.pk}.png').status_code, 204)
+
     def test_vote_get_cannot_change_state(self):
         self.client.force_login(self.other)
         response = self.client.get(reverse('community:question_vote', args=[self.question.pk]))
         self.assertEqual(response.status_code, 405)
         self.assertFalse(self.question.voter.filter(pk=self.other.pk).exists())
+
+
+@skipUnlessDBFeature('has_select_for_update')
+class AnswerDeletionConcurrencyTests(TransactionTestCase):
+    def test_simultaneous_deletes_make_one_deduction(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import connections
+        from common.models import PointHistory
+        from .utils import award_answer_points
+
+        user = User.objects.create_user('answer_owner')
+        user.profile.is_email_verified = True
+        user.profile.save(update_fields=['is_email_verified'])
+        question = Question.objects.create(author=user, subject='질문', content='본문',
+                                           category=Category.objects.create(name='일반'), create_date=timezone.now())
+        answer = Answer.objects.create(author=user, question=question, content='답변', create_date=timezone.now())
+        awarded = award_answer_points(user, answer)
+        self.assertGreater(awarded, 0)
+        clients = [Client(HTTP_USER_AGENT='Mozilla/5.0') for _ in range(2)]
+        for client in clients:
+            client.force_login(user)
+        barrier = Barrier(2)
+        url = reverse('community:answer_delete', args=[answer.pk])
+
+        def delete(client):
+            try:
+                barrier.wait(timeout=10)
+                return client.post(url).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            self.assertEqual(sorted(workers.map(delete, clients)), [302, 404])
+        refunds = PointHistory.objects.filter(user=user, description__startswith=f'답변 삭제 #{answer.pk}:')
+        self.assertEqual(list(refunds.values_list('amount', flat=True)), [-awarded])
