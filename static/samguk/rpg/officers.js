@@ -32,7 +32,7 @@ function brush(c){
  }
  return {block,stroke,shape}
 }
-// Two sprite pixels per stitch. Side, front and rear views share the same
+// Side, front and rear views share the same
 // garment, hairstyle and ornaments. The moving ribbons are separate layers.
 const ladies={
  // knot, hair shadow/mid/light, robe shadow/mid/light, iris
@@ -45,194 +45,241 @@ const ladies={
  xiaoqiao:['twins','#3d2136','#753953','#c66a88','#922750','#e64f7d','#ffbad5','#bd395b'],
  diaochan:['orchid','#281937','#602f64','#b36099','#68205e','#b83e88','#ff9bd2','#b74390']
 }
-const pearl='#fff8e5',night='#181422',blush='#ff9e96',cream='#ffe6cf'
+const pearl='#fff8e5',night='#160f1c'
+// Native 68 × 52 battle grid. Feet at (0,0), collar at -22, eyes at
+// -27, crown at -40. Each cell is a single pixel in the formation sprite.
+const locks=[
+ '...........K.........',
+ '........KKKhKK.......',
+ '......KKhhhhhhKK.....',
+ '.....KhhllhhhhhhK....',
+ '....KhhllhhhhhhhlK...',
+ '...KhlhhhhhhhlhhhhK..',
+ '..KhhhhhlhhhhhhhhhhK.',
+ '.KhhhlhlhhhhhlhlhhhK.',
+ '.KhhllhhhlhhhlhhhlhK.',
+ 'KhhhlhhhhhhhhhhlhhhK.',
+ 'KhhhhhhhdhhhdhhhhhdhK',
+ 'KhdhhhdhdhhhdhhdhddhK',
+ 'KhdhhddhddhhdhddhddK.',
+ 'Kdhhdd.dd.ddd.dddhhK.',
+ 'Kdhhd...........dhhK.',
+ 'Kdhh............dhhK.',
+ 'Kdhh............dhdK.',
+ '.Kdhh..........dhhdK.',
+ '.Kddhh.........hhdK..',
+ '.KdKdhK.......KhdK...',
+ 'Kdh.KdhK.....KdhK....',
+ 'KK...KK.......KK.....'
+]
+const face=[
+ '..KKKKKKKKKKK..',
+ '.KsssssssssssK.',
+ 'KssffffffffffsK',
+ 'KsKKKKfffKKKKsK',
+ 'KsWKKfffffKKWsK',
+ 'KsWKifffffiKWsK',
+ '.KbbfffffffbbK.',
+ '..KsffrrfffsK..',
+ '...KKfffffKK...',
+ '.....KKKKK.....'
+]
+const coat=[
+ '.....KKfffKK.....',
+ '...KKttWfWttKK...',
+ '..KtWWtWWWtWWtK..',
+ '.KtWmmmtWtmmmWtK.',
+ '.KWmaammWmmaamWK.',
+ 'KtmmaammaammaamtK',
+ 'KtmaKKKKKKKKKamtK',
+ 'KWaKKgggTgggKKawK',
+ 'KwK.KaaaGaaaK.KwK',
+ 'KK..KmmamaamK..KK',
+ '...KtmmamaammK...',
+ '...KtmmaamaamK...',
+ '..KtmmaammmaamK..',
+ '..KmmaammtmmaaK..',
+ '.KmaaammtWtmmaaK.',
+ '.KaatWWtKKtWWtaK.',
+ '.KKtgggKKKKgggtK.',
+ '...KKKK....KKKK..'
+]
+const sleeve=[
+ '.....KKK.',
+ '....KtWtK',
+ '...KtWmaK',
+ '..KtWmaK.',
+ '.KtWmaK..',
+ 'KtWmaK...',
+ 'KWmmaK...',
+ 'KtaamK...',
+ 'KmammtK..',
+ 'KammWtK..',
+ 'KaWtggK..',
+ '.KgKKK...',
+ '..K......'
+]
 function ladyTile(g,view,foe){
  const key='silk/'+g.code+'/'+view+'/'+foe
  if(layers.has(key))return layers.get(key)
- const tile=document.createElement('canvas');tile.width=80;tile.height=71
- const c=tile.getContext('2d');c.translate(40,70)
+ const tile=document.createElement('canvas');tile.width=68;tile.height=52
+ const c=tile.getContext('2d');c.translate(34,47)
  const {shape:p,stroke:l,block:b}=brush(c)
  const [style,d,h,light,a,m,t,iris]=ladies[g.code]||ladies.zhenji
- const back=view==='back',side=view==='side',high=style==='comet'||style==='rider'
- const team=foe?'#f34032':'#429ffa'
- function oval(x,y,w,r,k){
-  for(let j=-r;j<=r;j++){
-   const dx=round(w*Math.sqrt(1-j*j/(r*r)))
-   b(x-dx,y+j,dx*2+1,1,k)
-  }
+ const side=view==='side',back=view==='back',high=style==='comet'||style==='rider'
+ const pal={K:night,h,d,l:light,a,m,t,i:iris,g:gold,G:shine,W:pearl,w:'#c8c2ce',
+  f:'#fff1e3',s:'#f2b39b',b:'#ff998e',r:'#b33b53',T:foe?'#f13732':'#458bff'}
+ function stamp(pattern,x,y,flip=false){
+  pattern.forEach((row,j)=>{
+   for(let i=0;i<row.length;i++)if(row[i]!=='.')
+    b(x+(flip?-i:i),y+j,1,1,pal[row[i]])
+  })
  }
- function bud(x,y,k){
-  oval(x,y,3,3,night);oval(x,y,2,2,k);b(x-1,y-1,2,2,pearl)
+ function flower(x,y){
+  stamp(['..aa...','.atta..','atWWata','atgGgta','.atgta.','..ata..'],x-3,y-3)
  }
- function flower(x,y,k){
-  for(const [u,v] of [[0,-3],[-3,-1],[3,-1],[-2,2],[2,2]]){
-   oval(x+u,y+v,2,2,a);b(x+u-1,y+v-1,3,3,k);b(x+u-1,y+v-1,2,1,pearl)
-  }
-  b(x-1,y-1,3,3,gold);b(x-1,y-1,2,2,shine)
+ function bead(x,y){
+  b(x-1,y,3,1,gold);b(x,y-1,1,3,gold);b(x,y,1,1,pearl)
  }
- function knot(x,y,w){
-  oval(x,y,w,6,night);oval(x,y,w-2,5,d);oval(x,y-1,w-3,3,h)
-  l(x-3,y-2,x,y-4,light,2);b(x+2,y-3,2,1,light)
-  b(x-w+1,y+3,2*w-1,3,m);b(x-w+2,y+3,2*w-3,1,t)
+ function bun(x,y){
+  stamp(['..KKKK..','.KhhllK.','KdhhlhhK','KdhhhhdK','KddhhddK','.KmmmmK.','..KttK..'],x-4,y)
  }
- // Wind-swept high ponytails, twin loops and long court hair.
+ // The long hair falls outside the sleeves; warriors wear their tails high.
  if(high){
-  const k=side?-4:0
-  p(night,k,-55,k-5,-68,k-14,-69,k-22,-65,k-26,-59,k-22,-60,k-29,-51,k-23,-52,k-28,-44,k-20,-46,k-23,-37,k-15,-43,k-10,-56)
-  p(d,k-3,-57,k-6,-66,k-14,-67,k-22,-62,k-17,-62,k-25,-54,k-18,-56,k-25,-47,k-17,-50,k-20,-42,k-14,-48,k-10,-58)
-  p(h,k-4,-60,k-10,-67,k-17,-65,k-21,-62,k-16,-63,k-23,-56,k-16,-59,k-20,-53,k-10,-60)
-  l(k-17,-64,k-10,-65,light,2);l(k-20,-58,k-16,-61,light)
-  knot(k,-61,6)
- }else if(style==='twins'){
-  for(const x of [-12,12])knot(x,-57,7)
- }else if(style==='crown'||style==='jade')knot(0,-62,style==='jade'?6:9)
- else if(style==='orchid'){knot(-6,-60,8);knot(5,-59,6)}
- else knot(-11,-54,8)
- if(!high){
-  const end=style==='twins'?-18:style==='comb'?-8:-12
+  stamp([
+   '.........KKKKKKK....',
+   '......KKKllhhhhK....',
+   '....KKlhhhhhddhhK...',
+   '...KlhhhhhdddhhhK...',
+   '..KhhhdhhhhdddhhhK..',
+   '.KhhddhhdKKKdddhhK..',
+   'KhdKdhhdK...KKddhK..',
+   'KK.KhhdK......KKKK..',
+   '..KhhdhK............',
+   '.KhhdhdK............',
+   '.KhdKdhhK...........',
+   'KdhK.KdhK...........',
+   'KKK..KhhK...........',
+   '....KhhdK...........',
+   '...KhhddK...........',
+   '..KhdKKK............',
+   '.KKKK...............'
+  ],side?-18:-15,-46)
+  bun(side?-4:0,-45)
+ }else{
   for(const sign of [-1,1]){
    c.save();c.scale(sign,1)
-   p(night,3,-45,16,-48,18,-37,17,-28,22,end-4,18,end-6,19,end,7,end-5,2,-18)
-   p(d,5,-44,14,-46,16,-36,15,-28,19,end-7,14,end-11,16,end-4,7,end-8)
-   l(13,-39,12,-26,h,2);l(12,-26,15,end-9,h,2)
+   const end=style==='twins'?-12:style==='comb'?-3:-6
+   p(night,1,-34,10,-32,11,-20,14,end-3,17,end-4,15,end,9,end+1,2,end-6)
+   p(d,3,-31,9,-30,10,-19,13,end-2,15,end-2,12,end,5,end-4)
+   l(9,-26,10,-16,h);l(10,-16,12,end-3,h)
    c.restore()
   }
+  if(style==='twins'){bun(-7,-42);bun(7,-42)}
+  else if(style==='crown'||style==='jade')bun(0,-46)
+  else if(style==='orchid'){bun(-4,-44);bun(3,-44)}
+  else bun(-7,-39)
  }
- // Bell sleeves, crossed lapels and split brocade skirt.
- const hem=high?-9:style==='twins'?-10:-5
- for(const sign of [-1,1]){
-  c.save();c.scale(sign,1)
-  p(night,0,-31,9,-32,15,-27,18,-16,10,-13,8,-19,15,hem,3,hem+2,0,-9)
-  p(a,1,-29,9,-30,13,-26,16,-17,11,-16,8,-24,6,-19,12,hem-1,4,hem,0,-12)
-  p(m,2,-27,8,-29,12,-25,13,-20,9,-23,6,-21,3,-22)
-  p(m,3,-18,7,-18,11,hem-3,6,hem-2)
-  l(5,hem-2,11,hem-4,t,2);l(11,-18,15,-20,gold)
-  if(high){
-   p(night,5,-30,11,-32,16,-26,12,-23,6,-24)
-   p(h,7,-29,11,-30,14,-26,8,-26)
-   l(8,-29,11,-30,pearl);l(8,-25,13,-26,gold)
+ // Narrow waist and wide hems; the arm holding the weapon animates separately.
+ stamp(coat,-8,-23)
+ if(high){
+  stamp(['.KKKKKKKKK.','KgtmmmmmtgK','KaaamTmaaaK','.KKagGgaKK.','..KaaKaaK..','...KK.KK...'],-5,-17)
+  stamp(['..KKKK..','.KllhlK.','KlhhhdhK','KddggddK','.KKKKKK.'],-10,-22)
+ }else{
+  stamp(sleeve,-12,-21)
+  if(!side)stamp(sleeve,12,-21,true)
+  if(style==='comb'||style==='jade'){
+   stamp(['KtgK','KtmK','KtmK','KtmK','KtmK','KttK','KggK','.KK.'],-2,-13)
   }
-  c.restore()
  }
- p(night,-7,-31,8,-31,7,-19,5,-10,0,-7,-6,-11,-8,-23)
- p(m,-6,-30,6,-30,5,-19,3,-12,0,-10,-4,-12)
- l(-6,-30,2,-23,t,2);l(6,-30,-3,-22,pearl,2)
- b(-8,-22,17,4,night);b(-7,-21,15,2,gold);bud(1,-20,team)
- if(!high){b(-1,-16,2,5,shine);b(-2,-13,4,2,t)}
- // Hair mass and stepped bangs. Eyes stay separated on a 68px board tile.
- oval(0,-44,18,16,night);oval(0,-45,16,14,d)
- p(h,-15,-46,-13,-53,-6,-57,4,-58,12,-54,15,-47,5,-51,-5,-49)
- l(-12,-52,-6,-56,light,2);b(-3,-56,5,2,light)
+ if(side)b(-10,-16,2,2,pal.f)
+ // Face window behind hair, with a short lash, a dark pupil and a warm lower lid.
+ const dx=side?2:0
+ if(!back)stamp(face,dx-7,-30)
+ stamp(locks,dx-10,-41)
  if(!back){
-  const dx=side?4:0
-  c.save();c.translate(dx,0)
-  p(night,-14,-46,13,-48,14,-36,10,-30,4,-27,-3,-27,-12,-32)
-  p('#ed987e',-13,-46,12,-46,13,-36,9,-31,4,-29,-3,-29,-11,-33)
-  p(cream,-11,-44,11,-45,12,-36,8,-31,4,-29,-2,-29,-10,-34)
-  b(-11,-35,5,2,blush);b(8,-35,4,2,blush)
-  b(0,-32,3,1,'#983f53')
-  if(!['comb','jade','comet'].includes(style))b(3,-33,1,1,'#983f53')
-  for(const sign of [-1,1]){
-   c.save();c.scale(sign,1)
-   // A low, dark lash with just one pixel of colour below it.
-   const x=4,y=-39
-   b(x,y,6,2,night)
-   b(x+1,y+2,4,1,night)
-   b(x+2,y+2,2,1,iris)
-   if(high)b(x+4,y-1,3,1,night)
-   c.restore()
-  }
-  c.restore()
-  p(night,-17,-48,-9,-54,7,-56,16,-49,17,-41,12,-46,10,-44,6,-49,5,-43,0,-45,-3,-43,-4,-48,-10,-42,-11,-35,-7,-27,-15,-31,-18,-40)
-  p(d,-16,-49,-8,-54,7,-55,15,-49,15,-45,10,-50,10,-47,5,-52,4,-46,0,-48,-2,-46,-3,-51,-12,-43,-13,-36,-11,-31,-15,-35)
-  p(h,-14,-48,-8,-54,6,-55,13,-50,8,-51,6,-53,2,-48,-1,-53,-8,-47,-7,-51)
-  l(-12,-48,-9,-50,light,2);b(-5,-52,3,2,light);b(3,-53,3,2,light)
-  if(style==='peony'||style==='comb'){
-   p(d,-12,-45,-2,-54,10,-53,4,-48,-5,-44,-2,-48)
-   l(-8,-47,5,-53,h,2);l(-8,-48,-3,-51,light)
+  if(style==='comet'||style==='rider'){
+   stamp(['..hlh...','..hhhd..','.hlhhd..','hhhdhd..','hhd..d..','hd...d..','d.......'],dx-5,-35)
+   b(dx-1,-23,1,1,pal.f)
+  }else if(style==='comb'||style==='peony'){
+   stamp(['..hhhlhhh','..hlhhhdh','.hlhhhdd.','hhhhdd...','hhdd.....','dd.......'],dx-7,-33)
   }else if(style==='twins'||style==='jade'){
-   p(d,-11,-50,10,-52,12,-45,5,-45,4,-48,3,-44,-5,-44,-5,-48,-7,-45,-11,-45)
-   for(const x of [-9,-3,3,7])b(x,-50,2,3,h)
-  }else if(style==='orchid'||style==='crown'){
-   p(h,-12,-49,-1,-55,9,-51,12,-45,3,-49,0,-53,-4,-48,-12,-44)
-   l(-9,-49,-4,-52,light);b(0,-45,2,2,gold)
+   stamp(['hhhlhhhlhhh','hhhlhhhlhhh','hhdhhhhddhh','dd.dddd.ddd'],dx-5,-32)
+  }else{
+   l(dx-6,-30,dx,-35,h,2);l(dx+1,-35,dx+5,-30,h,2)
+   b(dx,-29,1,2,gold)
   }
-  if(style==='comet')p(light,-10,-48,-7,-53,4,-55,11,-51,12,-48,6,-51,4,-47,1,-51,-3,-48,-3,-51)
-  l(-13,-40,-12,-35,h,2);b(-12,-33,2,6,gold);b(-13,-29,4,3,t)
+  if(style==='crown'||style==='jade'||style==='orchid'){
+   l(dx-8,-26,dx-8,-22,gold);bead(dx-8,-21)
+  }
  }else{
+  p(d,-9,-33,8,-33,9,-23,7,-15,11,-9,2,-12,-5,-7,-8,-9,-6,-18)
   for(const sign of [-1,1]){
    c.save();c.scale(sign,1)
-   l(2,-55,13,-48,h,3);l(13,-48,6,-38,h,2);l(3,-54,10,-50,light)
-   l(0,-38,15,-45,gold,2)
+   l(1,-34,7,-30,h,2);l(7,-30,2,-25,h)
+   l(1,-25,8,-29,gold)
+   p(a,0,-25,8,-28,7,-22,3,-23,8,-12,4,-14)
+   l(2,-25,6,-26,t);l(2,-23,5,-17,m)
    c.restore()
   }
   if(high){
-   p(night,-6,-59,6,-59,10,-43,4,-30,-9,-18,-7,-26,-18,-21,-11,-36,-11,-48)
-   p(d,-4,-58,4,-58,8,-43,2,-31,-6,-23,-3,-31,-14,-25,-8,-39,-9,-47)
-   p(h,-3,-55,3,-54,5,-44,-3,-32,-2,-40,-8,-32,-5,-45)
-   l(1,-49,-2,-39,light,2)
-  }else{
-   p(night,-10,-39,10,-39,10,-24,15,-13,3,-18,-5,-11,-13,-15,-9,-26)
-   p(d,-8,-38,8,-38,8,-24,11,-17,3,-21,-5,-14,-10,-16,-7,-26)
-   l(-5,-34,-6,-19,h,2);l(3,-33,5,-23,h,2)
+   p(night,-4,-39,4,-39,5,-29,2,-21,-6,-13,-4,-18,-11,-15,-6,-25)
+   p(d,-3,-38,3,-38,4,-29,0,-20,-3,-17,-2,-21,-8,-18,-5,-27)
+   l(0,-37,-3,-23,h,2);l(1,-33,0,-26,light)
   }
-  for(const sign of [-1,1]){
-   c.save();c.scale(sign,1)
-   p(a,0,-39,13,-44,11,-34,4,-36,12,-19,5,-22)
-   l(2,-39,10,-41,t,2);l(3,-36,9,-24,m,2);c.restore()
-  }
-  bud(0,-38,team)
+  bead(0,-25)
  }
- // Individual hairpins sit above the fringe in every view.
  if(high){
-  l(-13,-52,3,-59,night,4);l(-12,-51,4,-58,m,2);l(-10,-52,4,-58,t)
-  if(style==='comet'){
-   p(night,-9,-55,-19,-65,-18,-58,-23,-59,-17,-52)
-   p(pearl,-10,-54,-17,-62,-16,-56,-20,-57,-16,-54)
-  }else{
-   p(gold,-12,-52,-20,-63,-13,-59,-11,-62,-8,-54)
-   l(-16,-58,-12,-54,shine,2)
-  }
-  bud(-12,-54,t)
+  l(-8,-36,2,-41,night,3);l(-8,-36,2,-41,m,2);l(-8,-36,2,-41,t)
+  if(style==='comet')stamp(['K......','KWK....','KhlKK..','.KlhhK.','KllhhgK','.KKKggK'],-12,-42)
+  else stamp(['g......','gg..g..','.gGgg..','..gGgg.','...ggg.'],-12,-42)
+  bead(-7,-37)
  }else if(style==='crown'){
-  for(const x of [-9,-4,1,6,11]){
-   const y=-58+round(Math.abs(x)/2)
-   l(x,y,x,y-4,gold,2);bud(x,y-4,t)
+  for(let x=-6;x<=6;x+=3){
+   const y=-41+round(Math.abs(x)/2)
+   l(x,y,x,y+2,gold);bead(x,y)
   }
-  l(-11,-53,1,-49,gold);l(1,-49,12,-53,gold);bud(1,-49,t)
+  l(-6,-37,1,-34,gold);l(1,-34,7,-37,gold);bead(1,-34)
  }else if(style==='comb'||style==='jade'){
-  if(style==='comb')for(let i=0;i<4;i++)l(-14+i*2,-50-i,-20+i*2,-55-i,pearl,2)
-  else l(-21,-56,-7,-48,gold,2)
-  bud(-15,-50,t);l(-17,-49,-17,-37,gold);bud(-17,-37,t)
+  if(style==='comb')for(let i=0;i<4;i++)l(-10+i,-34-i,-13+i,-37-i,pearl)
+  else l(-14,-37,-5,-33,gold)
+  bead(-10,-35);l(-11,-34,-11,-28,gold);bead(-11,-28)
  }else if(style==='twins'){
-  for(const x of [-14,14])flower(x,-52,t)
+  flower(-8,-36);flower(8,-36)
  }else if(style==='peony'){
-  flower(-14,-49,t);flower(-8,-55,shine);l(-17,-45,-17,-34,gold);bud(-17,-34,t)
+  flower(-9,-33);flower(-6,-37);l(-11,-31,-11,-26,gold);bead(-11,-26)
  }else{
   for(const sign of [-1,1]){
    c.save();c.scale(sign,1)
-   p(gold,3,-57,18,-66,15,-59,20,-60,13,-54)
-   l(6,-57,15,-62,t,2);c.restore()
+   p(gold,1,-39,11,-45,9,-40,12,-41,8,-37)
+   l(4,-39,9,-42,t);c.restore()
   }
-  flower(-12,-54,t);bud(1,-54,shine)
+  flower(-7,-36);bead(0,-37)
  }
  layers.set(key,tile)
  return tile
 }
 
-function silkOfficer(c,g,view,foe,time=0,walk=0){
- const {shape:p,stroke:l}=brush(c)
+function silkOfficer(c,g,view,foe,time=0,walk=0,step=0,mount=false){
+ const {shape:p,stroke:l,block:b}=brush(c)
  const [style,,,,a,m,t]=ladies[g.code]||ladies.zhenji
- const end=round(5*sin(time*6+g.no)*(1+walk))
- const y=(style==='comet'||style==='rider'?-42:-29)+end
- p(night,-10,-50,-37,-47,-54,y-4,-76,y-7,-64,y+4,-41,y+6,-19,-36)
- p(m,-16,-47,-36,-44,-55,y,-68,y-4,-60,y+1,-42,y+3,-19,-39)
- l(-55,y,-40,y+1,t,2)
- p(night,-12,-45,-36,-31,-58,y+18,-67,y+16,-56,y+24,-32,-23,-15,-33)
- l(-35,-29,-55,y+19,a,4);l(-35,-29,-55,y+19,t,2)
+ const wave=round(5*sin(time*6+g.no)*(1+walk))
+ const y=(style==='comet'||style==='rider'?-23:-14)+wave
+ p(night,-10,-50,-37,y-7,-57,y+1,-81,y-7,-70,y+6,-47,y+9,-19,-30)
+ p(a,-16,-43,-36,y-4,-58,y+4,-75,y-3,-67,y+3,-46,y+6,-19,-33)
+ l(-56,y+2,-39,y-3,t,3)
+ p(night,-12,-49,-39,y-15,-63,y-12,-75,y-18,-66,y-8,-36,y-7,-15,-36)
+ l(-39,y-12,-62,y-10,m,3)
+ // Boot soles remain anchored at y=0 throughout the stride.
+ if(!mount)for(const sign of [-1,1]){
+  const x=sign*(10+step)
+  b(x-7,-30,15,30,night);b(x-4,-24,9,20,a)
+  b(x-4,-14,9,8,m);b(x-4,-13,9,3,t)
+  b(x-7,-8,17,8,night);b(x-4,-6,10,3,a)
+ }
  c.save()
- if(view!=='side')c.imageSmoothingEnabled=false
- c.drawImage(ladyTile(g,view,foe),-80,-140,160,142)
+ c.imageSmoothingEnabled=false
+ c.drawImage(ladyTile(g,view,foe),-102,-141,204,156)
  c.restore()
 }
 
@@ -300,7 +347,7 @@ export function verticalOfficer(c,g,foe,role){
  c.save()
  c.setTransform(1,0,0,1,102,141)
  p('#37223766',-47,0,-25,-8,27,-8,47,0,27,8,-27,8)
- for(const side of [-1,1]){
+ if(!g.female)for(const side of [-1,1]){
   c.save();c.scale(side,1)
   b(4,-30,21,30,ink);b(7,-23,15,14,mid);b(7,-17,15,3,gold)
   b(5,-9,foe?25:21,9,ink);b(9,-7,foe?18:14,3,dark)
@@ -341,6 +388,12 @@ export function verticalOfficer(c,g,foe,role){
  // The weapon stays outside the silhouette in both views.
  c.save()
  if(foe)c.scale(-1,1)
+ if(g.female){
+  const [,,,,shade,robe,edge]=ladies[g.code]||ladies.zhenji
+  p(night,13,-61,23,-62,32,-55,41,-55,41,-41,27,-41,17,-48)
+  p(shade,17,-58,22,-59,31,-52,38,-52,38,-44,28,-44,20,-50)
+  l(21,-57,31,-50,robe,4);b(30,-53,3,10,edge)
+ }
  if(role==='창병'){
   l(34,-10,53,-110,ink,8);l(36,-10,55,-110,bronze,4);l(36,-10,55,-110,shine,2)
   p(ink,46,-106,62,-138,67,-104,55,-96)
@@ -398,14 +451,14 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
  const step=round(sin(time*23)*9*walk),bob=round(sin(time*5+g.no)*2)
  const ranged=role==='궁병'
  const strike=ranged?0:round(attack*13)
- if(!mount)for(const sign of [-1,1]){
+ if(!mount&&!g.female)for(const sign of [-1,1]){
   const x=sign*(12+step)
   b(x-9,-28,17,27,ink);b(x-6,-21,12,13,sign<0?shadow:mid)
   b(x-5,-17,10,2,base);b(x-6,-12,13,3,gold)
   b(x-8,-8,23,8,ink);b(x+7,-7,6,3,'#856052')
  }
  c.translate(strike-round(stun*11),bob)
- if(g.female)silkOfficer(c,g,'side',foe,time,walk)
+ if(g.female)silkOfficer(c,g,'side',foe,time,walk,step,mount)
  else{
   const [,base,hi]=regalia(g).sash
   const tail=round(5*sin(time*7))
