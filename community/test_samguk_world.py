@@ -134,6 +134,32 @@ class WorldTests(TestCase):
             self.cmd(self.a,'attack',**dict(args,nonce='another-order-123'))
         self.cmd(self.b,'retry',**ref,plan=plan())
 
+    def test_only_pvp_losses_spend_tickets(self):
+        args = self.hit()
+        self.assertEqual(self.cmd(self.a, 'map')['fort']['tickets'], 3)
+        # Use distinct forts to respect the three-day rematch cooldown.
+        for i in range(4):
+            user = verified('losspeer'+str(i))
+            campaign.execute(user, {'op':'sync'})
+            row = SamgukCampaign.objects.get(user=user)
+            row.state['level'] = 3
+            row.save()
+            self.cmd(user, 'station', version=0, plan=plan())
+            order = dict(args, target=self.fort(user).pk, nonce='lost-order-00'+str(i))
+            if i == 3:
+                with self.assertRaisesRegex(samguk.GameError, '출정권'):
+                    self.cmd(self.a, 'attack', **order)
+                break
+            with patch.object(world, 'fort_battle', return_value={'win':False}):
+                for _ in range(2):
+                    self.cmd(self.a, 'attack', **order)
+                    self.assertEqual(self.cmd(self.a, 'map')['fort']['tickets'], 2-i)
+        self.assertEqual(SamgukSiege.objects.count(), 4)
+        self.cmd(self.a, 'training', plan=plan())
+        self.assertTrue(self.cmd(self.a, 'map')['fort']['used'])
+        self.time.return_value += timedelta(days=1)
+        self.assertEqual(self.cmd(self.a, 'map')['fort']['tickets'], 3)
+
     def test_invalid_plan_and_stale_target(self):
         for invalid in (dict(t=True),dict(team=['guanyu']*3),dict(pos=[1,1,2]),dict(aim=[3]*3)):
             with self.assertRaises(samguk.GameError):

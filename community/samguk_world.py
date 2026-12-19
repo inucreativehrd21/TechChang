@@ -116,10 +116,19 @@ def award(fort, s, amount, cap=None):
     fort.honor['points'] += amount
 
 
+DAILY_ATTACKS = 3
+
+
+def tickets(fort, day):
+    losses = fort.honor.get('attack_losses', 0) if str(fort.last_attack) == str(day) else 0
+    return max(0, DAILY_ATTACKS - losses)
+
+
 def summary(fort, s):
     return dict(id=fort.pk, name=identity(fort), zone=region(fort), version=fort.version,
                 pending=fort.pending, shield=ms(fort.shield), truce=ms(fort.ceasefire),
-                honor=points(fort, s), active=bool(fort.defense), used=str(fort.last_attack)==s['day'])
+                honor=points(fort, s), active=bool(fort.defense), used=not tickets(fort, s['day']),
+                tickets=tickets(fort, s['day']), ticketMax=DAILY_ATTACKS)
 
 
 def check_plan(plan, s):
@@ -170,8 +179,8 @@ def unavailable(me, target, day, now, recent, load):
         return '중립'
     if me.shield and me.shield > now:
         return '내 성 보호 중'
-    if me.last_attack == day:
-        return '오늘 출정 완료'
+    if not tickets(me, day):
+        return '출정권 소진'
     if target.pending or (target.shield and target.shield > now):
         return '보호 중'
     if target.last_defense and target.last_defense > now-timedelta(hours=2) or load>=3:
@@ -305,8 +314,10 @@ def encounter(me, other, s, v, now):
     won = battle['win']
     Siege.objects.create(attacker=me,defender=other,created=now,nonce=nonce,letter=letter,
                          victory=won,plans=[plan,other.defense],battle=battle)
-    me.last_attack = day
+    remaining = tickets(me, day)
     award(me,s,3 if won else 1)
+    me.last_attack = day
+    me.honor['attack_losses'] = DAILY_ATTACKS - remaining + int(not won)
     other.last_defense = now
     if won:
         other.shield = now+DAY

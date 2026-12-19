@@ -1,3 +1,4 @@
+import {regalia,badge,whiskers,headpiece} from './regalia.js?v=1'
 // Each world unit spans three hand-placed sprite pixels. Keep animation anchors
 // in battlefield coordinates so the same art works on foot and in the saddle.
 export const detail=3
@@ -174,10 +175,9 @@ function lady(c,g,palette){
 
 const layers=new Map()
 function armor(g,foe,palette){
- const beard=g.code==='guanyu'?2:g.no%3,helm=g.spec
- const key=[foe,helm,g.female?'female:'+g.code:beard].join('/')
+ const key=[foe,g.spec,g.code].join('/')
  if(layers.has(key))return layers.get(key)
- const tile=document.createElement('canvas');tile.width=104;tile.height=144
+ const tile=document.createElement('canvas');tile.width=116;tile.height=144
  const c=tile.getContext('2d');c.translate(58,141)
  const {block:b,stroke:l,shape:p}=brush(c)
  const [shadow,mid,base,hi]=palette
@@ -205,12 +205,14 @@ function armor(g,foe,palette){
  p(mid,-28,-44,-16,-42,-15,-34,-24,-34)
  l(-26,-39,-15,-37,gold,2)
  if(g.female)lady(c,g,palette)
- else maleHead(c,foe,palette,helm,beard)
+ else maleHead(c,regalia(g))
+ badge(brush(c),regalia(g),-26,-62,3)
  layers.set(key,tile)
  return tile
 }
 
-function maleHead(c,foe,[,mid,base,hi],helm,beard){
+function maleHead(c,r){
+ const [skin,lit]=r.beard==='river'?['#dc603d','#ff9460']:['#f7b576','#ffda9e']
  const {block:b,stroke:l,shape:p}=brush(c)
  // Face, ear, cheek planes, brow and hair.
  p(ink,-23,-100,-12,-109,15,-109,25,-98,25,-82,28,-78,25,-76,23,-65,9,-61,-16,-68,-25,-82)
@@ -224,34 +226,8 @@ function maleHead(c,foe,[,mid,base,hi],helm,beard){
  b(8,-84,11,5,'#fff4cf');b(13,-85,6,7,ink);b(15,-84,2,2,'#ffffff')
  b(8,-79,11,1,deep);b(11,-76,4,1,tan)
  b(12,-72,10,2,deep)
- if(beard!==1){
-  p(ink,-3,-78,5,-72,10,-74,20,-74,23,-71,14,-71,9,-69,19,-67,22,-68,19,-59,12,beard===2?-47:-56,4,-60,-3,-69)
-  l(1,-70,9,-60,dark,2);l(13,-64,13,beard===2?-53:-59,'#584051',2)
- }
- // Helm crest or court cap, gilt rim, cheek guard and inset stone.
- if(helm===1){
-  p(ink,-23,-102,-18,-124,12,-125,19,-111,24,-105,23,-98)
-  p(mid,-20,-104,-16,-121,10,-122,16,-108,20,-104)
-  l(-15,-120,10,-121,hi,2);b(5,-122,4,18,gold);b(6,-121,1,16,shine)
- }else{
-  p(ink,8,-110,-2,-126,-15,-132,-27,-131,-39,-120,-26,-122,-31,-115,-18,-119,-6,-114)
-  p(foe?gold:base,4,-114,-5,-126,-17,-130,-26,-128,-34,-123,-22,-125,-25,-119,-16,-123,-4,-116)
-  l(-24,-128,-11,-127,foe?shine:hi,2)
-  b(-4,-119,11,12,ink);b(-2,-117,7,9,gold);b(0,-117,2,8,shine)
- }
- p(ink,-28,-93,-24,-105,-12,-114,8,-115,21,-108,26,-99,31,-96,31,-91,0,-90,-13,-81,-25,-84)
- p(foe?bronze:mid,-25,-95,-21,-104,-10,-111,7,-112,18,-106,24,-98,10,-98,-10,-96)
- p(foe?gold:base,-13,-98,-6,-110,7,-112,18,-106,23,-99)
- l(-15,-107,-7,-111,foe?shine:hi,2);l(-7,-111,5,-112,foe?shine:hi,2)
- l(5,-111,11,-98,gold,3);l(6,-111,12,-98,shine)
- p(bronze,-26,-95,21,-100,29,-96,29,-93,0,-92,-12,-87,-25,-88)
- l(-24,-94,21,-99,gold,3);l(0,-97,23,-99,shine)
- p(ink,-23,-90,-10,-91,-10,-73,-16,-67,-26,-72)
- p(mid,-21,-88,-12,-89,-12,-74,-17,-71,-23,-74)
- l(-21,-84,-13,-85,base,2);l(-22,-79,-13,-80,base,2);l(-22,-75,-16,-73,gold,2)
- p(ink,6,-97,13,-106,21,-98,14,-90)
- p(gold,8,-97,13,-103,19,-98,14,-92)
- b(12,-100,4,5,foe?'#b62d2d':mid);b(13,-100,2,2,shine)
+ whiskers(brush(c),r,false)
+ headpiece(c,brush(c),r,true,false)
 }
 
 // On the stacked formation board the camera looks over our officers' shoulders.
@@ -290,9 +266,10 @@ export function verticalOfficer(c,g,foe,role){
   p(shadow,-17,-62,15,-62,19,-39,30,-19,0,-14,-30,-19,-21,-41)
   p(mid,-16,-61,12,-61,21,-20,2,-17,-10,-37,-14,-20,-24,-21)
   p(base,-16,-61,-5,-57,-14,-28,-14,-41,-21,-25)
-  l(-28,-22,0,-17,gold,2);l(0,-17,28,-22,gold,2)
-  p(gold,0,-55,12,-44,0,-31,-12,-44)
-  p(shadow,0,-50,7,-44,0,-37,-7,-44);b(-2,-46,5,5,shine)
+  const [,edge,glint]=regalia(g).sash
+  l(-28,-26,0,-21,edge,5);l(0,-21,26,-26,edge,5)
+  l(-28,-22,0,-17,glint,2);l(0,-17,28,-22,glint,2)
+  badge(brush(c),regalia(g),-10,-54,4)
  }else{
   l(-17,-65,3,-49,ink,6);l(15,-65,-4,-49,shine,4)
  }
@@ -335,10 +312,7 @@ export function verticalOfficer(c,g,foe,role){
    l(2,-88,15,-92,ink,3);c.restore()
   }
   b(-3,-77,6,2,tan);b(-5,-71,10,2,deep)
-  if(!g.female&&g.no%3!==1){
-   p(ink,-16,-76,-6,-74,0,-76,6,-74,16,-76,12,-61,0,g.no%3===2?-47:-55,-12,-61)
-   l(-8,-68,-3,-59,dark,3);b(-4,-71,9,2,tan)
-  }
+  if(!g.female)whiskers(brush(c),regalia(g),true)
  }
  if(g.female){
   if(foe){
@@ -366,25 +340,7 @@ export function verticalOfficer(c,g,foe,role){
    b(-5,y-5,11,10,gold);b(-3,y-3,7,6,accent)
   }
  }else{
-  if(g.spec===1){
-   b(-20,-127,40,24,ink);b(-16,-123,32,15,mid);b(-3,-123,6,17,gold)
-  }else{
-   p(ink,-6,-110,-17,-127,-8,-136,11,-138,24,-127,12,-129,16,-120,3,-124,6,-112)
-   p(trim,-3,-116,-12,-126,-6,-133,10,-134,16,-130,5,-131,9,-125,0,-128)
-  }
-  p(ink,-33,-92,-27,-109,-14,-117,14,-117,27,-109,33,-92)
-  p(mid,-29,-95,-24,-106,-13,-114,13,-114,24,-106,29,-95)
-  p(base,-21,-98,-13,-110,7,-113,13,-98)
-  l(-18,-106,-8,-111,trim,2);b(-3,-115,6,20,gold)
-  b(-31,-98,62,6,bronze);b(-30,-98,60,3,gold)
-  if(foe){
-   p(ink,0,-110,9,-99,0,-90,-9,-99);p(shine,0,-106,6,-99,0,-93,-6,-99)
-  }
-  for(let y=-91;y<=-71;y+=7){
-   for(const side of [-1,1])b(side<0?-27:18,y,10,5,mid)
-   if(!foe){b(-17,y,34,5,base);b(-15,y,30,2,mid)}
-  }
-  if(!foe)b(-18,-70,36,3,gold)
+  headpiece(c,brush(c),regalia(g),false,!foe)
  }
  c.restore()
 }
@@ -412,6 +368,7 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
  c.translate(strike-round(stun*11),bob)
  if(g.female)sweptHair(c,g,time,walk)
  else{
+  const [,base,hi]=regalia(g).sash
   const tail=round(5*sin(time*7))
   p(ink,-13,-64,-36,-66,-56,-63+tail,-41,-57+tail,-49,-50+tail,-32,-52,-15,-48)
   p(base,-16,-61,-36,-63,-50,-62+tail,-37,-58+tail,-44,-53+tail,-31,-55,-14,-53)

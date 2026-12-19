@@ -1,4 +1,5 @@
 """그림 경로와 도감 공개 상태가 실제 납품 자산과 맞는지 확인해요."""
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -9,6 +10,15 @@ from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
 class SamgukArtTests(SimpleTestCase):
+    def test_rare_campaign_officers_have_distinct_sprite_designs(self):
+        from community.samguk_campaign_battle import OFFICERS
+
+        source = (Path(settings.BASE_DIR) / 'static/samguk/rpg/regalia.js').read_text(encoding='utf8')
+        designs = dict(re.findall(r"(\w+):'([a-z]+(?: [a-z]+){4})'", source))
+        rare = {code for code, officer in OFFICERS.items() if officer['tier'] >= 3}
+        self.assertFalse(rare - designs.keys())
+        self.assertEqual(len({designs[code] for code in rare}), len(rare))
+
     def test_every_catalog_character_resolves_to_existing_portrait(self):
         folder = Path(settings.BASE_DIR) / 'static/samguk/officer'
         for code in set(D.GENERAL) | set(L.HIDDEN):

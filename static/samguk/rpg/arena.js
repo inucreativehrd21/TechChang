@@ -1,5 +1,5 @@
-import {battalion,strength} from './soldiers.js?v=6'
-import {officer,detail,verticalOfficer} from './officers.js?v=6'
+import {battalion,strength} from './soldiers.js?v=7'
+import {officer,detail,verticalOfficer} from './officers.js?v=7'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -186,37 +186,6 @@ export function map(canvas){
  const ratio=Math.max(1,Math.floor(Math.min(w,h)/240))
  canvas.width=round(w/ratio);canvas.height=round(h/ratio)
  backdrop(canvas.getContext('2d'),canvas.width,canvas.height,0,'board')
-}
-// Pixel cut-in uses the combat sprite and its actual weapon, including in replays.
-export function technique(canvas,g,role,hit,phase){
- const c=canvas.getContext('2d')
- const enemy=hit.src>=3,flame=hit.skill.includes('화공')||hit.skill.includes('화계')
- const light=flame?'#ff8d45':hit.magic?'#8ee2d5':'#ffe89b'
- c.fillStyle=enemy?'#581c36':'#17274f'
- c.fillRect(0,0,320,104)
- c.save()
- if(enemy){c.translate(320,0);c.scale(-1,1)}
- const surge=Math.sin(phase*Math.PI)
- for(let i=0;i<38;i++){
-  c.fillStyle=i%5?'#ffffff24':light
-  c.fillRect((i*87+Math.floor(phase*350))%370-50,i*17%104,10+i%36,1)
- }
- const x=Math.round(45+45*surge)
- c.save()
- c.translate(x,97);c.scale(2,2)
- officer(c,0,0,g,false,phase,0,surge,0,false,role,false)
- c.restore()
- const center=115+Math.floor(phase*145)
- for(let i=0;i<105;i++){
-  const arc=i*.06
-  const radius=(flame?12+i%24:hit.magic?32:42)*surge
-  const u=hit.magic?Math.cos(arc+phase*5)*radius:i*.9
-  const v=flame?-Math.abs(Math.sin(arc*4))*radius:hit.magic?Math.sin(arc+phase*5)*radius:34-i*.67
-  c.fillStyle=i%7?light:'#fffaf0'
-  c.fillRect(Math.round(center+u),Math.round(49+v),3,3)
-  if(i%4===0)c.fillRect(Math.round(center+u-12),Math.round(51+v),6,1)
- }
- c.restore()
 }
 export function portrait(canvas,g,enemy,role){
  const old=ctx;ctx=canvas.getContext('2d')
@@ -411,16 +380,43 @@ export function show(host,a,G,n,phase,sound){
   const [x,feet]=pos(a,h.dst)
   const label='-'+h.fallen.toLocaleString('ko-KR')
   const y=Math.max(16,round(feet-38*fieldScale-18*(h.t-.5)))
-  ctx.save()
-  ctx.font='bold 14px monospace';ctx.textAlign='center'
-  ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#231e33'
-  const margin=Math.ceil(ctx.measureText(label).width/2)+2
-  const left=round(Math.max(margin,Math.min(W-margin,x)))
-  ctx.strokeText(label,left,y)
-  ctx.fillStyle=h.block?'#baffff':'#fff7af';ctx.fillText(label,left,y)
-  ctx.restore()
+  brushLoss(label,x,y,h.block)
  }
  present(flash)
+}
+// Original tapered brush numerals, in a 10 × 14 em. Paint the outline
+// beneath the whole run so adjacent strokes share a single dark contour.
+const numerals={
+ 0:'M5 0Q11 -1 9 7Q8 14 3 14Q-1 14 1 6Q2 1 5 0ZM6 2Q4 3 3 9Q3 15 6 10Q9 1 6 2Z',
+ 1:'M0 5L6 0L8 1L6 11L9 13L0 14L3 11L5 4Z',
+ 2:'M0 5Q5 -3 9 1Q12 5 4 11L10 10L8 14L0 14L1 11Q11 1 5 3L2 6Z',
+ 3:'M1 2Q14 -4 7 6Q12 9 5 14L0 13L0 10Q6 13 6 8L2 7L7 3L1 5Z',
+ 4:'M6 0L3 8L6 8L8 3L9 4L9 8L11 8L10 10L8 10L7 14L4 14L5 10L0 11L0 8Z',
+ 5:'M2 1L10 0L8 3L4 4L3 6Q13 4 8 11Q5 16 0 13L0 10Q6 13 6 8L0 9Z',
+ 6:'M10 0Q6 3 4 6Q12 3 8 11Q3 17 0 12Q-1 4 10 0ZM4 8Q1 13 5 11Q9 6 4 8Z',
+ 7:'M0 1L10 0L9 3L4 14L1 13L7 3L1 5Z',
+ 8:'M3 7Q-1 2 6 0Q13 0 7 7Q12 12 5 14Q-3 14 3 7ZM5 5Q9 1 5 3L4 4ZM5 8Q0 12 5 12L6 10Z',
+ 9:'M0 14L6 8Q-2 11 2 3Q7 -3 10 3Q10 12 0 14ZM6 6Q9 0 5 3Q1 8 6 6Z',
+ '-':'M0 7L9 5L8 8L1 10Z',',':'M1 11L5 10L4 14L0 17Z'
+}
+const glyphs=Object.fromEntries(Object.entries(numerals).map(([k,d])=>[k,new Path2D(d)]))
+function brushLoss(label,x,y,blocked){
+ const width=Array.from(label,ch=>ch===','?6:11).reduce((a,b)=>a+b,0)
+ const margin=width/2+3
+ ctx.save()
+ ctx.translate(round(Math.max(margin,Math.min(W-margin,x))-width/2),y-14)
+ ctx.lineWidth=2.7;ctx.lineJoin='round';ctx.strokeStyle='#231524'
+ ctx.fillStyle=blocked?'#baffff':'#fff1a5'
+ for(const outline of [true,false]){
+  ctx.save()
+  for(const ch of label){
+   if(outline)ctx.stroke(glyphs[ch])
+   else ctx.fill(glyphs[ch],'evenodd')
+   ctx.translate(ch===','?6:11,0)
+  }
+  ctx.restore()
+ }
+ ctx.restore()
 }
 function present(flash){
  if(gl){
@@ -663,8 +659,8 @@ export function duel(host,a,G,phase,sound){
  }
  ctx.restore();present(flash)
  host.querySelector('.solo-score').textContent=points.join('  :  ')
- host.querySelector('.solo-caption').textContent=loser!==null&&fallAge>=0&&finish<.16?
-   G[a.ids[pair[loser]]].name+'의 무기가 떨어졌어요':finish>=0?
+ host.querySelector('.solo-caption').textContent=loser!==null&&fallAge>=0&&finish<.88?
+   G[a.ids[pair[loser]]].name+'  “크윽… 물러나겠다!”':finish>=0?
    (winner===null?'무승부 · 사기 보정 없음':(winner?'적군 ':'아군 ')+G[a.ids[pair[winner]]].name+' 승리  ·  전군 피해 +'+a.duel.buff+'%'):
    time<1.2?'출진':(i+1)+'차전  ·  '+exchanges[i].title
  return settled

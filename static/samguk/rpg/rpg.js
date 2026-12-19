@@ -709,7 +709,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=22')
+const arenaReady=import('./arena.js?v=23')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -765,14 +765,114 @@ function start(a,again){
  afterBattle=!again&&!a.siege&&a.raid===undefined
  if(!muted)scene?.unlock()
  battle={...a,frames:formation.troopFrames(a.frames),roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
+ const actors=new Set(a.duel?a.duel.pair:[])
+ for(const f of a.frames)for(const h of f.hits||[])if(h.skill)actors.add(h.src)
+ for(const slot of actors)new Image().src=art(a.ids[slot])
  window.scrollTo(0,0);render()
 }
 function casts(turn){
  return battle.frames[turn]?.hits.filter(h=>h.skill)||[]
 }
+const cries={
+ caocao:'천하의 기세를 내 손에!',
+ simayi:'기다린 보람이 있군.',
+ zhangliao:'합비의 이름을 새겨라!',
+ guojia:'열 가지 승산이 보이는군.',
+ xunyu:'왕좌로 가는 길을 열겠소.',
+ xiahoudun:'한 눈이면 충분하다!',
+ xiahouyuan:'천 리를 한숨에 달려라!',
+ caoren:'번성은 무너지지 않는다!',
+ xuhuang:'도끼로 길을 연다!',
+ zhanghe:'진을 바꿔 허를 찔러라!',
+ dianwei:'두 자루면 충분하다!',
+ xuchu:'호랑이 앞을 막겠느냐!',
+ xunyou:'열두 계책 중 첫 수요.',
+ jiaxu:'살길은 하나뿐이오.',
+ dengai:'험한 산도 길이 된다!',
+ zhonghui:'검각을 넘어라!',
+ chengyu:'연주를 지켜라!',
+ pangde:'관은 이미 준비했다!',
+ caopi:'붓을 놓고 검을 들겠다.',
+ simashi:'흔들림 없이 전진하라!',
+ haozhao:'진창의 문은 굳게 닫혔다!',
+ liubei:'도원의 맹세를 걸고!',
+ guanyu:'청룡이여, 하늘을 갈라라!',
+ zhangfei:'연인 장비가 여기 있다!',
+ zhaoyun:'상산 조자룡이 간다!',
+ zhugeliang:'바람마저 우리 편이군요.',
+ machao:'서량의 말발굽을 보아라!',
+ huangzhong:'노장의 시위는 떨리지 않는다!',
+ pangtong:'사슬의 끝을 당길 때군.',
+ fazheng:'한중의 길이 보이는군.',
+ jiangwei:'승상의 뜻을 잇겠다!',
+ weiyan:'자오곡을 단숨에 넘어라!',
+ xushu:'진의 허점이 보이는군.',
+ madai:'서량의 모래처럼 숨어라!',
+ guanping:'아버지의 뒤를 잇겠다!',
+ yanyan:'이 목은 꺾이지 않는다!',
+ wangping:'한 걸음도 물러서지 마라!',
+ sunjian:'강동의 범이 눈을 떴다!',
+ sunce:'강동은 내가 연다!',
+ sunquan:'강동의 물결을 타라!',
+ zhouyu:'동풍이여, 불길을 실어라!',
+ luxun:'숲 전체가 불길이 되리라!',
+ lumeng:'흰옷에 칼을 감춰라!',
+ ganning:'방울 소리가 들리느냐!',
+ taishici:'이 화살은 빗나가지 않는다!',
+ lusu:'두 강의 힘을 하나로!',
+ huanggai:'이 몸을 불씨로 삼아라!',
+ lukang:'서릉의 강을 지켜라!',
+ zhoutai:'상처 하나 더 늘겠군!',
+ chengpu:'내가 선봉에 서겠다!',
+ xusheng:'허상도 성벽이 되리라!',
+ dingfeng:'눈발을 뚫고 파고들어라!',
+ zhugeke:'동흥의 둑을 열어라!',
+ lubu:'천하에 날 막을 자가 있느냐!',
+ yuanshao:'명문의 깃발을 높여라!',
+ dongzhuo:'천하가 내 발아래다!',
+ zhangjiao:'황천의 시대가 왔다!',
+ diaochan:'그 마음을 흔들어 드리죠.',
+ chengong:'하비의 포위망을 찢어라!',
+ yanliang:'백마의 길을 열어라!',
+ wenchou:'황하를 등지고 싸워라!',
+ gongsunzan:'백마의 기수여, 달려라!',
+ gaoshun:'함진영, 적진을 뚫어라!',
+ mateng:'양주의 바람처럼 달려라!',
+ tianfeng:'조급한 쪽이 먼저 진다오.',
+ jushou:'하북의 뿌리는 깊소.',
+ huaxiong:'관문을 넘을 자 누구냐!',
+ xurong:'변수에 그물을 펼쳐라!',
+ zhangren:'낙봉파에 활을 숨겨라!',
+ huangfusong:'불길로 포위를 풀어라!',
+ sunshangxiang:'내 활이 길을 열겠다!'
+}
+
+const cutMs=1450
+function showPortrait(cut,slot,title){
+ const code=battle.ids[slot],g=G[code],key=slot+'-'+title
+ if(cut.dataset.key!==key){
+  cut.dataset.key=key
+  cut.classList.toggle('hostile',slot>=3)
+  cut.querySelector('img').src=art(code)
+  cut.querySelector('b').textContent=g.name+' · '+title
+  cut.querySelector('q').textContent=cries[code]||[ '선봉은 내게 맡겨라!', '이 수를 기다렸다!', '끝까지 진을 지켜라!' ][g.spec]
+ }
+ cut.hidden=false
+}
+function duelPhase(host,p){
+ const {winner,pair,exchanges}=battle.duel,cut=host.querySelector('.art-cut')
+ const length=2850+1350*exchanges.length
+ cut.hidden=true
+ if(reduce.matches)return 1
+ if(winner===null)return p
+ // Pause before contact, then resume the original combat clock and sound cues.
+ const ms=p*(length+cutMs),pause=length-2750
+ if(ms>=pause&&ms<pause+cutMs)showPortrait(cut,pair[winner],'결정타')
+ return (ms-Math.min(cutMs,Math.max(0,ms-pause)))/length
+}
 function duration(){
- if(frame<0)return reduce.matches?2100:2850+1350*battle.duel.exchanges.length
- return reduce.matches?1300:3050+casts(frame+1).length*850
+ if(frame<0)return reduce.matches?2100:2850+1350*battle.duel.exchanges.length+(battle.duel.winner===null?0:cutMs)
+ return reduce.matches?1300:3050+casts(frame+1).length*cutMs
 }
 function duelResult(a){
  const u=a.duel
@@ -785,24 +885,23 @@ function screenAt(n,p){
  const host=$('.arena')
  if(!host||!scene)return
  if(frame<0){
-  const shown=scene.duel(host,battle,G,reduce.matches?1:p,!muted&&play&&!reduce.matches)
+  const shown=scene.duel(host,battle,G,duelPhase(host,p),!muted&&play&&!reduce.matches)
   for(const el of document.querySelectorAll('[data-exchange]'))el.hidden=Number(el.dataset.exchange)>shown
   return
  }
  const skills=casts(n)
- const ms=p*(3050+skills.length*850)
- const index=Math.floor(ms/850)
+ const ms=p*(3050+skills.length*cutMs)
+ const index=Math.floor(ms/cutMs)
  const cut=host.querySelector('.art-cut')
  const showCut=!reduce.matches&&index<skills.length
  if(cut){
   cut.hidden=!showCut
   if(showCut){
-   const hit=skills[index],g=G[battle.ids[hit.src]]
-   cut.querySelector('b').textContent=g.name+' · '+hit.skill+'　내구 피해 +'+hit.skillPower
-   scene.technique(cut.querySelector('canvas'),g,battle.roles[hit.src],hit,ms/850-index)
+   const hit=skills[index]
+   showPortrait(cut,hit.src,hit.skill+' +'+hit.skillPower)
   }
  }
- const progress=Math.max(0,(ms-skills.length*850)/3050)
+ const progress=Math.max(0,(ms-skills.length*cutMs)/3050)
  scene.show(host,battle,G,n,reduce.matches?1:progress,!muted&&play&&!reduce.matches&&!showCut)
 }
 function animate(now){
@@ -828,7 +927,7 @@ function paint(){
  a.win&&d.level<S.length?btn('stage','다음 전투',d.level,'launch'):btn('leave','편성으로','','launch')
  const outcome=a.siege?a.title:a.raid!==undefined?'연합 피해 +'+a.raid:replay?'다시보기':reward?'영입점 +'+reward:a.win?'전투 완료':a.review?'패인과 조언을 확인해요':'배치를 바꿔 다시 도전해요'
  app.innerHTML=`<section class="game fight">
- <div class="arena ${solo?'solo':''}"><div hidden class="art-cut"><canvas width="320" height="104"></canvas><b></b></div>${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
+ <div class="arena ${solo?'solo':''}"><div hidden class="art-cut"><img alt=""><div><b></b><q></q></div></div>${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
  a.ids.map((k,i)=>k?'<span class="tag '+(i>=3?'enemy-tag':'')+'" data-label="'+i+'">'+name(i)+' <b></b><i></i></span>':'').join('')}</div>
  <div class="top">
  ${btn('leave',a.siege?'‹ 천하도':replay?'‹ 목록':a.raid!==undefined?'‹ 연합':'‹ 편성','','glass')}
@@ -1062,9 +1161,9 @@ pop.addEventListener('close',()=>{
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=9'),
- fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=3'),
+ fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=4'),
  cfg.account?import('./account.js?v=7').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=5'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
+ cfg.world?import('./world.js?v=6'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
  formation=planner;account=remote
  book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp:formation.abilityHelp,meta,bonds:cfg.bonds,missions:cfg.missions})

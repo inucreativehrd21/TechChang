@@ -100,7 +100,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
   if(f.shield>now())return '보호 '+remaining(f.shield)
   if(f.truce>now())return '휴전 '+remaining(f.truce)
   if(!f.active)return d.level<3?'중립 · 1-3 완료 후 교전':'중립 · 수비대 등록 가능'
-  return f.used?'오늘 출정 완료':'출정권 1 / 1'
+  return '출정권 '+f.tickets+' / '+f.ticketMax
  }
  function draw(center){
   const f=data.fort,zone=data.zone
@@ -219,8 +219,8 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
  }
  function editor(){
   const titles={station:'수비대 편성',attack:'출정 준비',revenge:'복수 준비',retry:'패전 연습',spar:'친선전',training:'훈련 거점',gate:'관문전',drill:'모의 방어'}
-  const labels={station:'수비 등록 및 교전 참여',attack:'출정권 1회 사용',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전'}
-  const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'공격 승리 시 전서를 보내요. 병력 손실 없이 하루 한 번 출정해요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
+  const labels={station:'수비 등록 및 교전 참여',attack:'출정하기',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전'}
+  const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'출정권 '+data.fort.tickets+' / '+data.fort.ticketMax+' · 승리하면 유지되고 패배할 때만 1회 차감돼요. 매일 오전 6시에 충전돼요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
   const grid=Array.from({length:6},(_,p)=>{
    const i=edit.pos.indexOf(p)
    return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' 1,200</small></span>',p,'war-slot '+(picked===i?'chosen':''))
