@@ -134,14 +134,12 @@ function ladyTile(g,view,foe){
   if(!['comb','jade','comet'].includes(style))b(3,-33,1,1,'#983f53')
   for(const sign of [-1,1]){
    c.save();c.scale(sign,1)
-   const x=side&&sign===1?4:3
-   const soft=['twins','peony','jade'].includes(style)
-   b(x,-41,8,6,pearl);b(x,-41,6,6,night);b(x+1,-38,4,3,iris)
-   b(x+2,-40,3,4,night);b(x+1,-36,2,1,t)
-   l(x-1,-42,x+6,high?-44:-43,night,2)
-   b(x+7,soft?-43:-45,2,2,night)
-   if(soft)b(x,-43,5,2,night)
-   b(x+1,-41,2,2,'white')
+   // A low, dark lash with just one pixel of colour below it.
+   const x=4,y=-39
+   b(x,y,6,2,night)
+   b(x+1,y+2,4,1,night)
+   b(x+2,y+2,2,1,iris)
+   if(high)b(x+4,y-1,3,1,night)
    c.restore()
   }
   c.restore()
