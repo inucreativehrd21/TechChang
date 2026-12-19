@@ -407,11 +407,18 @@ export function show(host,a,G,n,phase,sound){
  if(effectsOn){
   composite(effectFrame,pixels.data,null);effects.getContext('2d').putImageData(pixels,0,0);ctx.drawImage(effects,0,0)
  }
- for(const h of paths)if(h.t>=.5&&h.t<1.07){
-  const [x,feet]=pos(a,h.dst), y=feet-38*(fieldScale-1)
-
-  ctx.font='bold 11px monospace';ctx.fillStyle='#231e33';ctx.fillText('-'+h.damage,x-8,y-38-18*(h.t-.5))
-  ctx.fillStyle=h.block?'#baffff':'#fff7af';ctx.fillText('-'+h.damage,x-9,y-39-18*(h.t-.5))
+ for(const h of paths)if(h.fallen>0&&h.t>=.5&&h.t<1.07){
+  const [x,feet]=pos(a,h.dst)
+  const label='-'+h.fallen.toLocaleString('ko-KR')
+  const y=Math.max(16,round(feet-38*fieldScale-18*(h.t-.5)))
+  ctx.save()
+  ctx.font='bold 14px monospace';ctx.textAlign='center'
+  ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#231e33'
+  const margin=Math.ceil(ctx.measureText(label).width/2)+2
+  const left=round(Math.max(margin,Math.min(W-margin,x)))
+  ctx.strokeText(label,left,y)
+  ctx.fillStyle=h.block?'#baffff':'#fff7af';ctx.fillText(label,left,y)
+  ctx.restore()
  }
  present(flash)
 }

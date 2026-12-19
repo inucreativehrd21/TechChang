@@ -709,7 +709,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=21')
+const arenaReady=import('./arena.js?v=22')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -764,7 +764,7 @@ function start(a,again){
  clearTimeout(message);$('#notice').textContent=''
  afterBattle=!again&&!a.siege&&a.raid===undefined
  if(!muted)scene?.unlock()
- battle={...a,roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
+ battle={...a,frames:formation.troopFrames(a.frames),roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
  window.scrollTo(0,0);render()
 }
 function casts(turn){
@@ -798,7 +798,7 @@ function screenAt(n,p){
   cut.hidden=!showCut
   if(showCut){
    const hit=skills[index],g=G[battle.ids[hit.src]]
-   cut.querySelector('b').textContent=g.name+' · '+hit.skill+'　+'+hit.skillPower
+   cut.querySelector('b').textContent=g.name+' · '+hit.skill+'　내구 피해 +'+hit.skillPower
    scene.technique(cut.querySelector('canvas'),g,battle.roles[hit.src],hit,ms/850-index)
   }
  }
@@ -877,7 +877,7 @@ function timeline(){
  ${a.guest?'<p>지원 장수　'+G[a.guest].name+' · 첫 두 합 피해 −'+a.support+'</p>':''}
  ${u?duelResult(a):''}
  ${frame<0?u.exchanges.map(r=>'<div class="hit">'+r.title+'　'+r.values.map(x=>(x/10).toFixed(1)).join(' 대 ')+'<strong>'+(r.winner===null?'무승부':name(u.pair[r.winner])+' 승')+'</strong></div>').join(''):
- f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>피해 ${h.damage}</strong><br>${h.skill?'<strong>'+h.skill+' +'+h.skillPower+'</strong><br>':''}기본 20　${h.war==null?'지휘 +'+(h.base-20):'무력 +'+h.war+'　지력 +'+h.strategy+'　돌파 +'+(h.base-20-h.war-h.strategy)+'　보급 −'+h.supply+'　간파 +'+h.pierce}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
+ f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>병력 손실 ${h.fallen.toLocaleString('ko-KR')}명</strong><br>내구 피해 ${h.damage} · ${h.skill?'<strong>'+h.skill+' +'+h.skillPower+'</strong><br>':''}기본 20　${h.war==null?'지휘 +'+(h.base-20):'무력 +'+h.war+'　지력 +'+h.strategy+'　돌파 +'+(h.base-20-h.war-h.strategy)+'　보급 −'+h.supply+'　간파 +'+h.pierce}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
  ${lost>0?btn('seek',lost+'합 · 첫 퇴장 보기',lost,'wide soft'):''}
  ${btn('resume','이 장면부터 재생','','primary wide')}`)
 }
@@ -1062,7 +1062,7 @@ pop.addEventListener('close',()=>{
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=8'),
- fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=1'),
+ fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=2'),
  cfg.account?import('./account.js?v=7').then(m=>m.connect(cfg.account,d)):null,
  cfg.world?import('./world.js?v=5'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide

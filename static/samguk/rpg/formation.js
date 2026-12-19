@@ -1,3 +1,22 @@
+import {strength} from './soldiers.js?v=6'
+
+// Round the displayed troops on either side of each hit, never the damage itself.
+// Keep the saved report untouched so a replay can start or seek at any round.
+export function troopFrames(frames){
+ const maximum=frames[0].hp
+ return frames.map((frame,i)=>{
+  if(!i)return frame
+  const hp=frames[i-1].hp.slice()
+  const hits=frame.hits.map(hit=>{
+   const j=hit.dst,before=hp[j]
+   hp[j]=Math.max(0,before-hit.damage)
+   const fallen=100*(strength(before,maximum[j])-strength(hp[j],maximum[j]))
+   return {...hit,fallen}
+  })
+  return {...frame,hits}
+ })
+}
+
 const abilities=[['lead','통솔'],['war','무력'],['intl','지력'],['pol','정치']]
 const startingPositions=[0,2,4]
 
