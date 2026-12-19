@@ -11,6 +11,7 @@ from django.db.models.functions import Cast
 from django.utils import timezone
 
 from common.game_controls import enabled
+from common.models import SiteFeedback
 from . import samguk
 from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukCodex, SamgukFriend
 from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight
@@ -151,6 +152,29 @@ def available_guest(s, user):
 
 
 CARD_STAGES = (3, 6, 10, 15, 20)
+FEEDBACK_REWARD = 300
+FEEDBACK_LIMIT = 200
+
+
+def feedback_text(value):
+    if (not isinstance(value, str) or len(value) > FEEDBACK_LIMIT or
+            sum(ch.isalnum() for ch in value) < 2 or '\x00' in value or
+            any(0xd800 <= ord(ch) <= 0xdfff for ch in value)):
+        raise samguk.GameError(f'글자나 숫자를 2자 이상 포함해 {FEEDBACK_LIMIT}자 이내로 적어 주세요.')
+    return value.strip()
+
+
+def feedback(s, user, value):
+    text = feedback_text(value)
+    # execute() holds the campaign lock. Never copy the message into the game ledger.
+    inbox = SiteFeedback.objects.filter(user=user, source=SiteFeedback.Source.GAME, page='samguk_home')
+    if inbox.filter(text=text).exists():
+        raise samguk.GameError('이미 받은 의견이에요. 다른 내용을 적어 주세요.')
+    SiteFeedback.objects.create(user=user, source=SiteFeedback.Source.GAME, page='samguk_home', text=text)
+    reward = 0 if s.get('feedbackRewarded') else FEEDBACK_REWARD
+    s['feedbackRewarded'] = True
+    s['points'] += reward
+    return dict(reward=reward)
 
 
 def card_reward(s, code):
@@ -298,6 +322,8 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op == 'feedback':
+        return feedback(s, user, value)
     if op == 'card':
         return card_reward(s, value)
     if op == 'recommend':

@@ -421,6 +421,15 @@ body:has(#campaign-root){overflow:hidden}
  .sr .village .stockbar{top:52px}
 }
 .sr .village .plot[data-a=site][data-v="3"] strong{color:#ffefbc}
+.sr #sg-opinion{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:10px 12px;font:inherit;font-size:16px;line-height:1.5;resize:vertical;min-height:70px;color:inherit;border:1px solid #bcab91;border-radius:10px;background:#fff}
+.sr #sg-opinion:focus{outline:2px solid var(--a);outline-offset:1px}
+.sr #sg-error{color:#963222;font-size:14px}
+.sr #sg-error:empty{display:none}
+.sr .outcome [data-a="feedback"]{padding:6px 10px;min-height:36px;color:#343043;background:#ffdf95;font-size:13px}
+@media(max-height:540px){
+ .sr .outcome:has([data-a="feedback"]){flex-wrap:wrap;justify-content:center;width:max-content;max-width:90vw;white-space:normal;gap:4px 10px}
+ .sr .outcome [data-a="feedback"]{width:auto}
+}
 .sr .help-entry{display:flex;align-items:center;justify-content:center;gap:7px}
 .sr .manual section{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .sr .manual .game-icon{color:var(--a);align-self:start}

@@ -27,6 +27,7 @@ def home(request):
         'data': dict(**rules.client_rules(), roster=rules.OFFICERS, stages=rules.STAGES, team=rules.START,
                      tactics=rules.TACTICS, match=rules.MATCH, miss=rules.MISMATCH,
                      world=campaign.world_enabled(), cardStages=campaign.CARD_STAGES,
+                     feedbackReward=campaign.FEEDBACK_REWARD, feedbackLimit=campaign.FEEDBACK_LIMIT,
                      account=reverse('community:samguk_campaign_command'))
     })
 
@@ -41,6 +42,11 @@ def command(request):
         return JsonResponse({'error':'요청 형식을 확인해 주세요.'}, status=400)
     try:
         data = json.loads(request.body)
+        if isinstance(data, dict) and data.get('op') == 'feedback':
+            from common.feedback import _over_limit
+            campaign.feedback_text(data.get('value'))
+            if _over_limit(request):
+                return JsonResponse({'error':'한 시간에 보낼 수 있는 의견 수를 넘었어요. 잠시 뒤 다시 보내 주세요.'}, status=429)
         return JsonResponse(campaign.execute(request.user, data))
     except campaign.Conflict:
         return JsonResponse({'error':'다른 화면에서 변경됐어요. 최신 기록을 불러와요.'}, status=409)

@@ -360,6 +360,34 @@ class CampaignTests(TestCase):
                         eliminated.add(side)
         self.assertEqual(eliminated, {0, 1})
 
+    def test_feedback_paid_once_and_not_copied_into_game_records(self):
+        from common.models import SiteFeedback
+        text = '손상향의 전법이 좋아요.\n다시 보고 싶어요.'
+        data = self.post('feedback', 0, text)
+        self.assertEqual(data['state']['points'], 300)
+        self.assertTrue(data['state']['feedbackRewarded'])
+        self.assertNotIn(text, str(data))
+        saved = SiteFeedback.objects.get(user=self.staff)
+        self.assertEqual((saved.page, saved.source, saved.text), ('samguk_home', 'game', text))
+        entry = SamgukCampaign.objects.get().entries.get()
+        self.assertEqual((entry.delta, entry.result), (300, {'reward': 300}))
+        self.post('feedback', 0, text, 409)
+        self.post('feedback', 1, text, 400)
+        with patch('community.samguk_campaign.timezone.now', return_value=timezone.now()+timedelta(days=1)):
+            again = self.post('feedback', 1, '객잔이 재미있어요.')
+        self.assertEqual(again['result']['reward'], 0)
+        self.assertEqual(again['state']['points'], 300)
+        self.assertEqual(SiteFeedback.objects.filter(user=self.staff).count(), 2)
+
+    def test_invalid_or_throttled_feedback_cannot_earn_points(self):
+        from common.models import SiteFeedback
+        for value in (None, {}, '   ', '가', '\u200b\u200b', '가'*201, '가나\x00'):
+            self.post('feedback', 0, value, 400)
+        with patch('common.feedback._over_limit', return_value=True):
+            self.post('feedback', 0, '게임 의견', 429)
+        self.assertFalse(SiteFeedback.objects.filter(user=self.staff).exists())
+        self.assertEqual(self.post()['state']['points'], 0)
+
     def test_recommendations_share_daily_limit_and_do_not_fight(self):
         self.post()
         self.plan['pos'] = [5,4,3]

@@ -163,10 +163,50 @@ function stages(chapter=Math.floor(d.stage/10)){
  modal('전역 지도','<div class="booknav">'+[0,1].map(n=>btn('chapter',(n+1)+'장 '+chapterName(n*10),n,n===chapter?'chosen':'')).join('')+'</div>'+
  S.map(([s],i)=>Math.floor(i/10)!==chapter?'':btn('stage',stageNo(i)+'　'+s+'<small>'+(i<d.level?'완료':i===d.level?'진행 중':'연습')+'</small>',i,'stage-line '+(d.stage===i?'chosen':''))).join('')+'<p class="sub">미개방 전투는 병력 소모와 보상 없이 연습할 수 있어요.</p>')
 }
+function feedbackButton(){
+ if(!account||!cfg.feedbackReward)return ''
+ return btn('feedback',d.feedbackRewarded?'삼국지 의견 보내기':'의견 보내기 · 영입점 +'+cfg.feedbackReward,'','wide soft')
+}
+function feedbackForm(){
+ modal('삼국지 의견 보내기',
+  '<p class="tip">'+(d.feedbackRewarded?'첫 의견 보상을 받았어요. 추가 의견도 남길 수 있어요.':'첫 의견을 보내면 영입점 '+cfg.feedbackReward+'점을 받아요. 계정당 한 번 지급해요.')+'</p>'+
+  '<label for="sg-opinion">어떤 점이 좋았거나 불편했나요?</label>'+
+  '<textarea id="sg-opinion" rows="2" maxlength="'+cfg.feedbackLimit+'" placeholder="두 줄 정도로 편하게 적어 주세요." aria-describedby="sg-hint sg-error"></textarea>'+
+  '<small class="sub" id="sg-hint">글자나 숫자 2자 이상 · 최대 '+cfg.feedbackLimit+'자<br>운영진에게 계정과 함께 전달돼요. 개인정보는 적지 마세요.</small>'+
+  '<p id="sg-error" role="alert"></p>'+btn('sendFeedback','의견 보내기','','wide primary'))
+ $('#sg-opinion').oninput=()=>{$('#sg-error').textContent=''}
+}
+async function sendFeedback(){
+ const input=$('#sg-opinion'),button=$('[data-a="sendFeedback"]'),error=$('#sg-error')
+ const value=input.value.trim()
+ if((value.match(/[\p{L}\p{N}]/gu)||[]).length<2){
+  error.textContent='글자나 숫자를 2자 이상 적어 주세요.'
+  input.focus()
+  return
+ }
+ waiting=true
+ input.readOnly=button.disabled=true
+ button.textContent='보내는 중…'
+ try{
+  const result=await account.issue('feedback',value)
+  render()
+  if(pop.open)modal('의견을 보내 주셔서 고마워요',
+   (result.reward?'<p class="tip">영입점 +'+result.reward+'점 · 보유 '+d.points+'점</p>':'<p>운영진에게 의견을 전달했어요.</p>')+
+   btn('close','게임 계속하기','','wide primary'))
+  else toast(result.reward?'의견 접수 · 영입점 +'+result.reward+'점':'의견을 전달했어요.')
+ }catch(e){
+  if(e.feedback){
+   error.textContent=e.message
+   input.readOnly=button.disabled=false
+   button.textContent='의견 보내기'
+  }
+ }finally{waiting=false}
+}
 function menu(){
  const group=(title,links)=>'<h3>'+title+'</h3><div class="options">'+links.join('')+'</div>'
  modal('게임 메뉴',
   btn('guide',ui.icon('help')+'첫걸음 안내','','wide primary help-entry')+
+  feedbackButton()+
   group('영지와 장수',[btn('office','내정 관리'),btn('earn','활동 보상'),btn('catalog','장수 도감'),btn('tab','객잔','객잔')])+
   group('전투와 교류',[btn('stages','전역 지도'),btn('tab','다시보기','다시보기'),btn('social','친구 영지'),btn('league','연합 토벌')])+
   group('도움말과 설정',[btn('info','전투 규칙'),btn('duelinfo','일기토 규칙'),btn('default','초기 위치로 복원'),btn('mute',muted?'소리 켜기':'소리 끄기')])+
@@ -536,6 +576,7 @@ function earn(){
  if(account){
   const names=['출석','칼럼 한 편','칼럼 두 편','댓글 또는 답변']
   modal('활동 영입점','<p>오전 6시에 갱신돼요. 보유 영입점 '+d.points+'점</p>'+
+   feedbackButton()+
    names.map((name,i)=>d.claimed.includes(i)?'<p class="tip">'+name+' · 지급 완료</p>':account.ready()[i]?btn('claim',name+' +'+[60,40,40,20][i]+'점',i,'primary wide'):'<p class="tip">'+name+' · 활동 후 +'+[60,40,40,20][i]+'점</p>').join('')+
    btn('tab','객잔으로','객잔','wide soft'))
   return
@@ -795,7 +836,7 @@ function paint(){
  ${btn('mute',speaker(),'','glass ico')}
  </div>
  ${!solo&&a.duel?duelResult(a):''}
- ${done?'<div class="outcome"><strong>'+phase+'</strong><span>'+outcome+'</span><small>'+(replay&&a.report?'기록 당시 · ':'')+losses(a)+'</small></div>':''}
+ ${done?'<div class="outcome"><strong>'+phase+'</strong><span>'+outcome+'</span><small>'+(replay&&a.report?'기록 당시 · ':'')+losses(a)+'</small>'+(!replay&&!d.feedbackRewarded?feedbackButton():'')+'</div>':''}
  <div class="dock fightkeys">
  ${btn('pause',play?'Ⅱ<span class="visually-hidden">일시정지</span>':done?'다시 재생':'▶<span class="visually-hidden">재생</span>','','glass')}
  ${done&&a.review?btn('advice',a.win?'복기':'패인','','glass'):btn('speed',speed+'배','','glass')}
@@ -861,6 +902,8 @@ document.addEventListener('click',e=>{
  if(suppress&&b.closest('.pitch,.subs')&&e.detail)return
  const {a,v}=b.dataset,i=Number(v)
  $('#notice').textContent=''
+ if(a==='feedback'&&account)return feedbackForm()
+ if(a==='sendFeedback'&&account)return sendFeedback()
  if(a==='recommend'&&account){
   const left=recommendationsLeft()
   return modal('추천 배치', '<p>보유 장수와 전술을 조합해 '+(raidSetup?'누적 피해가 큰':'임무 달성에 유리한')+' 배치를 찾아요. 출전은 직접 결정해요.</p>'+
@@ -1020,7 +1063,7 @@ pop.addEventListener('close',()=>{
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=8'),
  fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=1'),
- cfg.account?import('./account.js?v=6').then(m=>m.connect(cfg.account,d)):null,
+ cfg.account?import('./account.js?v=7').then(m=>m.connect(cfg.account,d)):null,
  cfg.world?import('./world.js?v=5'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
  formation=planner;account=remote
