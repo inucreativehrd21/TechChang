@@ -316,6 +316,8 @@ export function village(canvas,e,buttons,reduce){
    const label=buttons[id]
    label.style.left=plots[i][0]*100/W+'%'
    label.style.top=(plots[i][1]+6)*100/H+'%'
+   // The lower building's enlarged roof target must not cover an upper label.
+   label.style.zIndex=i===4?'5':i<2?'4':'3'
    label.style.setProperty('--building',round(scale*57)+'px')
   })
   ground=document.createElement('canvas');ground.width=W;ground.height=H

@@ -217,16 +217,17 @@ def trained(g, ranks):
                 artName=name, tier=tier)
 
 
-def siege(attack, defense, style):
+def siege(attack, defense, style, *, tie_first=None):
     """Both players choose their own officers. The first four duel styles rotate daily."""
     captain = attack['team'].index(commander(attack))
     result = fight(style, attack['team'], attack['t'], attack['pos'], attack['aim'],
-                   captain, defense=defense, ranks=attack.get('ranks'), cast=attack.get('cast', 2))
+                   captain, defense=defense, ranks=attack.get('ranks'), cast=attack.get('cast', 2),
+                   tie_first=tie_first)
     result.update(siege=True, title='영지전', objective='10합 안에 수비대 격파')
     return result
 
 
-def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, *, advise=False, support=0, defense=None, ranks=None, cast=2):
+def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, *, advise=False, support=0, defense=None, ranks=None, cast=2, tie_first=None):
     if len(positions)!=3 or len(set(positions))!=3 or any(p not in range(6) for p in positions):
         raise ValueError
     if len(aims)!=3 or any(a not in (-1,0,2) for a in aims):
@@ -259,11 +260,20 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
     mode, limit, objective = MISSIONS[stage]
     if defense:
         mode, limit = 'siege', 10
+        # Apply the same initiative rule regardless of who opened the encounter.
+        speeds = [sum(g['lead'] + g['intl'] for g in side) for side in (units[:3], units[3:])]
+        if speeds[0] != speeds[1]:
+            first = int(speeds[1] > speeds[0])
+        elif tactic != rival:
+            first = int((rival+1)%3 == tactic)
+        else:
+            first = stage % 2 if tie_first is None else tie_first
     for turn in range(1,limit+1):
         hits = []
         after = hp.copy()
-        # Match arena.js impact order. Each strike sees all earlier casualties.
-        for i in (0, 3, 1, 4, 2, 5):
+        # Siege sides exchange initiative each round. Hits are stored in impact order.
+        reverse = defense and (first + turn - 1) % 2
+        for i in ((3, 0, 4, 1, 5, 2) if reverse else (0, 3, 1, 4, 2, 5)):
             if not any(after[:3]) or not any(after[3:]):
                 break
             if not after[i]:
@@ -299,17 +309,13 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
             unbuffed = max(1, adjusted+bonus+corps-guard-block-aid-supply+pierce+skill_power)
             morale = (unbuffed*duel['buff']+50)//100 if duel['winner']==i//3 else 0
             fury = (unbuffed+5)//10 if not ours and mode=='boss' and sum(bool(x) for x in after[3:])==1 else 0
-            # Defenders win draws and timeouts. A small initiative bonus offsets that asymmetry.
-            initiative = int(bool(defense) and ours)
-            damage = unbuffed+morale+fury+initiative
+            damage = unbuffed+morale+fury
             after[j] = max(0, after[j]-damage)
             hits.append(dict(src=i,dst=j,base=base,counter=power-base,spec=adjusted-power,
                              fury=fury,corps=corps,guard=guard,aid=aid, morale=morale,pct=delta,bonus=bonus,block=block,damage=damage))
             hits[-1].update(supply=supply, pierce=pierce, war=g['war']//4, strategy=g['intl']//10)
             if skill:
                 hits[-1].update(skill=skill, skillPower=skill_power, magic=g['intl']>g['war'])
-            if initiative:
-                hits[-1]['initiative'] = initiative
         hp = after
         frames.append(dict(hp=hp,hits=hits))
         if (not any(hp[:3]) or not any(hp[3:]) or (mode=='head' and hp[3]==0)
@@ -319,7 +325,7 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
     if mode=='escort' and not hp[duel['pair'][0]]:
         victory = False
     result = dict(stage=stage,title=name,ids=ids,tactic=tactic,rival=rival,frames=frames,
-                win=victory,objective=objective,version=6,layout=layout,aims=aims,
+                win=victory,objective=objective,version=7,layout=layout,aims=aims,
                 duel=duel,ranged=ranged,roles=roles,support=support)
     if advise:
         result['review'] = review(result, squad, positions, aims, captain, support, ranks, cast)

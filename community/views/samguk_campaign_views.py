@@ -26,7 +26,7 @@ def home(request):
         'shell': 'base_mobile.html' if getattr(request, 'is_mobile', False) else 'base.html',
         'data': dict(**rules.client_rules(), roster=rules.OFFICERS, stages=rules.STAGES, team=rules.START,
                      tactics=rules.TACTICS, match=rules.MATCH, miss=rules.MISMATCH,
-                     world=campaign.world_enabled(),
+                     world=campaign.world_enabled(), cardStages=campaign.CARD_STAGES,
                      account=reverse('community:samguk_campaign_command'))
     })
 

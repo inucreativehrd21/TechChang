@@ -255,6 +255,12 @@ def map_data(me, s, now, zone):
 
 
 
+def fort_battle(attack, defense, style, attacker, defender):
+    # On exact ties the daily priority belongs to a fort, not to the attacker.
+    tie_first = (int(attacker.pk > defender.pk) if attacker else 0) ^ (style % 2)
+    return siege(attack, defense, style, tie_first=tie_first)
+
+
 def encounter(me, other, s, v, now):
     action = v['action']
     day = samguk.game_day(now)
@@ -287,7 +293,7 @@ def encounter(me, other, s, v, now):
           '수비대가 바뀌었어요. 다시 정찰해 주세요.')
     if action=='spar':
         check(other.campaign.user_id in social.friend_ids(me.campaign.user), '친구와 친선전을 할 수 있어요.')
-        return dict(siege(plan,other.defense,style), title='친선전')
+        return dict(fort_battle(plan,other.defense,style,me,other), title='친선전')
     recent = Siege.objects.filter(Q(attacker=me,defender=other)|Q(attacker=other,defender=me),
                                   created__gt=now-3*DAY).exists()
     reason = unavailable(me,other,day,now,recent,other.incoming.filter(created__gt=now-DAY).count())
@@ -295,7 +301,7 @@ def encounter(me, other, s, v, now):
     for kind, have, need in zip(KINDS,s['estate']['stock'],counts(plan)):
         check(have>=need, f'{kind} {need * 100:,}명이 필요해요. 충원 후 다시 출정해 주세요.')
     letter = integer(v.get('letter',0),len(LETTERS))
-    battle = siege(plan,other.defense,style)
+    battle = fort_battle(plan,other.defense,style,me,other)
     won = battle['win']
     Siege.objects.create(attacker=me,defender=other,created=now,nonce=nonce,letter=letter,
                          victory=won,plans=[plan,other.defense],battle=battle)
@@ -341,7 +347,7 @@ def letter_action(me, other, s, v, now, blocked):
             if action=='revenge':
                 check(not blocked and item.opened and now<deadline(item),'복수 기한이 끝났어요.')
                 check(not item.revenge,'이미 복수한 전투예요.')
-            battle = siege(item.plans[0], defense, item.battle['stage'])
+            battle = fort_battle(item.plans[0], defense, item.battle['stage'], other, me)
             battle.update(defending=True, title='복수전' if action=='revenge' else '패전 연습')
             if action=='revenge':
                 item.revenge = dict(success=not battle['win'], battle=battle)

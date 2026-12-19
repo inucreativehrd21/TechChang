@@ -241,7 +241,7 @@ export function createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,
    <small>전법 발동 · ${d.cast||2}합 (전역 지시에서 설정) · 수비대는 등록 시점 기준</small><p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
    <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,d.owned,edit,position)}</details>
    ${mode==='attack'?'<label>승리 전서<select id="war-letter">'+data.letters.map((n,i)=>option(i,n,+note)).join('')+'</select></label>':''}
-   <small>10합 안에 수비대를 전멸시키면 공격 승리 · 공격 측 피해 +1</small>
+   <small>10합 안에 수비대를 전멸시키면 공격 승리예요. 통솔과 지력 합이 높은 쪽부터 매 합 선공을 교대해요. 동점이면 전술 상성, 상성도 같으면 당일 영지 순서를 따라요.</small>
    ${mode==='station'||mode==='attack'?'<small>'+(mode==='station'?'추가 필요 / 병영 보유 · 주둔 병력 재사용':'필요 병력 / 병영 보유')+'</small><div class="war-stock" aria-live="polite"></div>':''}
    ${b('commit',labels[mode],'','primary wide')}
    ${mode==='station'?b('own','수비대로','','wide'):focus?b('city','상대 정보로',focus.id,'wide'):mode==='revenge'||mode==='retry'?b('letter','전서로',story.id,'wide'):''}`)

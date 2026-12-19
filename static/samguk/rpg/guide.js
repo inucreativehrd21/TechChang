@@ -17,15 +17,15 @@ export function activityBonus(account,d){
  return (account?.ready()||[]).reduce((sum,ok,i)=>sum+(ok&&!d.claimed.includes(i)?[60,40,40,20][i]:0),0)
 }
 
-export function navigation({d,btn,world,S,stageNo,account,bonds}){
+export function navigation({d,btn,world,S,stageNo,account,bonds,cards=0}){
  const n=Math.min(d.level,S.length-1),finished=d.level>=S.length
  const ready=activityBonus(account,d)
  const bond=bonds.some(([,keys],i)=>!d.bonds?.includes(i)&&keys.every(k=>d.owned.includes(k)))
  const recruit=d.points>=100
- const note=finished?'전역 완료 · 다시 도전':n===0?'첫 승리로 노식 영입 가능':n===2&&world?'승리하면 수비대 등록 가능':'첫 승리 · 영입점 +'+(n%10===9?100:20)
+ const note=cards?'객잔에서 돌파 카드 '+cards+'장 받기':finished?'전역 완료 · 다시 도전':n===0?'첫 승리로 노식 영입 가능':n===2&&world?'승리하면 수비대 등록 가능':'첫 승리 · 영입점 +'+(n%10===9?100:20)
  const item=(k,a,text,v='',dot='')=>btn(a,icon(k)+'<span>'+text+'</span>'+(dot?'<i class="ready-mark"><span class="visually-hidden">'+dot+'</span></i>':''),v,'nav-action')
  return '<nav class="village-nav" aria-label="영지 바로가기"><div class="destinations">'+
-  item('inn','tab','객잔','객잔',recruit?'영입 가능':ready?'활동 보상 있음':'')+item('book','catalog','도감','',bond?'인연 보상 있음':'')+item('record','tab','기록','다시보기')+
+  item('inn','tab','객잔','객잔',cards?'돌파 카드 받기':recruit?'영입 가능':ready?'활동 보상 있음':'')+item('book','catalog','도감','',bond?'인연 보상 있음':'')+item('record','tab','기록','다시보기')+
   (world?item('map','world','천하도'):'')+item('people','social','친구')+item('league','league','연합')+'</div>'+
   '<div class="journey">'+btn('stages','<strong>'+stageNo(n)+'　'+S[n][0]+'</strong><small>'+note+'</small>',Math.floor(n/10),'journey-info')+
   btn('field',(finished?'전역 지도':n?'이어하기':'첫 출전')+icon('next'),n,'launch')+'</div></nav>'

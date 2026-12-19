@@ -362,7 +362,9 @@ class CampaignTests(TestCase):
 
     def test_recommendations_share_daily_limit_and_do_not_fight(self):
         self.post()
+        self.plan['pos'] = [5,4,3]
         for i in range(3):
+            self.plan['stage'] = i + 1
             data = self.post('recommend', i, 'stage' if i < 2 else 'raid')
             self.assertEqual(data['result']['remaining'], 2-i)
             state = data['state']
@@ -372,9 +374,45 @@ class CampaignTests(TestCase):
             self.assertTrue(set(state['team']) <= set(state['owned']))
             self.assertEqual(state['estate']['stock'][:3], [36]*3)
         self.post('recommend', 2, 'stage', 409)
+        self.plan['stage'] = 7
         self.assertIn('reason', self.post('recommend', 3, 'stage')['result'])
+        self.plan['stage'] = 1
+        self.assertTrue(self.post('recommend', 4, 'stage')['result']['free'])
         with patch('community.samguk_campaign.timezone.now', return_value=timezone.now()+timedelta(days=1)):
-            self.assertEqual(self.post('recommend', 4, 'stage')['result']['remaining'], 2)
+            self.assertEqual(self.post('recommend', 5, 'stage')['result']['remaining'], 2)
+
+    def test_unchanged_and_undone_recommendations_are_free(self):
+        data = self.post('recommend', 0, 'stage')
+        self.assertFalse(data['result']['changed'])
+        self.assertEqual(data['state']['recommendations'], 0)
+        self.plan['stage'] = 9
+        original = self.plan.copy()
+        data = self.post('recommend', 1, 'stage')
+        for field in ('team', 'pos', 'aim', 't', 'captain'):
+            self.plan[field] = data['state'][field]
+        self.assertTrue(self.post('recommend', 2, 'stage')['result']['free'])
+        restored = self.post('recommend', 3, 'stage', plan=original)
+        self.assertTrue(restored['result']['changed'])
+        self.assertEqual(restored['state']['recommendations'], 1)
+
+    def test_card_rewards_follow_first_clears_and_do_not_grant_stamps(self):
+        self.post('card', 0, 'zhoucang', 400)
+        self.post()
+        row = SamgukCampaign.objects.get()
+        row.state['level'] = 3
+        row.save()
+        self.post('card', 0, 'guanyu', 400)
+        state = self.post('card', 0, 'zhoucang')['state']
+        self.assertEqual((state['stamps'], state['points'], state['recruits']['zhoucang']), (0, 0, 2))
+        self.post('card', 0, 'zhoucang', 409)
+        self.post('card', 1, 'jianyong', 400)
+        self.post('breakthrough', 1, 'zhoucang')
+        row.refresh_from_db()
+        row.state['level'] = 20
+        row.save()
+        for rev in range(2, 6):
+            self.post('card', rev, 'liaohua')
+        self.post('card', 6, 'liaohua', 400)
 
     def test_no_recommendation_charge_when_out_of_troops(self):
         self.post()

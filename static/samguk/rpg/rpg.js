@@ -282,7 +282,7 @@ function villageHud(){
  ${eco.names.map((name,i)=>`<button class="plot ${movePlot===i?'relocate':''}" data-a="site" data-v="${i}"><span>${name} <small>${e.level[i]}단계</small></span><strong data-status="${i}"></strong></button>`).join('')}
  ${movePlot>=0?
   '<div class="village-nav relocating"><span>'+eco.names[movePlot]+' · 맞바꿀 건물을 눌러요.</span>'+btn('cancelPlot','취소','','glass')+'</div>':
-  ui.navigation({d,btn,world,S,stageNo,account,bonds:cfg.bonds||[]})}
+  ui.navigation({d,btn,world,S,stageNo,account,cards:cardCount(),bonds:cfg.bonds||[]})}
  </section>`
 }
 function updateCamp(){
@@ -548,11 +548,22 @@ function earn(){
  rows.map((s,i)=>(i?d.claimed.includes(i):d.checkin===date)?'<p class="tip">'+s+'　지급 완료</p>':btn('claim',s+'　+'+[60,40,40,20][i]+'점',i,'wide soft')).join('')+
  '<p>현재 '+d.points+'점　/　100점으로 한 번 영입해요.</p>'+btn('tab','객잔으로','객잔','wide primary'))
 }
+const cardStages=cfg.cardStages||[]
+const cardCount=()=>cardStages.filter(n=>n<=d.level).length-(d.cardClaims||0)
+function cardPicker(){
+ const codes=d.owned.filter(k=>G[k].tier<=2&&growth(k).cost<=5)
+ const needed=k=>growth(k).cost-growth(k).copies
+ codes.sort((a,b)=>Number(needed(b)===1)-Number(needed(a)===1)||needed(a)-needed(b))
+ modal('돌파 카드 선택', '<p class="tip">남은 선택권 '+cardCount()+'장 · 보유한 기본 1·2성 장수 중 한 명에게 중복 카드 1장을 더해요.</p>'+
+  codes.map(k=>btn('cardPick',G[k].name+'　'+(needed(k)===1?'받으면 바로 돌파 가능':needed(k)<=0?'이미 돌파 가능':'받은 뒤 '+(needed(k)-1)+'장 더 필요'),k,'wide soft')).join('')+
+  btn('tab','객잔으로','객잔','wide'))
+}
 function inn(){
  const guaranteed=d.first||d.count>=29,who=d.first?'luzhi':d.target
  const recruit=d.points>=100,bonus=ui.activityBonus(account,d)
  const activity=bonus?'활동 보상 '+bonus+'점 받으러 가기':'활동 보상 확인'
  modal('객잔',`<div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name}</strong><span>${guaranteed?'100점으로 바로 만날 수 있어요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span></div></div>
+ ${cardCount()>0?btn('cardPicker','전역 보상 · 돌파 카드 선택 '+cardCount()+'장','','wide primary'):''}
  <div class="recruit-grid"><div><h3>영입점 ${d.points}점 <small>· ${recruit?Math.floor(d.points/100)+'회 가능':(100-d.points)+'점 부족'}</small></h3>
  ${btn(recruit?'draw':'earn',recruit?'100점으로 한 명 영입':activity,'','primary wide')}
  ${!recruit&&!d.level?btn('stage','1-1 첫 승리로 100점 받기',0,'wide soft'):recruit?btn('earn',activity,'','wide soft'):''}
@@ -561,6 +572,7 @@ function inn(){
  <label class="appoint">4성 지정 장수<select id="target">${all.filter(k=>G[k].tier===4).map(k=>'<option value="'+k+'" '+(k===d.target?'selected':'')+'>'+G[k].name+'</option>').join('')}</select></label>
  <p class="sub">확정까지 최대 ${30-d.count}회 · 장수를 바꿔도 횟수는 유지돼요.</p>
  </div><div><h3>한계돌파</h3>
+ ${cardStages.length?'<p class="tip">'+cardStages.map(n=>stageNo(n-1)).join(' · ')+' 첫 승리마다 돌파 카드 선택권 1장을 받아요.</p>':''}
  <p class="sub">현재 별 수만큼 같은 장수의 중복 카드를 써요. 돌파마다 내구 +6, 공격 +2예요. 5성은 5장으로 최종 돌파해요.</p>
  ${d.owned.filter(k=>growth(k).ready).map(k=>btn('detail',G[k].name+' · 돌파 가능',k,'wide soft')).join('')}
  <h3>교환 도장　${d.stamps} / 5</h3><p>중복 영입마다 도장을 하나 받아요. 5개로 미보유 1·2성 장수 한 명을 골라요.</p>
@@ -656,7 +668,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=20')
+const arenaReady=import('./arena.js?v=21')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -670,7 +682,16 @@ async function submit(op,value,destination){
   if(op==='recommend'){
    if(result.changed){undo=before;pending='';selected=0}
    pop.close();render()
-   toast(result.reason||(result.changed?'추천 배치를 적용했어요.':'현재 배치를 유지해요.')+' 오늘 '+result.remaining+'회 남았어요.')
+   const changes=[]
+   if(result.changed){
+    const added=d.team.filter(k=>!before.team.includes(k))
+    if(added.length)changes.push(added.map(k=>G[k].name).join('·')+' 투입')
+    if(before.t!==d.t)changes.push(T[d.t]+' 전술')
+    if(String(before.pos)!==String(d.pos))changes.push('위치 변경')
+    if(String(before.aim)!==String(d.aim))changes.push('공격 방향 변경')
+    if(before.captain!==d.captain)changes.push('대표 변경')
+   }
+   toast(result.reason||((changes.join(' · ')||'현재 배치 유지')+'　'+(result.free?'무료':'1회 사용')+' · '+result.remaining+'회 남음'))
   }else if(op==='raid'){
    pop.close();reward=0;start(d.logs[0],false)
   }else if(op==='fight'){
@@ -683,6 +704,7 @@ async function submit(op,value,destination){
    else if(destination==='social')friends()
    else if(op==='claim'||op==='sync')earn()
    else if(op==='upgrade'||op==='harvest')buildingPanel(op==='harvest'?3:value)
+   else if(op==='card'){detail(value);toast(G[value].name+' 돌파 카드 +1장')}
    else if(op==='breakthrough'){detail(value);toast(G[value].name+' 한계돌파 · 내구 +6, 공격 +2')}
    else if(op==='cast')command()
    else if(op==='draw'||op==='redeem')reveal(result.code,result.dup)
@@ -809,7 +831,7 @@ function timeline(){
  const lost=a.frames.findIndex(row=>row.hp.slice(0,3).includes(0))
  const u=a.duel
  modal(a.siege?a.title:stageNo(a.stage)+'　'+S[a.stage][0],`
- ${a.siege?'<p>10합 안에 수비대 전멸 시 공격 승리 · 공격 측 타격당 +1</p>':''}
+ ${a.siege?'<p>10합 안에 수비대 전멸 시 공격 승리 · '+(a.version>=7?'통솔과 지력 합이 높은 진영이 먼저 공격하고 매 합 선공을 교대해요.':'이전 규칙 · 공격 측 타격당 +1')+'</p>':''}
  <div class="scrub">${u?btn('seek','일기토',-1,frame<0?'chosen':''):''}${a.frames.map((_,i)=>btn('seek',i?i+'합':'처음',i,i===frame?'chosen':'')).join('')}</div>
  ${a.guest?'<p>지원 장수　'+G[a.guest].name+' · 첫 두 합 피해 −'+a.support+'</p>':''}
  ${u?duelResult(a):''}
@@ -843,8 +865,12 @@ document.addEventListener('click',e=>{
   const left=recommendationsLeft()
   return modal('추천 배치', '<p>보유 장수와 전술을 조합해 '+(raidSetup?'누적 피해가 큰':'임무 달성에 유리한')+' 배치를 찾아요. 출전은 직접 결정해요.</p>'+
    '<p class="tip">오늘 '+left+'회 남았어요 · 매일 오전 6시 충전</p>'+
-   (left?'<p class="sub">현재 배치가 가장 좋아도 1회를 사용해요. 변경한 배치는 되돌릴 수 있어요.</p>'+btn('applyRecommend','1회 사용해 배치하기','','wide primary'):''))
+   '<p class="sub">새 배치를 적용할 때만 1회를 써요. 배치 유지와 같은 조건의 재적용은 무료예요.</p>'+
+   (left||d.suggestions?.[raidSetup?'raid':d.stage]?btn('applyRecommend',left?'추천 적용하기':'이전 추천 다시 적용','','wide primary'):''))
  }
+ if(a==='cardPicker'&&account)return cardPicker()
+ if(a==='cardPick'&&account)return modal('돌파 카드 받기','<p>'+G[v].name+'의 중복 카드 1장을 받을까요? 선택권 1장을 사용해요.</p>'+btn('card','받기',v,'wide primary')+btn('cardPicker','다시 선택','','wide'))
+ if(a==='card'&&account)return submit(a,v)
  if(a==='applyRecommend'&&account)return submit('recommend',raidSetup?'raid':'stage')
  if(movePlot>=0&&(!b.matches('.plot')&&a!=='cancelPlot')){movePlot=-1;render()}
  if(a==='world'&&world){raidSetup=false;home=true;pop.close();return world.open()}
@@ -992,10 +1018,10 @@ pop.addEventListener('close',()=>{
  continueAfterClose=false
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
-Promise.all([import('./estate.js?v=7'),import('./village.js?v=6'),import('./book.js?v=8'),
+Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=8'),
  fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=1'),
  cfg.account?import('./account.js?v=6').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=4'):null,import('./guide.js?v=2')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
+ cfg.world?import('./world.js?v=5'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
  formation=planner;account=remote
  book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds:cfg.bonds,missions:cfg.missions})

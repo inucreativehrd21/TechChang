@@ -150,15 +150,39 @@ def available_guest(s, user):
         return next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
 
 
+CARD_STAGES = (3, 6, 10, 15, 20)
+
+
+def card_reward(s, code):
+    require(isinstance(code, str) and code in s['owned'] and OFFICERS[code]['tier'] <= 2)
+    require(OFFICERS[code]['tier'] + s.get('ranks', {}).get(code, 0) <= 5)
+    claimed = s.get('cardClaims', 0)
+    require(claimed < len(CARD_STAGES) and s['level'] >= CARD_STAGES[claimed])
+    s['cardClaims'] = claimed + 1
+    s['recruits'][code] = s['recruits'].get(code, 1) + 1
+    return dict(code=code, milestone=CARD_STAGES[claimed])
+
+
 def recommend(s, user, raid):
     """Bounded search using the same battle rules and stock as deployment."""
     used = s.get('recommendations', 0)
-    if used >= 3:
-        return dict(reason='오늘 추천을 모두 사용했어요.')
     stage = 19 if raid else s['stage']
     guest = None if raid else available_guest(s, user)
     support = 3 + OFFICERS[guest]['lead']//20 if guest else 0
     ranks = s.get('ranks', {})
+    key = 'raid' if raid else str(stage)
+    cache = s.setdefault('suggestions', {})
+    fields = ('team', 'pos', 'aim', 't', 'captain')
+    before = {k: s[k] for k in fields}
+    # Only deployable squad counts matter, not individual replacement soldiers.
+    stock = [] if raid or stage > s['level'] else [min(3, x//12) for x in s['estate']['stock'][:3]]
+    context = [len(s['owned']), sum(ranks.values()), s.get('cast', 2), support, stock]
+    last = cache.get(key)
+    if last and last['context'] == context and before in (last['before'], last['choice']):
+        s.update(last['choice'])
+        return dict(changed=before != last['choice'], remaining=3-used, free=True)
+    if used >= 3:
+        return dict(reason='오늘 추천을 모두 사용했어요.')
     def strength(k):
         g = OFFICERS[k]
         return g['hp'] + 6*g['damage'] + g['pol']//3 + 18*ranks.get(k, 0)
@@ -198,9 +222,11 @@ def recommend(s, user, raid):
     for captain in range(3):
         for lane in (-1, 0, 2):
             evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain)
-    changed = any(s[k] != v for k,v in choice.items())
-    s.update(choice, recommendations=used+1)
-    return dict(changed=changed, remaining=2-used)
+    changed = before != choice
+    charge = changed and not (last and choice == last['choice'])
+    cache[key] = dict(context=context, before=before, choice=choice)
+    s.update(choice, recommendations=used+int(charge))
+    return dict(changed=changed, remaining=3-s['recommendations'], free=not charge)
 
 
 def deploy(s, user):
@@ -272,6 +298,8 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op == 'card':
+        return card_reward(s, value)
     if op == 'recommend':
         require(value in ('raid', 'stage'))
         return recommend(s, user, value == 'raid')
@@ -378,7 +406,7 @@ def execute(user, data):
     ready = [counts[source] >= threshold for source,threshold,_ in CREDITS]
     s = row.state
     if s.get('day') != day.isoformat():
-        s.update(day=day.isoformat(), claimed=[], recommendations=0)
+        s.update(day=day.isoformat(), claimed=[], recommendations=0, suggestions={})
     season = (day-timedelta(days=day.weekday())).isoformat()
     if s.get('season')!=season:
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)

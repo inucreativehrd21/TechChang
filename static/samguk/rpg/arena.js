@@ -329,8 +329,10 @@ export function show(host,a,G,n,phase,sound){
  const formationNow=formation(a,n,phase,roles)
  const pos=(_,i)=>[formationNow[i].x,formationNow[i].y]
  let flash=[0,0,0]
- const paths=f.hits.map(h=>{
-  const turn=(h.src%3)*2+(h.src>=3?1:0)
+ const paths=f.hits.map((h,index)=>{
+  // Older reports used alternating attacker/defender slots before perspective swaps.
+  const src=a.defending?(h.src+3)%6:h.src
+  const turn=a.version>=7?index:(src%3)*2+(src>=3?1:0)
   const t=(phase-.20-turn*.115)/.24
   return {...h,t}
  })

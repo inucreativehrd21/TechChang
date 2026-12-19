@@ -45,6 +45,19 @@ class WorldTests(TestCase):
         self.assertTrue(self.cmd(self.a,'attack',**args)['battle']['win'])
         return args
 
+    def test_equal_armies_keep_priority_when_sides_swap(self):
+        a, b = self.fort(self.a), self.fort(self.b)
+        for style in range(4):
+            left = world.fort_battle(plan(), plan(), style, a, b)
+            right = world.fort_battle(plan(), plan(), style, b, a)
+            self.assertNotEqual(left['win'], right['win'])
+            self.assertEqual(left['version'], 7)
+            for f, g in zip(left['frames'], right['frames']):
+                self.assertEqual(f['hp'], g['hp'][3:] + g['hp'][:3])
+                self.assertEqual([(h['src'], h['dst']) for h in f['hits']],
+                                 [((h['src']+3)%6, (h['dst']+3)%6) for h in g['hits']])
+                self.assertFalse(any('initiative' in hit for hit in f['hits']))
+
     def test_first_visit_and_inventory(self):
         self.assertEqual(len(self.cmd(self.a,'map')['cities']),3)
         self.assertEqual(self.fort(self.a).pk,campaign.execute(self.a,dict(op='sync'))['result']['fort']['id'])
