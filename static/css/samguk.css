@@ -289,3 +289,9 @@
   .sg-board[data-enhanced] .sg-tabs button { font-size: .76rem; }
 }
 @media(prefers-reduced-motion:reduce){.sg-shell *,.sg-shell *::before,.sg-shell *::after,.sg-registration{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* 능력치 설명: ? 에 마우스를 올리거나 눌러 초점을 주면 말풍선이 떠요. */
+.sg-stat-tip{position:relative;display:inline-grid;place-items:center;width:15px;height:15px;margin-left:3px;padding:0;border:1px solid #a1a1aa;border-radius:50%;background:#fff;color:#71717a;font-size:10px;font-weight:700;line-height:1;vertical-align:1px;cursor:help}
+.sg-stat-tip:hover,.sg-stat-tip:focus-visible{border-color:var(--sg-accent,#4f46e5);color:var(--sg-accent,#4f46e5);outline:none}
+.sg-stat-tip:hover::after,.sg-stat-tip:focus::after{content:attr(data-tip);position:absolute;z-index:40;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(230px,70vw);padding:7px 9px;border-radius:6px;background:#18181b;color:#fff;font-size:12px;font-weight:400;line-height:1.45;text-align:left;white-space:normal;word-break:keep-all;letter-spacing:0;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.sg-codex-stats span{white-space:nowrap}

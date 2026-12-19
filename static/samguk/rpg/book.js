@@ -22,7 +22,7 @@ const legends={
 }
 import {chapters} from './chronicle.js?v=5'
 
-export function createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds=[],missions=[]}){
+export function createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp,meta,bonds=[],missions=[]}){
  const {groups,tiers,eras,skills,duplicates}=meta
  const ids=Object.keys(G).sort((a,b)=>G[a].no-G[b].no)
  if(ids.length!==meta.codes.length||ids.some((k,i)=>k!==meta.codes[i]))console.warn('도감 목록과 장수 데이터가 달라요.')
@@ -186,7 +186,7 @@ export function createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds=[],missio
     <div class="bio"><img src="${art(k)}" alt="${g.name}"><div><small>No.${number(k)} · ${names[state(k)]}</small>
     <h2>${g.name}</h2>${label(k)}<br>${tiers[g.tier]} · ${'★'.repeat(g.tier)}<br>${eras[g.era]}</div></div>
     ${owned(k)?`<p class="tip">${skills[g.skill]} · ${T[g.spec]} 특화<br>앞줄 ${roleOf(k,0)}　후열 궁병</p>
-    <p>통솔 ${g.lead}　무력 ${g.war}　지력 ${g.intl}　정치 ${g.pol}</p>
+    <p>${abilityHelp(g)}</p>
     <p>${g.note}</p><small>${g.source} · 등용 ${d.recruits[k]}회 · 돌파 ${d.ranks?.[k]||0}단계${d.partialHistory?' 이상':''}</small>
     ${g.tier>=3?`<div class="honor grade${g.tier}"><b>${special?'전설 · '+special[0]:'영웅 인장 · '+seal+' '+highest}</b>
      ${special?'<p>“'+special[1]+'”</p><small>수집 특전 · 창작 대사</small>':'<p>'+g.hanja+' · '+skills[g.skill]+'의 인장을 얻었어요.</p>'}

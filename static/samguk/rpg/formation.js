@@ -18,6 +18,13 @@ export function troopFrames(frames){
 }
 
 const abilities=[['lead','통솔'],['war','무력'],['intl','지력'],['pol','정치']]
+// 원정 전투 규칙(samguk_campaign_battle.py)과 같은 내용이어야 해요.
+const abilityTips={
+ lead:'부대 내구가 100 + 통솔이에요. 영지전 선공(통솔+지력)과 지원 장수 피해 감소에도 쓰여요.',
+ war:'공격 피해가 무력 4마다 1 올라요. 일기토 대표 장수를 고를 때도 봐요.',
+ intl:'공격 피해가 지력 10마다 1 오르고, 20마다 적의 방어를 1 무시해요.',
+ pol:'받는 피해를 정치 25마다 1 줄여요. 태수로 두면 영지 생산 시간이 정치 5마다 1% 줄어요.'
+}
 const startingPositions=[0,2,4]
 
 export function roleOf(officer,position){
@@ -33,6 +40,11 @@ export function replayRoles(record,roster){
   if(ranged!==undefined)return ranged?'궁병':g.spec===2?'방패병':'창병'
   return roleOf(g,record.layout?.[i]??startingPositions[i%3])
  })
+}
+
+// 버튼 안에 넣지 않는 상세 화면용: 능력치마다 ? 설명을 붙여요.
+export function abilityHelp(officer){
+ return `<span class="plan-abilities stat-help">${abilities.map(([key,label])=>`<span>${label} <b>${officer[key]}</b><button type="button" class="stat-tip" data-tip="${abilityTips[key]}" aria-label="${label} 설명: ${abilityTips[key]}">?</button></span>`).join('')}</span>`
 }
 
 export function abilityLine(officer){

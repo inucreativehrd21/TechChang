@@ -568,7 +568,7 @@ function choose(i,swapOnly=false){
 function detail(k){
  const g=G[k]
  modal(g.name+'　'+(d.owned.includes(k)?rankLabel(k):'★'.repeat(g.tier)),`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
- <p>통솔 ${g.lead}　무력 ${g.war}<br>지력 ${g.intl}　정치 ${g.pol}</p>부대 내구 ${g.hp+growth(k).level*6}　공격 +${g.damage-20+growth(k).level*2}</div></div>
+ ${formation.abilityHelp(g)}부대 내구 ${g.hp+growth(k).level*6}　공격 +${g.damage-20+growth(k).level*2}</div></div>
  <p class="sub">${book.entry(k)}</p><p>${g.note}</p><p class="tip">${T[g.spec]} 선택 시 +8%, 다른 전술은 −2%예요.</p>`+
  (d.owned.includes(k)&&!battle?training(k)+'<p>배치할 자리를 선택해요.</p><div class="choices">'+d.team.map((id,i)=>btn('assign',slots[i]+'<br>'+G[id].name,i+','+k)).join('')+'</div>':''))
 }
@@ -1061,13 +1061,13 @@ pop.addEventListener('close',()=>{
  continueAfterClose=false
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
-Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=8'),
- fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=2'),
+Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=9'),
+ fetch(new URL('catalog.json',assetBase)).then(r=>r.json()),import('./formation.js?v=3'),
  cfg.account?import('./account.js?v=7').then(m=>m.connect(cfg.account,d)):null,
  cfg.world?import('./world.js?v=5'):null,import('./guide.js?v=3')]).then(([economy,map,library,meta,planner,remote,atlas,guide])=>{
  ui=guide
  formation=planner;account=remote
- book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,meta,bonds:cfg.bonds,missions:cfg.missions})
+ book=library.createBook({G,T,S,d,pop,art,btn,save,roleOf,abilityHelp:formation.abilityHelp,meta,bonds:cfg.bonds,missions:cfg.missions})
  eco=economy;town=map
  d.estate??=eco.found(Date.now())
  if(atlas)world=atlas.createWorld({account,app,pop,d,G,T,roleOf,formation,image,modal,toast,render,

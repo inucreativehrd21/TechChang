@@ -1,0 +1,2 @@
+{% spaceless %}{% if stat == 'lead' %}{% firstof '징병 때 모으는 병력이 늘고(800 + 통솔×15), 대장으로 나가면 전투력이 커져요.' as tip %}{% elif stat == 'war' %}{% firstof '출전 장수의 평균 무력만큼 전투력이 올라요. 최고 무력 차가 15 이상이면 일기토가 벌어져요.' as tip %}{% elif stat == 'intl' %}{% firstof '계략 성공을 가르고, 전투에서 지력 차가 20 이상이면 상대 전력을 10% 깎아요.' as tip %}{% else %}{% firstof '내정으로 얻는 금·군량(금 200 + 정치×6)과 등용 설득치를 높여요.' as tip %}{% endif %}
+<button type="button" class="sg-stat-tip" data-tip="{{ tip }}" aria-label="{{ label }} 설명: {{ tip }}">?</button>{% endspaceless %}
