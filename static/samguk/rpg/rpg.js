@@ -111,9 +111,13 @@ function place(k,p){
  toast(G[k].name+' 배치 · '+G[old].name+' 대기')
 }
 let selected=0, undo=null, drag=null, suppress=false
-function remember(){
- undo={captain:d.captain,pos:d.pos.slice(),team:d.team.slice(),aim:d.aim.slice(),t:d.t}
+function snapshot(){
+ return {captain:d.captain,pos:d.pos.slice(),team:d.team.slice(),aim:d.aim.slice(),t:d.t}
 }
+function remember(){
+ undo=snapshot()
+}
+const recommendationsLeft=()=>d.day===today()?3-(d.recommendations||0):3
 function moveTo(i,p){
  if(p===d.pos[i])return
  remember()
@@ -284,6 +288,8 @@ function villageHud(){
 function updateCamp(){
  const now=clock(),e=d.estate
  if(!eco||!e)return
+ const count=$('[data-recommend-count]')
+ if(count)count.textContent=recommendationsLeft()+'/3'
  eco.grow(e,now)
  world?.update()
  for(let i=0;i<4;i++){
@@ -478,7 +484,7 @@ function render(){
  <canvas class="scenery" aria-hidden="true"></canvas>
  <div class="top">
  ${btn(raidSetup?'league':'stages','<small>'+(raidSetup?'연합 토벌':chapterName(n)+'　'+stageNo(n))+'</small><strong>'+name+' ﹀</strong>','','glass title')}
- <div class="quick">${btn('earn','영입점 '+d.points+' ＋','','glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div>
+ <div class="quick">${account?btn('recommend','추천 배치 <small data-recommend-count>'+recommendationsLeft()+'/3</small>','','glass'):btn('earn','영입점 '+d.points+' ＋','','glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div>
  </div>
  <div class="side"><b>아군　${tactic(t)}<small class="supply"></small></b>
  ${btn('strategy',target+'<small>'+benefit+'</small>','','goal-strip glass')}<b>적군　${tactic(e)}</b></div>
@@ -643,7 +649,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=18')
+const arenaReady=import('./arena.js?v=19')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -652,8 +658,13 @@ async function submit(op,value,destination){
  waiting=true
  try{
   const grain=d.estate.grain,points=d.points
+  const before=op==='recommend'?snapshot():null
   const result=await account.issue(op,value)
-  if(op==='raid'){
+  if(op==='recommend'){
+   if(result.changed){undo=before;pending='';selected=0}
+   pop.close();render()
+   toast(result.reason||(result.changed?'추천 배치를 적용했어요.':'현재 배치를 유지해요.')+' 오늘 '+result.remaining+'회 남았어요.')
+  }else if(op==='raid'){
    pop.close();reward=0;start(d.logs[0],false)
   }else if(op==='fight'){
    reward=result.reward
@@ -821,6 +832,13 @@ document.addEventListener('click',e=>{
  if(suppress&&b.closest('.pitch,.subs')&&e.detail)return
  const {a,v}=b.dataset,i=Number(v)
  $('#notice').textContent=''
+ if(a==='recommend'&&account){
+  const left=recommendationsLeft()
+  return modal('추천 배치', '<p>보유 장수와 전술을 조합해 '+(raidSetup?'누적 피해가 큰':'임무 달성에 유리한')+' 배치를 찾아요. 출전은 직접 결정해요.</p>'+
+   '<p class="tip">오늘 '+left+'회 남았어요 · 매일 오전 6시 충전</p>'+
+   (left?'<p class="sub">현재 배치가 가장 좋아도 1회를 사용해요. 변경한 배치는 되돌릴 수 있어요.</p>'+btn('applyRecommend','1회 사용해 배치하기','','wide primary'):''))
+ }
+ if(a==='applyRecommend'&&account)return submit('recommend',raidSetup?'raid':'stage')
  if(movePlot>=0&&(!b.matches('.plot')&&a!=='cancelPlot')){movePlot=-1;render()}
  if(a==='world'&&world){raidSetup=false;home=true;pop.close();return world.open()}
  if(a==='guide')return modal('첫걸음 안내',ui.guide({d,world,btn,stageNo,S}))

@@ -360,6 +360,31 @@ class CampaignTests(TestCase):
                         eliminated.add(side)
         self.assertEqual(eliminated, {0, 1})
 
+    def test_recommendations_share_daily_limit_and_do_not_fight(self):
+        self.post()
+        for i in range(3):
+            data = self.post('recommend', i, 'stage' if i < 2 else 'raid')
+            self.assertEqual(data['result']['remaining'], 2-i)
+            state = data['state']
+            self.assertEqual(state['recommendations'], i+1)
+            self.assertEqual(state['logs'], [])
+            self.assertEqual(len(set(state['pos'])), 3)
+            self.assertTrue(set(state['team']) <= set(state['owned']))
+            self.assertEqual(state['estate']['stock'][:3], [36]*3)
+        self.post('recommend', 2, 'stage', 409)
+        self.assertIn('reason', self.post('recommend', 3, 'stage')['result'])
+        with patch('community.samguk_campaign.timezone.now', return_value=timezone.now()+timedelta(days=1)):
+            self.assertEqual(self.post('recommend', 4, 'stage')['result']['remaining'], 2)
+
+    def test_no_recommendation_charge_when_out_of_troops(self):
+        self.post()
+        row = SamgukCampaign.objects.get()
+        row.state['estate']['stock'][:3] = [0]*3
+        row.save()
+        data = self.post('recommend', 0, 'stage')
+        self.assertIn('reason', data['result'])
+        self.assertEqual(data['state']['recommendations'], 0)
+
     def test_advice_changes_actual_result(self):
         self.plan['stage']=9
         first=self.post('fight')['state']['logs'][0]

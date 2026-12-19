@@ -1,5 +1,5 @@
-import {battalion,strength} from './soldiers.js?v=4'
-import {officer,detail} from './officers.js?v=4'
+import {battalion,strength} from './soldiers.js?v=5'
+import {officer,detail} from './officers.js?v=5'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'

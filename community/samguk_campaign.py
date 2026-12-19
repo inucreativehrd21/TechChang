@@ -145,13 +145,70 @@ def visits(user):
     return cities
 
 
+def available_guest(s, user):
+    if s['stage'] <= s['level'] and s.get('guest') and s.get('aided') != s['day']:
+        return next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
+
+
+def recommend(s, user, raid):
+    """Bounded search using the same battle rules and stock as deployment."""
+    used = s.get('recommendations', 0)
+    if used >= 3:
+        return dict(reason='오늘 추천을 모두 사용했어요.')
+    stage = 19 if raid else s['stage']
+    guest = None if raid else available_guest(s, user)
+    support = 3 + OFFICERS[guest]['lead']//20 if guest else 0
+    ranks = s.get('ranks', {})
+    def strength(k):
+        g = OFFICERS[k]
+        return g['hp'] + 6*g['damage'] + g['pol']//3 + 18*ranks.get(k, 0)
+
+    pool = sorted(s['owned'], key=strength, reverse=True)
+    teams = [s['team'], pool[:3]]
+    for k in [k for k in pool if k not in s['team']][:3]:
+        for i in range(3):
+            teams.append(s['team'][:i]+[k]+s['team'][i+1:])
+    best = choice = None
+
+    def evaluate(team, pos, aim, tactic, captain):
+        nonlocal best, choice
+        battle = fight(stage, team, tactic, pos, aim, captain, support=support,
+                       ranks=ranks, cast=s.get('cast', 2))
+        roles = battle['roles'][:3]
+        if not raid and stage <= s['level'] and any(
+                s['estate']['stock'][i] < 12*roles.count(kind) for i, kind in enumerate(KINDS)):
+            return
+        frames = battle['frames']
+        first, last = frames[0]['hp'], frames[-1]['hp']
+        damage = sum(first[3:])-sum(last[3:])
+        losses = sum(12-math.ceil(12*last[i]/first[i]) for i in range(3))
+        score = (damage if raid else battle['win'], damage, -losses, sum(last[:3]), -len(frames))
+        if best is None or score > best:
+            best = score
+            choice = dict(team=team, pos=pos, aim=aim, t=tactic,
+                          captain=team[captain] if captain >= 0 else None)
+
+    evaluate(s['team'], s['pos'], s['aim'], s['t'], s['team'].index(s['captain']) if s['captain'] else -1)
+    for team in dict.fromkeys(tuple(t) for t in teams):
+        for pos in ([0,2,4], [4,0,2], [2,4,0], [1,3,5], [3,1,5], [3,5,1], [0,1,2], [3,4,5]):
+            for tactic in range(3):
+                evaluate(list(team), pos, [-1]*3, tactic, -1)
+    if choice is None:
+        return dict(reason='출전할 병력이 부족해요. 충원 후 다시 시도해 주세요.')
+    for captain in range(3):
+        for lane in (-1, 0, 2):
+            evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain)
+    changed = any(s[k] != v for k,v in choice.items())
+    s.update(choice, recommendations=used+1)
+    return dict(changed=changed, remaining=2-used)
+
+
 def deploy(s, user):
     n = s['stage']
     practice = n > s['level']
     captain = s['team'].index(s['captain']) if s['captain'] else -1
-    guest = None
+    guest = available_guest(s, user)
     if not practice and s.get('guest') and s.get('aided') != s['day']:
-        guest = next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
         s['guest'] = None
         if guest:
             s['aided'] = s['day']
@@ -215,6 +272,9 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op == 'recommend':
+        require(value in ('raid', 'stage'))
+        return recommend(s, user, value == 'raid')
     if op == 'breakthrough':
         return breakthrough(s, value)
     if op == 'cast':
@@ -318,7 +378,7 @@ def execute(user, data):
     ready = [counts[source] >= threshold for source,threshold,_ in CREDITS]
     s = row.state
     if s.get('day') != day.isoformat():
-        s.update(day=day.isoformat(), claimed=[])
+        s.update(day=day.isoformat(), claimed=[], recommendations=0)
     season = (day-timedelta(days=day.weekday())).isoformat()
     if s.get('season')!=season:
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)

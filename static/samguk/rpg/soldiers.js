@@ -1,4 +1,4 @@
-import {officer} from './officers.js?v=4'
+import {officer} from './officers.js?v=5'
 const ink='#242034',gold='#ffca66',cream='#ffe9b3'
 const banners=['#284d99','#a93230']
 const caches=new Map()
