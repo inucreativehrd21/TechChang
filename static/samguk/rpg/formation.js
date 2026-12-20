@@ -56,9 +56,17 @@ export function abilityLine(officer){
  return `<span class="plan-abilities">${abilities.map(([key,label])=>`<span>${label} <b>${officer[key]}</b></span>`).join('')}</span>`
 }
 
+export function specialtySelect(tactics,spec,id){
+ return `<select id="${id}" aria-label="장수 특화 필터">${['특화 전체',...tactics].map((name,i)=>
+  `<option value="${i-1}" ${spec===i-1?'selected':''}>${name}</option>`).join('')}</select>`
+}
+export function bySpecialty(roster,owned,spec){
+ return spec<0?owned:owned.filter(k=>roster[k].spec===spec)
+}
 export function comparison(roster,owned,plan,position){
  const {team,pos}=plan
- const inOrder=[...team,...owned.filter(code=>!team.includes(code))]
+ if(!owned.length)return '<p class="tip">해당 특화의 보유 장수가 없어요.</p>'
+ const inOrder=[...team.filter(code=>owned.includes(code)),...owned.filter(code=>!team.includes(code))]
  const highest=abilities.map(([key])=>Math.max(...inOrder.map(code=>roster[code][key])))
  return `<table class="plan-compare">
  <caption>${position<3?'앞줄':'후열'}에 배치할 때의 병과예요. 능력치별 최고값을 강조했어요.</caption>

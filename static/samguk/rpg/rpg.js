@@ -83,34 +83,37 @@ function rankLabel(k){
 let officerList
 const inOfficerPanel=()=>pop.open&&!!pop.querySelector('[data-a="officerBack"]')
 function officers(restore=false){
- if(!restore)officerList={query:'',filter:'all',scroll:0}
+ if(!restore)officerList={query:'',filter:'all',spec:'all',scroll:0}
  const state=officerList
  const filters=[['all','전체'],['team','출전 중']]
  if(v9&&account)filters.push(['empty','미장착'],['trained','스킬 보유'])
+ const specialties=[['all','특화 전체'],...T.map((name,i)=>[String(i),name])]
+ const group=(field,label,items)=>'<div class="officer-filters" role="group" aria-label="'+label+'">'+
+  items.map(([key,name])=>'<button type="button" data-field="'+field+'" data-filter="'+key+'">'+name+'</button>').join('')+'</div>'
  const team=k=>d.team.includes(k),gear=k=>d.duelGear?.[k]
  const owned=[...d.owned].sort((a,b)=>team(b)-team(a)||growth(b).stars-growth(a).stars||G[a].name.localeCompare(G[b].name,'ko'))
  modal('보유 장수 · '+owned.length+'명',
   '<input class="officer-search" type="search" aria-label="장수 이름 검색" placeholder="장수 이름 검색">'+
-  '<div class="officer-filters">'+filters.map(([key,name])=>'<button data-filter="'+key+'">'+name+'</button>').join('')+'</div>'+
+  group('spec','전술 특화',specialties)+group('filter','출전 및 스킬 상태',filters)+
   '<div class="rowline sub"><span role="status"></span><b>영입점 '+d.points+'점</b></div><div class="officer-list"></div>')
  pop.classList.add('officer-panel')
  const search=pop.querySelector('input'),list=pop.querySelector('.officer-list')
  function refresh(){
-  const matches=owned.filter(k=>G[k].name.includes(state.query.trim())&&
+  const matches=owned.filter(k=>(state.spec==='all'||G[k].spec===Number(state.spec))&&G[k].name.includes(state.query.trim())&&
    ({all:true,team:team(k),empty:!gear(k),trained:d.duelBook?.[k]?.length})[state.filter])
-  for(const b of pop.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===state.filter))
+  for(const b of pop.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===state[b.dataset.field]))
   pop.querySelector('[role=status]').textContent=matches.length+'명 표시'
   list.innerHTML=matches.map(k=>{
    const g=G[k],kit=cfg.kits?.[k]
-   const skill=v9?(kit?kit[2]+' · '+g.artName:'공용 전법 · 분전'):T[g.spec]+' 특화'
+   const skill=v9?(kit?kit[2]+' · '+g.artName:'공용 전법 · 분전'):''
    return btn('manageOfficer','<img alt="" loading="lazy" src="'+art(k,true)+'"><span><b>'+g.name+'</b> '+(team(k)?'<em>출전 중</em>':'')+
-    '<small>'+rankLabel(k)+'</small><small>'+skill+'</small></span>'+
+    '<small>'+T[g.spec]+' 특화 · '+rankLabel(k)+'</small>'+(skill?'<small>'+skill+'</small>':'')+'</span>'+
     (v9&&account?'<span class="officer-slot'+(gear(k)?' equipped':'')+'">일기토<b>'+(gear(k)||'미장착')+'</b></span>':'')+ui.icon('next'),k,'person')
   }).join('')||'<p class="tip">조건에 맞는 장수가 없어요.</p>'
  }
  search.value=state.query
  search.oninput=()=>{state.query=search.value;refresh()}
- for(const b of pop.querySelectorAll('[data-filter]'))b.onclick=()=>{state.filter=b.dataset.filter;refresh()}
+ for(const b of pop.querySelectorAll('[data-filter]'))b.onclick=()=>{state[b.dataset.field]=b.dataset.filter;refresh()}
  refresh()
  if(restore){
   list.querySelector('[data-v="'+state.selected+'"]')?.focus({preventScroll:true})
@@ -146,14 +149,17 @@ function training(k){
   (v9&&account?btn('duelTraining','일기토 수련 · '+(d.duelGear?.[k]||'미장착'),k,'wide soft'):'')+
   (ready?btn('breakthrough',action,k,'wide primary'):'<p class="sub">'+action+'</p>')
 }
+let benchSpec=-1
+const candidates=()=>formation.bySpecialty(G,d.owned,benchSpec)
 function roster(){
+ const available=candidates()
  return `<div class="subs">
- <div class="bench-head"><b>${pending?G[pending].name+' · '+(d.team.includes(pending)?'이동할 칸 선택':'빈칸은 '+G[d.team[selected]].name+' 교체'):'끌거나 눌러서 배치해요'}</b>${undo?btn('undo','↶ 복원'):''}${btn('compare','능력 비교')}${btn('catalog','도감')}${btn('tray','접기')}</div>
- <div class="cards">${d.owned.map(k=>{
+ <div class="bench-head">${formation.specialtySelect(T,benchSpec,'bench-spec')}<b>${pending?G[pending].name+' · '+(d.team.includes(pending)?'이동할 칸 선택':'빈칸은 '+G[d.team[selected]].name+' 교체'):'끌거나 눌러서 배치해요'}</b>${undo?btn('undo','↶ 복원'):''}${btn('compare','능력 비교')}${btn('catalog','도감')}${btn('tray','접기')}</div>
+ <div class="cards">${available.map(k=>{
  const i=d.team.indexOf(k)
  const role=i<0?'대기 · '+(d.pos[selected]<3?'앞줄 ':'후열 ')+roleOf(k,d.pos[selected]):roleOf(k,d.pos[i])
- return `<button class="bench ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span>${G[k].name}<small>${role}</small>${formation.abilityLine(G[k])}</span></button>`
- }).join('')}</div></div>`
+ return `<button class="bench ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span>${G[k].name}<small>${T[G[k].spec]} · ${role}</small>${formation.abilityLine(G[k])}</span></button>`
+ }).join('')||'<small>해당 특화의 보유 장수가 없어요.</small>'}</div></div>`
 }
 function place(k,p){
  const i=d.team.indexOf(k),j=d.pos.indexOf(p)
@@ -661,13 +667,28 @@ function card(k,t=-1,position){
  const detail=position===undefined?'':`<br>${roleOf(k,position)}${formation.abilityLine(g)}`
  return image(k)+`<span><b>${g.name}</b>　${badge(k,t)}${detail}<span class="plan-combat"><span>${combat(k)}</span></span></span>`
 }
+function filterPlan(show){
+ const picker=pop.querySelector('#plan-spec')
+ picker.onchange=()=>{setBenchSpec(picker);show();pop.querySelector('#plan-spec').focus({preventScroll:true})}
+}
+function setBenchSpec(picker){
+ benchSpec=Number(picker.value)
+ pending='';scrollPos=0
+ if(app.querySelector('.subs'))app.querySelector('.subs').outerHTML=roster()
+}
+function comparePlan(){
+ modal('보유 장수 능력 비교',formation.specialtySelect(T,benchSpec,'plan-spec')+formation.comparison(G,candidates(),d,d.pos[selected]))
+ filterPlan(comparePlan)
+}
 function choose(i,swapOnly=false){
  const k=d.team[i]
  const t=formationStage()<2?-1:d.t, position=d.pos[i]
  modal(slots[i]+' · 장수 교체',`<div class="picked">${card(k,t,position)}<small class="ms-auto">현재</small></div>`+
- (swapOnly?d.team:d.owned).filter(j=>j!==k).map(j=>
+ formation.specialtySelect(T,benchSpec,'plan-spec')+
+ (formation.bySpecialty(G,swapOnly?d.team:d.owned,benchSpec).filter(j=>j!==k).map(j=>
    btn('assign',card(j,t,position)+'<small>'+(slots[d.team.indexOf(j)]||'대기')+'</small>',i+','+j,'person')
- ).join('')+btn('detail','현재 장수 상세 보기',k,'wide'))
+ ).join('')||'<p class="tip">교체할 수 있는 장수가 없어요.</p>')+btn('detail','현재 장수 상세 보기',k,'wide'))
+ filterPlan(()=>choose(i,swapOnly))
 }
 function detail(k,managed=false){
  const g=G[k]
@@ -819,7 +840,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=30')
+const arenaReady=import('./arena.js?v=31')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -1115,6 +1136,7 @@ function exit(){
  cancelAnimationFrame(tick);battle=null;play=false
 }
 document.addEventListener('change',e=>{
+ if(e.target.id==='bench-spec'){setBenchSpec(e.target);app.querySelector('#bench-spec').focus({preventScroll:true});return}
  if(e.target.hasAttribute('data-job')){previewJobs();pop.querySelector('select')?.setCustomValidity('')}
  if(e.target.id==='captain'){remember();d.captain=e.target.value||null;render();command()}
  if(e.target.id==='target'){
@@ -1232,7 +1254,7 @@ document.addEventListener('click',e=>{
   d.cast=i;render();return command()
  }
  if(a==='strategy')return strategy()
- if(a==='compare')return modal('보유 장수 능력 비교',formation.comparison(G,d.owned,d,d.pos[selected]))
+ if(a==='compare')return comparePlan()
  if(a==='adopt'&&battle?.review?.key&&!replay){
   const r=battle.review
   remember();d[r.key]=Array.isArray(r.value)?r.value.slice():r.value
@@ -1310,9 +1332,9 @@ pop.addEventListener('close',()=>{
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
- fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=9'),
+ fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=10'),
  cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=9'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
+ cfg.world?import('./world.js?v=10'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
  v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
  skillText=skills?.skillText
  questView=quests.requests

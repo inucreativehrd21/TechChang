@@ -194,7 +194,9 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
    ${b('mail','전서 목록','','wide soft')}${b('later','닫기','','wide')}`)
  }
 
+ let officerSpec=-1
  function prepare(op,city,original,duel){
+  officerSpec=-1
   mode=op;focus=city;style=duel||data.style
   picked=0
   edit=copy(original||(op==='station'&&data.defense.team?data.defense:d))
@@ -225,6 +227,8 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
   button.textContent=enough?button.dataset.label:'충원 중 · 편성을 바꿀 수 있어요'
  }
  function editor(){
+  const candidates=formation.bySpecialty(G,d.owned,officerSpec)
+  const placeholder=candidates.includes(edit.team[picked])?'':'<option disabled selected value="">'+(candidates.length?'장수 선택':'보유 장수 없음')+'</option>'
   const titles={station:'수비대 편성',attack:'출정 준비',revenge:'복수 준비',retry:'패전 연습',spar:'친선전',training:'훈련 거점',gate:'관문전',drill:'모의 방어'}
   const labels={station:'수비 등록 및 교전 참여',attack:'출정하기',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전'}
   const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'출정권 '+data.fort.tickets+' / '+data.fort.ticketMax+' · 승리하면 유지되고 패배할 때만 1회 차감돼요. 매일 오전 6시에 충전돼요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
@@ -241,13 +245,14 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
    ${v8?'<details><summary>영지전 보정과 상성</summary><p>영지전에서는 통솔·무력·지력 격차를 줄이고 정치로 보급을 강화해요. 최고 능력이 장수의 유형을 정하고 최고와 최저 차가 15 미만이면 균형형이에요.</p><p>통솔 → 무력 → 지력 → 정치 → 균형 → 통솔 순으로 다음 유형에 강해요. 유리하면 피해 ×1.09, 불리하면 ×0.92예요.</p></details>':''}
    <p class="war-guide">장수를 끌거나 선택 후 빈칸을 눌러요. ${b('copy','전역 복사')}</p>
    <div class="war-form">
-   <label>${G[edit.team[picked]].name} 교체<select id="war-officer">${d.owned.map(k=>option(k,G[k].name+' · '+T[G[k].spec],edit.team[picked])).join('')}</select></label>
+   <label>장수 특화${formation.specialtySelect(T,officerSpec,'war-spec')}</label>
+   <label>${G[edit.team[picked]].name} 교체<select id="war-officer" ${candidates.length?'':'disabled'}>${placeholder+candidates.map(k=>option(k,G[k].name+' · '+T[G[k].spec],edit.team[picked])).join('')}</select></label>
    <label>공격 지시<select id="war-aim">${[-1,0,2].map((n,i)=>option(n,['자동','왼쪽','오른쪽'][i],edit.aim[picked])).join('')}</select></label>
    <label>대표 · ${style}<select id="war-captain">${option('','자동 · 무력순',edit.captain||'')+edit.team.map(k=>option(k,G[k].name+' '+G[k].war,edit.captain)).join('')}</select></label>
    <label>전술<select id="war-tactic">${T.map((t,i)=>option(i,t+' · '+T[(i+1)%3]+'에 강함',edit.t)).join('')}</select></label>
    </div>
    <small>${v9?'액티브 담당 · '+((d.leader??-1)<0?'자동':(d.leader+1)+'번 슬롯'):'전법 발동 · '+(d.cast||2)+'합'} (전역 지시에서 설정) · 수비대는 등록 시점 기준</small><p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
-   <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,d.owned,edit,position)}</details>
+   <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,candidates,edit,position)}</details>
    ${mode==='attack'?'<label>승리 전서<select id="war-letter">'+data.letters.map((n,i)=>option(i,n,+note)).join('')+'</select></label>':''}
    <small>10합 안에 수비대를 전멸시키면 공격 승리예요. 통솔과 지력 합이 높은 쪽부터 매 합 선공을 교대해요. 동점이면 전술 상성, 상성도 같으면 당일 영지 순서를 따라요.</small>
    ${mode==='station'||mode==='attack'?'<small>'+(mode==='station'?'추가 필요 / 병영 보유 · 주둔 병력 재사용':'필요 병력 / 병영 보유')+'</small><div class="war-stock" aria-live="polite"></div>':''}
@@ -262,6 +267,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
   if(!pop.classList.contains('war-editor'))return
   const v=e.target.value
   switch(e.target.id){
+   case 'war-spec':officerSpec=+v;editor();pop.querySelector('#war-spec').focus({preventScroll:true});return
    case 'war-officer':{
     const old=edit.team.indexOf(v)
     if(old!==-1)edit.team[old]=edit.team[picked]

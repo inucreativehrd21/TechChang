@@ -576,13 +576,14 @@ function duelProp(role,hx,hy,tx,ty){
  ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
  const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
  if(role==='궁병'){
-  for(const side of [-1,1]){
-   line(6,0,4,side*8,ink,3);line(4,side*8,0,side*13,ink,3)
-   line(7,0,5,side*8,gold,1.5);line(5,side*8,1,side*13,gold,1.5)
-   line(1,side*13,-5,0,'#fff5cb',.7)
-  }
-  line(-5,0,reach,0,'#fff0b8',.7)
-  mass([[reach-3,-1.5],[reach+1,0],[reach-3,1.5]],'#fff0b8')
+  // 기마 일기토에서는 활을 내려놓고 환두도를 뽑아요.
+  const tip=round(reach)+2
+  rect(-7,-2,12,4,ink);rect(-6,-1,10,2,'#af4133')
+  rect(-9,-2,4,4,gold);rect(-8,-1,2,2,ink)
+  mass([[3,-3],[tip-6,-3],[tip+1,-4],[tip-3,1],[tip-8,3],[3,3]],ink)
+  mass([[4,-2],[tip-6,-2],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#8ba9c0')
+  mass([[4,0],[tip-7,0],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#f6ffff')
+  rect(2,-5,4,10,ink);rect(3,-4,2,8,gold);rect(3,-2,1,4,'#fff0b8')
  }else if(role==='방패병'){
   mass([[0,-9],[8,-10],[13,-7],[13,6],[8,10],[0,7]],ink)
   mass([[1,-7],[8,-8],[11,-6],[11,5],[8,8],[1,6]],gold)
