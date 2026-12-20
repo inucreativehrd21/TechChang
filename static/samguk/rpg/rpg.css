@@ -404,6 +404,28 @@ body:has(#campaign-root){overflow:hidden}
 .sr .village-nav{position:absolute;z-index:6;bottom:max(12px,env(safe-area-inset-bottom));left:50%;translate:-50% 0;display:flex;align-items:center;gap:12px;padding:7px 9px;color:#fff9ed;background:#272438f5;box-shadow:0 4px 0 #35203299,0 6px 20px #21192c40,inset 0 0 0 2px #44344e;border:1px solid #ffdf95;border-radius:18px;width:min(880px,96%)}
 .sr .destinations,.sr .journey{display:flex;align-items:center;justify-content:space-between;gap:3px}
 .sr .destinations{flex:1}
+.sr dialog.officer-panel{width:min(500px,95vw);padding:16px}
+.sr .officer-search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:white;color:#272636;font:inherit}
+.sr .officer-filters{display:flex;gap:4px;margin:8px 0 12px}
+.sr .officer-filters button{flex:1;padding:6px 1px;background:#f1f1f6;font-size:14px}
+.sr .officer-filters [aria-pressed=true]{background:var(--hud);color:var(--paper)}
+.sr .officer-list{margin-top:8px}
+.sr .officer-list .person{padding:10px 8px;gap:8px;margin:0;border:0;border-top:1px solid var(--line);border-radius:0}
+.sr .officer-list .person:hover{background:var(--paper)}
+.sr .officer-list img{aspect-ratio:1;object-fit:cover;flex:none}
+.sr .officer-list b{font-size:16px}
+.sr .officer-list small,.sr .officer-slot{display:block;font-size:13px;font-weight:500;color:#615968}
+.sr .officer-slot{margin-left:auto;text-align:right;flex:none}
+.sr .officer-slot b{display:block;font-size:14px}
+.sr .officer-slot.equipped b,.sr .officer-list em{color:var(--a)}
+.sr .officer-list em{font-size:12px;font-style:normal}
+.sr .officer-list svg{width:14px;flex:none}
+.sr .person.officer-summary{padding:8px;margin-top:10px;border-radius:10px}
+@media(max-width:360px){
+ .sr .officer-list .person{padding-inline:0;gap:5px}
+ .sr .officer-list .person img{width:44px}
+ .sr .officer-list svg{display:none}
+}
 .sr .nav-action{position:relative;display:grid;justify-items:center;align-content:center;gap:4px;font-size:14px;padding:6px 4px;min-width:48px;line-height:1.2;flex:1;white-space:nowrap}
 .sr .nav-action svg{color:#ffda86}
 .sr .nav-action:hover,.sr .journey-info:hover{background:#fff2}
@@ -465,7 +487,7 @@ body:has(#campaign-root){overflow:hidden}
  .sr .journey-info{font-size:14px;gap:2px;padding:3px 6px}
  .sr .journey-info small{font-size:12px}
  .sr .journey .launch{min-width:92px!important;padding:8px 6px 8px 10px;font-size:14px}
- .sr .nav-action{font-size:12px;min-width:40px;padding:4px 1px;gap:3px}
+ .sr .nav-action{font-size:12px;min-width:0;padding:4px 1px;gap:3px}
  .sr .nav-action .game-icon{width:20px;height:20px}
  .sr .village .standard{bottom:auto;top:calc(var(--edge) + 107px);padding:3px}
  .sr .standard span{display:none}
@@ -479,7 +501,7 @@ body:has(#campaign-root){overflow:hidden}
  .sr .journey-info{font-size:12px}
  .sr .journey-info small,.sr .standard span{display:none}
  .sr .journey .launch{min-width:0!important;padding:6px 9px}
- .sr .nav-action{font-size:12px;min-width:36px;padding:3px 1px;gap:2px}
+ .sr .nav-action{font-size:12px;min-width:0;padding:3px 1px;gap:2px}
  .sr .nav-action .game-icon{width:17px;height:17px}
  .sr .village .standard{bottom:60px;padding:2px}
 }

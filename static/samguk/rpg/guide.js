@@ -1,5 +1,6 @@
 // Compact quick actions shared by the estate and the campaign menus.
 const symbols={
+ officer:'M4 12V9a8 8 0 0 1 16 0v3M2 12h20M5 12l-2 7 5 2v-9m8 0v9l5-2-2-7M9 18l3 4 3-4M12 3v5',
  inn:'M3 10h18l-4-5H7zM8 5V3h8v2M5 10v10h14V10M10 20v-6h4v6M3 21h18',
  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9l4 1M5 13l4 1M15 10l4-1M15 14l4-1',
  record:'M4 7v-4M4 7h4M4 7a9 9 0 1 1-1 9M10 8l6 4-6 4z',
@@ -25,6 +26,7 @@ export function navigation({d,btn,world,S,stageNo,account,bonds,cards=0}){
  const note=cards?'객잔에서 돌파 카드 '+cards+'장 받기':finished?'전역 완료 · 다시 도전':n===0?'첫 승리로 노식 영입 가능':n===2&&world?'승리하면 수비대 등록 가능':'첫 승리 · 영입점 +'+(n%10===9?100:20)
  const item=(k,a,text,v='',dot='')=>btn(a,icon(k)+'<span>'+text+'</span>'+(dot?'<i class="ready-mark"><span class="visually-hidden">'+dot+'</span></i>':''),v,'nav-action')
  return '<nav class="village-nav" aria-label="영지 바로가기"><div class="destinations">'+
+  item('officer','officers','장수')+
   item('inn','tab','객잔','객잔',cards?'돌파 카드 받기':recruit?'영입 가능':ready?'활동 보상 있음':'')+item('book','catalog','도감','',bond?'인연 보상 있음':'')+item('record','tab','기록','다시보기')+
   (world?item('map','world','천하도'):'')+item('people','social','친구')+item('league','league','연합')+'</div>'+
   '<div class="journey">'+btn('stages','<strong>'+stageNo(n)+'　'+S[n][0]+'</strong><small>'+note+'</small>',Math.floor(n/10),'journey-info')+

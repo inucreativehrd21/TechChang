@@ -80,12 +80,52 @@ function rankLabel(k){
  const {stars,level}=growth(k)
  return '★'.repeat(stars)+(level?' · 돌파 '+level:'')
 }
-function duelTraining(k,notice=''){
+let officerList
+const inOfficerPanel=()=>pop.open&&!!pop.querySelector('[data-a="officerBack"]')
+function officers(restore=false){
+ if(!restore)officerList={query:'',filter:'all',scroll:0}
+ const state=officerList
+ const filters=[['all','전체'],['team','출전 중']]
+ if(v9&&account)filters.push(['empty','미장착'],['trained','스킬 보유'])
+ const team=k=>d.team.includes(k),gear=k=>d.duelGear?.[k]
+ const owned=[...d.owned].sort((a,b)=>team(b)-team(a)||growth(b).stars-growth(a).stars||G[a].name.localeCompare(G[b].name,'ko'))
+ modal('보유 장수 · '+owned.length+'명',
+  '<input class="officer-search" type="search" aria-label="장수 이름 검색" placeholder="장수 이름 검색">'+
+  '<div class="officer-filters">'+filters.map(([key,name])=>'<button data-filter="'+key+'">'+name+'</button>').join('')+'</div>'+
+  '<div class="rowline sub"><span role="status"></span><b>영입점 '+d.points+'점</b></div><div class="officer-list"></div>')
+ pop.classList.add('officer-panel')
+ const search=pop.querySelector('input'),list=pop.querySelector('.officer-list')
+ function refresh(){
+  const matches=owned.filter(k=>G[k].name.includes(state.query.trim())&&
+   ({all:true,team:team(k),empty:!gear(k),trained:d.duelBook?.[k]?.length})[state.filter])
+  for(const b of pop.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===state.filter))
+  pop.querySelector('[role=status]').textContent=matches.length+'명 표시'
+  list.innerHTML=matches.map(k=>{
+   const g=G[k],kit=cfg.kits?.[k]
+   const skill=v9?(kit?kit[2]+' · '+g.artName:'공용 전법 · 분전'):T[g.spec]+' 특화'
+   return btn('manageOfficer','<img alt="" loading="lazy" src="'+art(k,true)+'"><span><b>'+g.name+'</b> '+(team(k)?'<em>출전 중</em>':'')+
+    '<small>'+rankLabel(k)+'</small><small>'+skill+'</small></span>'+
+    (v9&&account?'<span class="officer-slot'+(gear(k)?' equipped':'')+'">일기토<b>'+(gear(k)||'미장착')+'</b></span>':'')+ui.icon('next'),k,'person')
+  }).join('')||'<p class="tip">조건에 맞는 장수가 없어요.</p>'
+ }
+ search.value=state.query
+ search.oninput=()=>{state.query=search.value;refresh()}
+ for(const b of pop.querySelectorAll('[data-filter]'))b.onclick=()=>{state.filter=b.dataset.filter;refresh()}
+ refresh()
+ if(restore){
+  list.querySelector('[data-v="'+state.selected+'"]')?.focus({preventScroll:true})
+  pop.scrollTop=state.scroll
+ }
+}
+function duelTraining(k,notice='',managed=false){
  const known=d.duelBook?.[k]||[],equipped=d.duelGear?.[k],cost=cfg.duelCost
  const pool=Object.keys(cfg.duelSkills).filter(name=>!known.includes(name))
  const action=!pool.length?'<p>모든 스킬을 배웠어요.</p>':d.points<cost?'<p>영입점이 '+(cost-d.points)+'점 부족해요.</p>':
   btn('duelRoll','새 스킬 리롤 · '+cost+'점 사용',k,'wide primary')
- modal(G[k].name+' · 일기토 수련',
+ const profile=managed?btn('officerBack','‹ 장수 목록','','soft')+
+  '<div class="person officer-summary">'+image(k)+'<span><b>'+rankLabel(k)+'</b><br>'+T[G[k].spec]+' 특화 · '+(d.team.includes(k)?'출전 중':'대기 중')+'</span></div>'+
+  '<div class="tip">'+skillText(cfg.kits[k],G[k].artName)+'</div><h3>일기토 수련</h3>':''
+ modal(G[k].name+(managed?' · 스킬 관리':' · 일기토 수련'),profile+
   (notice?'<p class="tip">'+notice+'</p>':'')+
   '<div class="rowline"><b>영입점 '+d.points+'점</b>'+btn('duelinfo','일기토 규칙')+'</div>'+
   '<p>대표로 출전할 때만 적용돼요. 한 번 배운 스킬은 이 장수에게 남고 무료로 교체할 수 있어요.</p>'+
@@ -95,7 +135,7 @@ function duelTraining(k,notice=''){
     btn('duelEquip','<b>'+n+' · 장착</b><br><small>'+cfg.duelSkills[n]+'</small>',k+','+n,'wide soft')).join('')+
   (pool.length?'<p class="sub">남은 '+pool.length+'종 중 하나를 같은 확률로 배워요. 빈 슬롯이면 자동 장착해요.</p>':'')+
   action+'<details><summary>남은 스킬과 효과</summary>'+pool.map(n=>'<p><b>'+n+'</b> · '+cfg.duelSkills[n]+'</p>').join('')+'</details>'+
-  btn('detail','장수 상세',k,'wide soft'))
+  btn('detail','장수 상세',k,'wide soft')+(managed?btn('officerBack','장수 목록으로','','wide soft'):''))
 }
 function training(k){
  const g=G[k],{cost,stars,copies,ready}=growth(k)
@@ -629,9 +669,9 @@ function choose(i,swapOnly=false){
    btn('assign',card(j,t,position)+'<small>'+(slots[d.team.indexOf(j)]||'대기')+'</small>',i+','+j,'person')
  ).join('')+btn('detail','현재 장수 상세 보기',k,'wide'))
 }
-function detail(k){
+function detail(k,managed=false){
  const g=G[k]
- modal(g.name+'　'+(d.owned.includes(k)?rankLabel(k):'★'.repeat(g.tier)),`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
+ modal(g.name+'　'+(d.owned.includes(k)?rankLabel(k):'★'.repeat(g.tier)),(managed?btn('officerBack','‹ 장수 목록','','soft'):'')+`<div class="bio">${image(k,false)}<div><h3>${T[g.spec]} 특화</h3>
  ${formation.abilityHelp(g)}${combat(k)}</div></div>
  <p class="sub">${book.entry(k)}</p><p>${g.note}</p><p class="tip">${T[g.spec]} 선택 시 +8%, 다른 전술은 −2%예요.</p>`+
  (d.owned.includes(k)&&!battle?training(k)+'<p>배치할 자리를 선택해요.</p><div class="choices">'+d.team.map((id,i)=>btn('assign',slots[i]+'<br>'+G[id].name,i+','+k)).join('')+'</div>':''))
@@ -789,6 +829,7 @@ async function submit(op,value,destination){
  try{
   const grain=d.estate.grain,points=d.points
   const before=op==='recommend'?{...snapshot(),cast:d.cast||2,leader:d.leader??-1,policy:d.policy||'now'}:null
+  const managed=inOfficerPanel()
   const result=await account.issue(op,value)
   if(op==='recommend'){
    if(result.changed){undo=before;pending='';selected=0}
@@ -807,7 +848,7 @@ async function submit(op,value,destination){
    toast(result.reason||((changes.join(' · ')||'현재 배치 유지')+'　'+(result.free?'무료':'1회 사용')+' · '+result.remaining+'회 남음'))
   }else if(op==='duelRoll'||op==='duelEquip'){
    render()
-   duelTraining(result.code,op==='duelRoll'?result.skill+' 습득 · 영입점 −'+cfg.duelCost:result.equipped?result.equipped+' 장착 완료':'장착을 해제했어요.')
+   duelTraining(result.code,op==='duelRoll'?result.skill+' 습득 · 영입점 −'+cfg.duelCost:result.equipped?result.equipped+' 장착 완료':'장착을 해제했어요.',managed)
   }else if(op==='final'){
    pop.close();start(result.replay,true)
   }else if(op==='legend'||op==='rumor'){
@@ -825,7 +866,7 @@ async function submit(op,value,destination){
    else if(op==='claim'||op==='sync')earn()
    else if(op==='upgrade'||op==='harvest')buildingPanel(op==='harvest'?3:value)
    else if(op==='card'){detail(value);toast(G[value].name+' 돌파 카드 +1장')}
-   else if(op==='breakthrough'){detail(value);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
+   else if(op==='breakthrough'){detail(value,managed);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
    else if(op==='cast'||op==='skill')command()
    else if(op==='draw'||op==='redeem')reveal(result.code,result.dup)
    else if(op==='bond')book.relations()
@@ -1090,7 +1131,14 @@ document.addEventListener('click',e=>{
  if(suppress&&b.closest('.pitch,.subs')&&e.detail)return
  const {a,v}=b.dataset,i=Number(v)
  $('#notice').textContent=''
- if(a==='duelTraining')return duelTraining(v)
+ if(a==='officers')return officers()
+ if(a==='officerBack')return officers(true)
+ if(a==='manageOfficer'&&d.owned.includes(v)){
+  officerList.scroll=pop.scrollTop
+  officerList.selected=v
+  return v9&&account?duelTraining(v,'',true):detail(v,true)
+ }
+ if(a==='duelTraining')return duelTraining(v,'',inOfficerPanel())
  if(a==='duelRoll')return submit(a,[v,d.duelBook?.[v]?.length||0])
  if(a==='duelEquip'){
   const [code,key]=v.split(',')
@@ -1207,7 +1255,7 @@ document.addEventListener('click',e=>{
  if(a==='undo'){if(!undo)return;Object.assign(d,undo);undo=null}
  if(a==='close')return pop.close()
  if(a==='detail'&&v.startsWith('npc_'))return modal(G[v].name,'<div class="bio">'+image(v)+'<p>'+G[v].note+'<br>무력 '+G[v].war+' · 통솔 '+G[v].lead+' · 지력 '+G[v].intl+'</p></div>')
- if(a==='detail'){if(b.classList.contains('rival')){book.meet(v);save()}if(battle){play=false;clearTimeout(timer);paint()}return detail(v)}
+ if(a==='detail'){if(b.classList.contains('rival')){book.meet(v);save()}if(battle){play=false;clearTimeout(timer);paint()}return detail(v,inOfficerPanel())}
  if(a==='earn'){if(battle){play=false;clearTimeout(timer);paint()}return earn()}
  if(a==='duelinfo'&&v9)return modal('일기토 · '+contest()[0],'<p>장수 지시나 상세에서 일기토 수련을 열어요. 대표 장수의 스킬만 사용해요. 전역 적장은 아군의 장착 여부와 관계없이 전투별로 정해진 스킬을 사용해요.</p><p>스토리 3장부터 적장은 첫 두 합 동안 수비해요. 한 합에 받은 피해 중 42를 넘는 부분을 일반전은 45%, 각 장 마지막 전투는 65% 줄여요. 연타는 합산해요.</p><p>스킬 대결은 체력 100으로 시작해요. 선공은 첫 합에 추첨하고 합마다 교대해요. 체력이 0이면 낙마를 판정하고, 강시대법이 없으면 패배해요. 3합 뒤에는 남은 체력으로 승부해요. 강시대법으로 버티면 최대 8합까지 연장해요.</p><p>대표 부대 사격과 비도선격은 본전투 시작 시 적용돼요. 승리하면 전군 피해가 '+cfg.morale+'% 올라요.</p>'+contest()[1].map((w,n)=>'<p>'+(n+1)+'합 무력·통솔·지력　'+w.map(v=>v*10+'%').join(' / ')+'</p>').join(''))
  if(a==='duelinfo')return modal('일기토 · '+contest()[0],'<p>자동 대표는 적장과 세 합을 비교해 우세한 합이 많은 장수를 골라요. 무력 · 통솔 · 지력 비중이에요.</p>'+contest()[1].map((w,n)=>'<p>'+(n+1)+'합　'+w.map(v=>v*10+'%').join(' / ')+'</p>').join('')+'<p>동점인 합은 득점이 없어요. 두 점을 먼저 얻거나 세 합 뒤 앞선 쪽의 전군 피해가 '+cfg.morale+'% 올라요.</p>')
@@ -1264,7 +1312,7 @@ pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClien
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
  fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=9'),
  cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=9'):null,import('./guide.js?v=3'),import('./requests.js?v=1'),
+ cfg.world?import('./world.js?v=9'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
  v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
  skillText=skills?.skillText
  questView=quests.requests
