@@ -60,11 +60,12 @@ def withdraw(user, *, request=None) -> None:
     PortfolioCollection.objects.filter(user=user).delete()
 
     # 야구선수 키우기 — 선수 이름(기본값이 닉네임)·시즌 기록·수상이 공개 순위·기록실에 남지 않게 함께 파기
-    from community.models import RookieAward, RookiePlayer, RookieSeasonStat
+    from community.models import LiteCareer, RookieAward, RookiePlayer, RookieSeasonStat
     SiteFeedback.objects.filter(user=user).delete()   # 이용 의견 — 처리방침: 탈퇴 시 즉시 삭제
     RookieAward.objects.filter(user=user).delete()
     RookieSeasonStat.objects.filter(user=user).delete()
     RookiePlayer.objects.filter(user=user).delete()
+    LiteCareer.objects.filter(user=user).delete()   # 라이트·익스트림 — 선수 이름 기본값도 닉네임(run-4 4번)
 
     # 테크창 삼국지 — 판·도감·장원·방명록(쓴 글·받은 글)·친구·소문·활동 기록을 함께 파기(설계 7.2·12장)
     from django.db.models import Q

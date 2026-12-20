@@ -543,8 +543,8 @@
                         <span id="verifyEmailDisplay"></span>로 인증코드가 발송되었습니다.
                     </div>
                     <div class="mb-3">
-                        <label for="verifyCode" class="form-label" style="font-weight: 600;">인증코드 (4자리)</label>
-                        <input type="text" class="form-input" id="verifyCode" maxlength="4" placeholder="0000" required>
+                        <label for="verifyCode" class="form-label" style="font-weight: 600;">인증코드 (8자리)</label>
+                        <input type="text" class="form-input" id="verifyCode" maxlength="8" inputmode="numeric" placeholder="00000000" required>
                     </div>
                     <div class="d-grid gap-2">
                         <button type="button" class="btn-premium btn-premium-primary" data-action="verifyCode" data-args="verify">
@@ -594,8 +594,8 @@
                         <span id="changeEmailDisplay"></span>로 인증코드가 발송되었습니다.
                     </div>
                     <div class="mb-3">
-                        <label for="changeCode" class="form-label" style="font-weight: 600;">인증코드 (4자리)</label>
-                        <input type="text" class="form-input" id="changeCode" maxlength="4" placeholder="0000" required>
+                        <label for="changeCode" class="form-label" style="font-weight: 600;">인증코드 (8자리)</label>
+                        <input type="text" class="form-input" id="changeCode" maxlength="8" inputmode="numeric" placeholder="00000000" required>
                     </div>
                     <div class="d-grid gap-2">
                         <button type="button" class="btn-premium btn-premium-primary" data-action="verifyCode" data-args="change">
@@ -676,6 +676,9 @@ function sendVerificationCode(mode) {
                 document.getElementById('changeStep2').style.display = 'block';
                 document.getElementById('changeEmailDisplay').textContent = email;
             }
+        } else if (data.reauth_url) {
+            alert(data.message);
+            location.href = data.reauth_url;   // 계정 확인 뒤 이 화면으로 돌아와요
         } else {
             alert('오류: ' + data.message);
         }
@@ -695,8 +698,8 @@ function verifyCode(mode) {
         code = document.getElementById('changeCode').value;
     }
 
-    if (!code || code.length !== 4) {
-        alert('4자리 인증코드를 입력해주세요.');
+    if (!code || code.length !== 8) {
+        alert('8자리 인증코드를 입력해주세요.');
         return;
     }
 

@@ -30,6 +30,8 @@ class SocialLoginTests(TestCase):
         if connect:
             self.client.force_login(self.user)
             self.client.get('/common/connections/')
+            self.client.post('/common/profile/totp/', {'action': 'reauth', 'password': 'pw123'},   # 연결 전 계정 확인
+                             HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
             response = self.client.post(f'/common/connections/{provider}/connect/',
                                         HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
         else:

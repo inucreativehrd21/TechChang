@@ -56,6 +56,10 @@ def start(request, provider):
 @login_required(login_url='common:login')
 @require_POST
 def connect(request, provider):
+    # 새 로그인 수단은 해제처럼 계정 확인을 거쳐야 해요. 세션만으로 연결하면 비밀번호를 바꿔도 다시 들어와요(run-4 2번).
+    if not member_auth.recently_reauthenticated(request):
+        messages.info(request, '새 로그인 수단을 연결하려면 계정 확인을 먼저 해 주세요.')
+        return redirect(reverse('common:member_totp_setup') + '?' + urlencode({'next': reverse('common:connections')}))
     return _start(request, provider, 'connect')
 
 
@@ -64,7 +68,7 @@ def connect(request, provider):
 def member_reauth(request, provider):
     if provider not in PROVIDERS:
         raise Http404
-    if settings.MEMBER_TOTP_KEY and request.user.social_identities.filter(provider=provider).exists():
+    if request.user.social_identities.filter(provider=provider).exists():
         return _start(request, provider, 'member_reauth')
     return redirect('common:member_totp_setup')
 
@@ -177,7 +181,7 @@ def callback(request, provider):
                     raise ValueError('identity mismatch')
                 member_auth.mark_reauthenticated(request)
                 messages.success(request, '연결된 계정을 확인했어요.')
-                return redirect(destination)
+                return redirect(flow['next'] if flow['next'] != '/' else destination)
             if flow['intent'] == 'connect':
                 user = User.objects.select_for_update().get(pk=flow['user'], is_active=True)
                 if identity and identity.user_id != user.pk:

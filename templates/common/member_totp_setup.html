@@ -17,25 +17,26 @@
         {% if confirmed %}
           <p>인증 앱을 사용 중이에요. 남은 복구 코드는 <strong>{{ remaining }}개</strong>예요.</p>
         {% endif %}
-        {% if not available %}
-          <p>지금은 인증 앱 설정을 사용할 수 없어요.</p>
-        {% elif not reauthenticated %}
+        {% if not reauthenticated %}
           <p>인증 설정을 바꾸려면 먼저 계정을 확인해 주세요.</p>
           {% if request.user.has_usable_password %}
             <form method="post" class="mb-3">
               {% csrf_token %}
               <input type="hidden" name="action" value="reauth">
+              <input type="hidden" name="next" value="{{ request.GET.next }}">
               <label class="form-label" for="member-current-password">현재 비밀번호</label>
               <input class="form-control mb-2" type="password" id="member-current-password" name="password" autocomplete="current-password" required>
               <button class="btn btn-primary" type="submit">비밀번호 확인</button>
             </form>
           {% endif %}
           {% for provider, label in providers %}
-            <form action="{% url 'common:member_totp_reauth' provider %}" method="post" class="d-inline-flex mb-2">
+            <form action="{% url 'common:member_totp_reauth' provider %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}" method="post" class="d-inline-flex mb-2">
               {% csrf_token %}
               <button class="btn btn-outline-primary" type="submit">{{ label }} 계정 확인</button>
             </form>
           {% endfor %}
+        {% elif not available %}
+          <p>지금은 인증 앱 설정을 사용할 수 없어요.</p>
         {% elif confirmed or secret %}
           {% if secret %}
             <p>인증 앱에서 시간 기반 계정을 추가하고 설정 키를 입력해 주세요.</p>

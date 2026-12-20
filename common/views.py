@@ -17,6 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 import json
 import logging
+from urllib.parse import urlencode
 import secrets
 import time
 from datetime import timedelta
@@ -25,7 +26,7 @@ from common.forms import UserForm, ProfileForm
 from . import legal
 from .audit import record
 from .models import AccessRecord, Profile, EmailVerification
-from .navigation import auth_destination
+from .navigation import auth_destination, safe_destination
 from community.utils import award_points, deduct_points
 
 
@@ -181,10 +182,7 @@ def send_verification_email(request):
     except ValidationError:
         return JsonResponse({'success': False, 'message': '올바른 이메일 주소를 입력해 주세요.'}, status=400)
 
-    if User.objects.filter(email=email).exists():
-        return JsonResponse({'success': False, 'message': '이미 사용 중인 이메일입니다.'}, status=400)
-
-    # 이메일/아이피별 간단한 요청 속도 제한
+    # 이메일/아이피별 간단한 요청 속도 제한 — 가입 여부를 보기 전에 걸어요(run-4 3번).
     cooldown_key = f"email_verification:cooldown:{email}"
     if cache.get(cooldown_key):
         return JsonResponse({'success': False, 'message': '인증 코드를 잠시 후 다시 요청해주세요.'}, status=429)
@@ -200,6 +198,18 @@ def send_verification_email(request):
     cache.set(cooldown_key, True, timeout=EmailVerification.RESEND_COOLDOWN_SECONDS)
     if ip_address:
         cache.set(ip_cooldown_key, True, timeout=EmailVerification.RESEND_COOLDOWN_SECONDS)
+
+    sent_message = f'인증 코드가 {email}로 발송되었습니다.'
+    if User.objects.filter(email=email).exists():
+        # 응답으로 가입 여부를 알 수 없게 같은 안내를 보내고, 주소 주인에게만 메일로 알려요.
+        try:
+            send_mail('[테크창] 이미 가입된 이메일이에요',
+                      '이 주소로 가입된 테크창 계정이 있어요. 비밀번호가 기억나지 않으면 로그인 화면의 비밀번호 찾기를 이용해 주세요.\n'
+                      '직접 요청하지 않았다면 이 메일은 무시해도 돼요.',
+                      settings.DEFAULT_FROM_EMAIL, [email], fail_silently=True)
+        except Exception:
+            logger.warning('가입 중복 안내 메일 발송 실패')
+        return JsonResponse({'success': True, 'message': sent_message})
 
     # 진행 중인 인증 레코드 정리
     EmailVerification.objects.filter(email=email, is_verified=False).delete()
@@ -243,7 +253,7 @@ def send_verification_email(request):
             'message': '이메일 발송 중 문제가 발생했습니다. 관리자에게 문의해주세요.',
         }, status=500)
 
-    return JsonResponse({'success': True, 'message': f'인증 코드가 {email}로 발송되었습니다.'})
+    return JsonResponse({'success': True, 'message': sent_message})
 
 def verify_email_code(request):
     """이메일 인증 코드 확인 (AJAX)"""
@@ -287,6 +297,14 @@ def verify_email_code(request):
     verification.mark_verified()
     return JsonResponse({'success': True, 'message': '이메일 인증이 완료되었습니다.'})
 
+EMAIL_CHANGE_KEY = 'email_change_allowed'
+EMAIL_CHANGE_TTL = 15 * 60
+
+
+def _email_is_recovery(user):
+    return bool(user.email and getattr(getattr(user, 'profile', None), 'is_email_verified', False))
+
+
 @login_required
 def send_profile_verification_email(request):
     """프로필 페이지에서 이메일 인증 코드 발송 (AJAX)"""
@@ -314,6 +332,16 @@ def send_profile_verification_email(request):
     if existing_user:
         return JsonResponse({'success': False, 'message': '이미 다른 사용자가 사용 중인 이메일입니다.'}, status=400)
 
+    # 인증된 이메일은 비밀번호 재설정·2단계 인증 복구 수단이라, 바꾸려면 계정 확인을 먼저 받아요(run-4 1번).
+    is_change = email != (request.user.email or '').lower()
+    if is_change and _email_is_recovery(request.user):
+        from . import member_auth
+        if not member_auth.recently_reauthenticated(request):
+            back = safe_destination(request, request.headers.get('Referer'), reverse('community:profile', args=[request.user.pk]))
+            return JsonResponse({'success': False, 'message': '이메일을 바꾸려면 계정 확인을 먼저 해 주세요.',
+                                 'reauth_url': reverse('common:member_totp_setup') + '?' + urlencode({'next': back})},
+                                status=403)
+
     # 이메일/아이피별 간단한 요청 속도 제한
     cooldown_key = f"email_verification:cooldown:{email}"
     if cache.get(cooldown_key):
@@ -336,9 +364,9 @@ def send_profile_verification_email(request):
 
     code = EmailVerification.generate_code()
     verification = EmailVerification.objects.create(email=email, code=code)
+    # 코드는 회원에 묶이지 않아요(가입 화면 코드도 같은 표). 이 세션이 요청한 주소만 확인 단계에서 받아요.
+    request.session[EMAIL_CHANGE_KEY] = {'email': email, 'until': time.time() + EMAIL_CHANGE_TTL}
 
-    # 이메일 변경인지 현재 이메일 인증인지 확인
-    is_change = email != request.user.email
     action_text = "이메일 변경" if is_change else "이메일 인증"
 
     message_body = f'''
@@ -400,6 +428,10 @@ def verify_email_change(request):
     if not email or not code:
         return JsonResponse({'success': False, 'message': '이메일과 인증코드를 모두 입력해주세요.'}, status=400)
 
+    allowed = request.session.get(EMAIL_CHANGE_KEY) or {}
+    if allowed.get('email') != email or time.time() > allowed.get('until', 0):
+        return JsonResponse({'success': False, 'message': '이 화면에서 인증 코드를 다시 요청해 주세요.'}, status=403)
+
     # 이메일 인증 확인
     verification = EmailVerification.objects.filter(
         email=email,
@@ -426,9 +458,19 @@ def verify_email_change(request):
 
     # 인증 성공 - 사용자 이메일 업데이트
     verification.mark_verified()
+    request.session.pop(EMAIL_CHANGE_KEY, None)
     user = request.user
+    old_email = (user.email or '').strip()
+    notify_old = old_email and old_email.lower() != email and _email_is_recovery(user)
     user.email = email
     user.save(update_fields=['email'])
+    if notify_old:   # 탈취를 알아챌 수 있게 이전 주소로 알려요
+        try:
+            send_mail('[테크창] 계정 이메일이 바뀌었어요',
+                      f'{user.username}님 계정의 이메일이 다른 주소로 바뀌었어요. 직접 바꾸지 않았다면 바로 비밀번호를 바꾸고 운영자에게 알려 주세요.',
+                      settings.DEFAULT_FROM_EMAIL, [old_email], fail_silently=True)
+        except Exception:
+            logger.warning('이메일 변경 알림 발송 실패: user=%s', user.pk)
 
     # 프로필의 is_email_verified를 True로 설정
     profile = user.profile
@@ -477,6 +519,13 @@ def signup_with_email_verification(request):
         if not all(request.POST.get(k) for k in ('agree_age', 'agree_terms', 'agree_privacy')):
             messages.error(request, '만 14세 이상 확인, 이용약관, 개인정보 수집·이용에 모두 동의해야 가입할 수 있습니다.')
             return render(request, 'common/signup_with_verification.html', _signup_ctx(form, next_url))
+        # 인증을 마친 주소인지 먼저 봐요. 양식의 '이미 사용 중' 검사가 가입 여부를 알려 주지 않게요(run-4 3번).
+        posted_email = (request.POST.get('email') or '').strip().lower()
+        if not EmailVerification.objects.filter(email=posted_email, is_verified=True).exists():
+            messages.error(request, '이메일 인증을 먼저 완료해주세요.')
+            # 입력값이 든 양식을 그리면 검증(중복 검사)이 돌아요. 값만 채운 양식으로 돌려보내요.
+            refill = UserForm(initial={k: request.POST.get(k, '') for k in ('username', 'email', 'nickname')})
+            return render(request, 'common/signup_with_verification.html', _signup_ctx(refill, next_url))
         if form.is_valid():
             email = form.cleaned_data.get('email')
 

@@ -18,6 +18,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import login_throttle, member_auth, social_views, totp
+from .navigation import safe_destination
 from .models import MemberAuthState, MemberLoginChallenge, MemberTOTPDevice
 
 SETUP = 'common:member_totp_setup'
@@ -55,9 +56,11 @@ def _setup_page(request, error='', *, codes=None):
 @never_cache
 @sensitive_post_parameters('password', 'code')
 def setup(request):
-    if request.method != 'POST' or not settings.MEMBER_TOTP_KEY:
+    if request.method != 'POST':
         return _setup_page(request)
     action = request.POST.get('action')
+    if not settings.MEMBER_TOTP_KEY and action != 'reauth':   # 계정 확인은 이메일 변경·소셜 연결에도 써서 키와 무관해요
+        return _setup_page(request)
     username = request.user.get_username()
     if login_throttle.blocked(request, username):
         return _setup_page(request, login_throttle.MESSAGE)
@@ -67,7 +70,8 @@ def setup(request):
             return _setup_page(request, '현재 비밀번호를 확인해 주세요.')
         login_throttle.succeeded(request, username)
         member_auth.mark_reauthenticated(request)
-        return redirect(SETUP)
+        # 이메일 변경 등 다른 화면에서 확인하러 왔으면 그 화면으로 돌려보내요
+        return redirect(safe_destination(request, request.POST.get('next'), reverse(SETUP)))
     if not member_auth.recently_reauthenticated(request):
         return _setup_page(request, '계정 확인을 먼저 해 주세요.')
 

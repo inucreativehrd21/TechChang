@@ -354,6 +354,7 @@ class EmailVerificationRequiredMiddleware:
             reverse('common:kakao_logout'),
             reverse('common:login'),
             reverse('common:connections'),
+            reverse('common:member_totp_setup'),   # 소셜 연결 전 계정 확인(비밀번호)
             reverse('common:google_callback'), reverse('common:kakao_callback'),
             reverse('common:social_connect', args=['google']),
             reverse('common:social_connect', args=['kakao']),
