@@ -840,7 +840,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=31')
+const arenaReady=import('./arena.js?v=32')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -911,10 +911,7 @@ function start(a,again){
  for(const slot of actors)new Image().src=art(a.ids[slot])
  window.scrollTo(0,0);render()
 }
-function casts(turn){
- if(battle.version===9)return []
- return battle.frames[turn]?.hits.filter(h=>h.skill)||[]
-}
+const casts=turn=>battle.frames[turn]?.hits.filter(h=>h.skill)||[]
 const cries={
  caocao:'천하의 기세를 내 손에!',
  simayi:'기다린 보람이 있군.',
@@ -990,6 +987,32 @@ const cries={
 }
 
 const cutMs=1450
+function skillTrack(turn){
+ if(!scene||battle.version!==9||reduce.matches)return
+ battle.tracks??=scene.choreography(battle)
+ return battle.tracks[turn]
+}
+function sweepPortrait(cut,cue,p,solo){
+ const code=battle.ids[cue.slot]
+ if(cut.dataset.key!==String(cue.begin)){
+  cut.dataset.key=cue.begin
+  cut.classList.add('skill-sweep')
+  cut.classList.toggle('hostile',cue.slot>=3)
+  cut.style.setProperty('--flare',cue.style.color)
+  cut.querySelector('.skill-crest path').setAttribute('d',cue.style.crest)
+  cut.querySelector('img').src=art(code)
+  cut.querySelector('b').textContent=G[code].name
+  cut.querySelector('small').textContent=(cue.slot>=3?'적군':'아군')+' · '+(solo?'일기토':'액티브')
+  cut.querySelector('q').textContent=cue.title
+ }
+ // Drive the whole wipe from the replay clock, including pause and double speed.
+ const enter=1-(1-Math.min(1,p/.28))**3,leave=Math.max(0,(p-.72)/.28)**2
+ cut.style.transform='translate3d('+(-104*(1-enter)+105*leave)+'%,-50%,0)'
+ cut.style.setProperty('--drift',(-8+14*p)+'%')
+ cut.style.setProperty('--wind',Math.round(430*p)+'px')
+ cut.hidden=false
+ if(play&&!muted)scene.sweep(cue)
+}
 function showPortrait(cut,slot,title){
  const code=battle.ids[slot],g=G[code],key=slot+'-'+title
  if(cut.dataset.key!==key){
@@ -1013,6 +1036,8 @@ function duelPhase(host,p){
  return (ms-Math.min(cutMs,Math.max(0,ms-pause)))/length
 }
 function duration(){
+ const track=skillTrack(frame<0?-1:frame+1)
+ if(track)return track.duration
  if(frame<0)return reduce.matches?2100:2850+1350*battle.duel.exchanges.length+(battle.duel.winner===null?0:cutMs)
  return reduce.matches?1300:3050+casts(frame+1).length*cutMs
 }
@@ -1027,6 +1052,19 @@ function duelResult(a){
 function screenAt(n,p){
  const host=$('.arena')
  if(!host||!scene)return
+ const solo=frame<0,track=skillTrack(solo?-1:n)
+ if(track){
+  const {cue,progress,phase}=scene.position(track,p)
+  const panel=host.querySelector('.art-cut')
+  if(cue)sweepPortrait(panel,cue,progress,solo)
+  else panel.hidden=true
+  const sound=!muted&&play&&!cue
+  if(solo){
+   const shown=scene.duel(host,battle,G,phase,sound,track.cues)
+   for(const el of document.querySelectorAll('[data-exchange]'))el.hidden=Number(el.dataset.exchange)>shown
+  }else scene.show(host,battle,G,n,phase,sound)
+  return
+ }
  if(frame<0){
   const shown=scene.duel(host,battle,G,duelPhase(host,p),!muted&&play&&!reduce.matches)
   for(const el of document.querySelectorAll('[data-exchange]'))el.hidden=Number(el.dataset.exchange)>shown
@@ -1070,7 +1108,9 @@ function paint(){
  a.win&&d.level<limit?btn('stage','다음 전투',d.level,'launch'):btn('leave','편성으로','','launch')
  const outcome=a.siege?a.title:a.raid!==undefined?'연합 피해 +'+a.raid:replay?'다시보기':reward?'영입점 +'+reward:a.win?'전투 완료':a.review?'패인과 조언을 확인해요':'배치를 바꿔 다시 도전해요'
  app.innerHTML=`<section class="game fight">
- <div class="arena ${solo?'solo':''}"><div hidden class="art-cut"><img alt=""><div><b></b><q></q></div></div>${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
+ <div class="arena ${solo?'solo':''}"><div hidden class="art-cut"><img alt=""><div><small></small><b></b><q></q></div>
+ <svg class="skill-crest" viewBox="-12 -12 88 88" fill="none" stroke="currentColor" aria-hidden="true">
+ <circle cx="32" cy="32" r="40" stroke-dasharray="28 3.42"/><circle cx="32" cy="32" r="36"/><path stroke-width="3" stroke-linejoin="round"/></svg></div>${solo?'<span class="solo-score"></span><span class="solo-caption"></span>':
  a.ids.map((k,i)=>k?'<span class="tag '+(i>=3?'enemy-tag':'')+'" data-label="'+i+'">'+name(i)+' <b></b><i></i></span>':'').join('')}</div>
  <div class="top">
  ${btn('leave',a.siege?'‹ 천하도':replay?'‹ 목록':a.raid!==undefined?'‹ 연합':'‹ 편성','','glass')}

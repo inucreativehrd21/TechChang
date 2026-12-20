@@ -7,6 +7,8 @@ import {valueNoise} from './pc/engine/core/rng.js'
 import {createFrame,clearFrame,createFx,composite} from './fx/core/index.js'
 import * as arrow from './fx/fx/projectiles/arrow.js'
 import * as spark from './fx/fx/impacts/hit-spark.js'
+import {hitStart,signature,flourish} from './skill-show.js?v=1'
+export {choreography,position} from './skill-show.js?v=1'
 const W=384
 let H=216
 function sheet(){
@@ -151,6 +153,48 @@ function sample(id,level,rate=1,delay=0){
  s.start(audio.currentTime+delay)
 }
 
+// Each skill mixes a transient, a pitched tail and (for chained blows) a second strike.
+const voices={
+ edge:['clash1',760,170],cross:['clash2',590,125],bolt:['impact2',410,48],
+ tide:['sweep',210,68],rain:['loose',950,215],guard:['clash0',260,520],
+ bloom:['sweep',392,784],seal:['drop',530,95],rush:['impact1',172,46],flame:['impact0',128,36]
+}
+let lastSweep
+export function sweep(cue){
+ if(!audio||lastSweep===cue)return
+ lastSweep=cue
+ sample('sweep',.3,.84+(cue.style.seed%31)/65)
+}
+function strikeSound(style){
+ if(!audio)return
+ const {type,seed,key}=style
+ const [clip,start,end]=voices[type]
+ const pitch=.90+(seed%23)/100
+ sample(clip,.39,pitch)
+ if(type==='cross'||key==='쌍두혈')sample('clash1',.27,pitch*1.28,.102)
+ if(type==='rain'||type==='bolt'||type==='flame')sample('impact2',.23,.78,.055)
+ const tone=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
+ tone.type=type==='bolt'||type==='seal'?'triangle':'sine'
+ tone.frequency.setValueAtTime(start*pitch,now)
+ tone.frequency.exponentialRampToValueAtTime(end*pitch,now+.19)
+ gain.gain.setValueAtTime(0,now)
+ gain.gain.linearRampToValueAtTime(.115,now+.007)
+ gain.gain.exponentialRampToValueAtTime(.0001,now+.32)
+ tone.connect(gain).connect(audio.destination)
+ active.add(tone);tone.onended=()=>active.delete(tone)
+ tone.start(now);tone.stop(now+.33)
+}
+const impacts=new Set()
+let audioRound
+function enterRound(round){
+ // A pause or speed change rebuilds the canvas host, but is still the same round.
+ if(round===audioRound)return
+ audioRound=round
+ impacts.clear()
+ lastSweep=null
+ sounded='';lastRelease=''
+}
+
 // Scale scenery separately from sprites to fit a portrait or landscape viewport.
 let fieldScale=1
 const dusk=ramp([0x353659,0x515780,0x7588ad],18)
@@ -290,7 +334,8 @@ function formation(a,n,phase,roles){
 let sounded='',lastRelease=''
 export function show(host,a,G,n,phase,sound){
  const v=gl?screen:stage
- if(v.parentNode!==host){host.prepend(v);v.dataset.mode=gl?'webgl2':'canvas';sounded='';lastRelease=''}
+ if(v.parentNode!==host){host.prepend(v);v.dataset.mode=gl?'webgl2':'canvas'}
+ enterRound(a.frames[n])
  const f=a.frames[n],prev=a.frames[Math.max(n-1,0)],time=Math.floor((n+phase)*180)/60
  ctx=c2;camera(host,'battle',time)
  fieldScale=Math.min(1.24,fieldScale)
@@ -302,7 +347,7 @@ export function show(host,a,G,n,phase,sound){
   // Older reports used alternating attacker/defender slots before perspective swaps.
   const src=a.defending?(h.src+3)%6:h.src
   const turn=a.version>=7?index:(src%3)*2+(src>=3?1:0)
-  const t=a.version===9?(phase-.12-index*.63/Math.max(1,f.hits.length-1))/.245:(phase-.20-turn*.115)/.24
+  const t=a.version===9?(phase-hitStart(index,f.hits))/.245:(phase-.20-turn*.115)/.24
   return {...h,t}
  })
  const actors=[]
@@ -345,7 +390,16 @@ export function show(host,a,G,n,phase,sound){
  clearFrame(effectFrame)
  let effectsOn=false
  for(const h of paths){
-  if(a.version===9&&h.skill&&h.t>0&&h.t<1)skillFx(h,pos(a,h.src),pos(a,h.dst))
+  if(a.version===9&&h.t>0&&h.t<1&&(h.skill||h.pattern&&h.effect||h.duelShot)){
+   const style=signature(h.pattern,h.skill||h.effect)
+   const center=i=>[pos(a,i)[0],pos(a,i)[1]-19*fieldScale]
+   flourish(ctx,style,center(h.src),center(h.dst),h.t,fieldScale)
+   if(h.skill)skillFx(h,pos(a,h.src),pos(a,h.dst))
+   const cue=h.src+':'+(h.skill||h.effect)
+   if((h.skill||h.duelShot)&&sound&&h.t>=.5&&!impacts.has(cue)){
+    impacts.add(cue);strikeSound(style)
+   }
+  }
   if(h.aid||h.effect)continue
   if(roles[h.src]==='궁병'&&h.t>=.12&&h.t<.5){
    const [x,y]=pos(a,h.src),[u,v]=pos(a,h.dst),p=(h.t-.12)/.38
@@ -368,7 +422,7 @@ export function show(host,a,G,n,phase,sound){
   const fx=createFx(spark,{x,y:y-18,flip:h.src>=3,seed:h.src+97*n})
   for(let i=0;i<Math.round(age*60);i++)fx.update(1/60)
   fx.draw(effectFrame,'front');effectsOn=true
-  if(sound&&audio&&age<.12&&sounded!==n+':'+h.src){
+  if(sound&&audio&&!(a.version===9&&h.skill)&&age<.12&&sounded!==n+':'+h.src){
    sounded=n+':'+h.src
    if(audio.currentTime-lastCue>.21){
     const variant=(h.src+n)%3
@@ -414,13 +468,6 @@ function skillFx(hit,[x,y],[u,v]){
   for(let n=-2;n<=2;n++){
    const height=(38-Math.abs(n)*5)*q
    dot(u+n*8-4,v-height,7,height,'#216b84');dot(u+n*8-4,v-height,7,3,'#ffe7a4')
-  }
- }else{
-  const arc=k==='참격'?2.9:1.8
-  for(let n=0;n<28;n++){
-   const angle=(p-.55)*arc*2-n*.04
-   const r=(k==='참격'?33:23)-n*.24
-   dot(u-sign*r*Math.cos(angle),v-20+r*sin(angle),4,3,n<8?'#fff7cf':'#59dbcb')
   }
  }
  ctx.font='bold 11px sans-serif';ctx.textAlign='center'
@@ -632,11 +679,12 @@ function trail(x,dir,time,weight){
  }
 }
 // One continuous ride, then a single shared contact point per scored exchange.
-export function duel(host,a,G,phase,sound){
+export function duel(host,a,G,phase,sound,cues=[]){
  const {pair,exchanges,winner}=a.duel
  const roles=a.roles
  const v=gl?screen:stage
- if(v.parentNode!==host){host.prepend(v);v.dataset.mode=gl?'webgl2':'canvas';sounded=''}
+ if(v.parentNode!==host){host.prepend(v);v.dataset.mode=gl?'webgl2':'canvas'}
+ enterRound(a.duel)
  const end=1.2+1.35*exchanges.length
  const time=round(phase*(end+1.65)*60)/60
  const i=Math.min(exchanges.length-1,Math.max(0,Math.floor((time-1.2)/1.35)))
@@ -676,6 +724,16 @@ export function duel(host,a,G,phase,sound){
   pack.push([fieldX,dir,G[a.ids[officer]],roles[officer],side,time,running,press,recoil,contact,angle,1-.65*sin(pivot*Math.PI),lost&&fallAge>=0])
  }
  for(const args of pack)mounted(...args)
+ for(const cue of cues){
+  const t=.5+(time*1000-cue.contact)/680
+  if(t<=0||t>=1)continue
+  const rider=s=>[pack[s][0],82]
+  const target=cue.defense?rider(cue.side):cue.at<1000?rider(1-cue.side):[W/2,contact]
+  flourish(ctx,cue.style,rider(cue.side),target,t,1.18)
+  if(sound&&t>=.5&&!impacts.has(cue)){
+   impacts.add(cue);strikeSound(cue.style)
+  }
+ }
  if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge)
  let flash=[0,0,0]
  if(age>=0&&age<.45){
