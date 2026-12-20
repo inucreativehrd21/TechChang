@@ -1,15 +1,18 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache, caches
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from common.middleware import SecurityMiddleware
 from common.models import BlockedIP
+from common.request_throttle import MANUAL_BLOCKS_KEY
 
 
 class SharedRequestThrottleTests(SimpleTestCase):
@@ -38,7 +41,7 @@ class SharedRequestThrottleTests(SimpleTestCase):
         self.assertFalse(self.second.is_rate_limited(self.ip))
         self.assertTrue(self.first.is_rate_limited(self.ip))
         self.assertIsNone(cache.get(f'rate_limit:{self.ip}'))
-        self.assertEqual(caches['throttle'].get(f'rate_limit:{self.ip}'), 2)
+        self.assertEqual(len(caches['throttle'].get(f'window:rate_limit:{self.ip}')), 2)
 
         for worker in (self.first, self.second, self.first):
             self.assertFalse(worker.is_game_rate_limited(self.ip))
@@ -48,7 +51,70 @@ class SharedRequestThrottleTests(SimpleTestCase):
         with ThreadPoolExecutor(max_workers=8) as workers:
             limited = list(workers.map(self.first.is_rate_limited, [self.ip] * 20))
         self.assertEqual(limited.count(False), 2)
-        self.assertEqual(caches['throttle'].get(f'rate_limit:{self.ip}'), 2)
+        self.assertEqual(len(caches['throttle'].get(f'window:rate_limit:{self.ip}')), 2)
+
+    @patch('common.request_throttle.time')
+    def test_rolling_boundary_and_legacy_counts(self, clock):
+        clock.return_value = 0
+        caches['throttle'].set(f'rate_limit:{self.ip}', 1)
+        self.assertFalse(self.first.is_rate_limited(self.ip))
+        clock.return_value = self.first.RATE_LIMIT_WINDOW - 1
+        self.assertTrue(self.second.is_rate_limited(self.ip))
+        clock.return_value += 1
+        self.assertFalse(self.first.is_rate_limited(self.ip))
+        self.assertFalse(self.second.is_rate_limited(self.ip))
+
+
+@override_settings(CACHES={**settings.CACHES, 'throttle': {
+    'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'samguk-tests',
+}}, RATE_LIMIT_REQUESTS=300, RATE_LIMIT_WINDOW=3600, DDOS_THRESHOLD=120)
+class SamgukRequestTests(SimpleTestCase):
+    def setUp(self):
+        self.store = caches['throttle']
+        self.store.clear()
+        self.addCleanup(self.store.clear)
+        self.store.set(MANUAL_BLOCKS_KEY, frozenset())
+        self.security = SecurityMiddleware(lambda request: None)
+        self.request = RequestFactory().post('/samguk/campaign/command/', HTTP_USER_AGENT='Mozilla/5.0')
+        self.request.user = SimpleNamespace(is_authenticated=True)
+
+    @patch('common.request_throttle.time')
+    def test_long_play_and_hour_limit(self, clock):
+        for n in range(700):
+            clock.return_value = n * 9
+            self.assertIsNone(self.security.check_security(self.request))
+        self.assertEqual(len(self.store.get('window:game_rate_limit:127.0.0.1')), 400)
+        # 동일한 시각에 200번을 더 보내면 분당 제한에도 걸리므로 시간을 나눠요.
+        for n in range(1, 226):
+            clock.return_value = 699 * 9 + n
+            self.assertIsNone(self.security.check_security(self.request))
+        self.assertEqual(self.security.check_security(self.request).status_code, 429)
+
+    def test_burst_and_temporary_block(self):
+        for _ in range(200):
+            self.assertIsNone(self.security.check_security(self.request))
+        self.assertEqual(self.security.check_security(self.request).status_code, 403)
+        self.assertEqual(self.store.get('block_reason:127.0.0.1'), 'Game DDoS pattern detected')
+        self.request.path = '/'
+        self.assertEqual(self.security.check_security(self.request).status_code, 403)
+
+    def test_only_authenticated_play_uses_game_limits(self):
+        for path, method, authenticated in [
+            ('/samguk/campaign/command/', 'POST', False),
+            ('/samguk/campaign/command/', 'GET', True),
+            ('/samguk/campaign/command/extra/', 'POST', True),
+        ]:
+            self.request.path, self.request.method = path, method
+            self.request.user.is_authenticated = authenticated
+            self.assertIsNone(self.security.check_security(self.request))
+        self.assertEqual(len(self.store.get('window:rate_limit:127.0.0.1')), 3)
+        self.request.path, self.request.method = '/samguk/campaign/', 'GET'
+        with patch.object(self.security, 'is_suspicious_user_agent', return_value=False) as check:
+            self.assertIsNone(self.security.check_security(self.request))
+            check.assert_called_once()
+        self.assertEqual(len(self.store.get('window:game_rate_limit:127.0.0.1')), 1)
+        self.store.set(MANUAL_BLOCKS_KEY, frozenset(['127.0.0.1']))
+        self.assertEqual(self.security.check_security(self.request).status_code, 403)
 
 
 class ManualBlockCacheTests(TestCase):

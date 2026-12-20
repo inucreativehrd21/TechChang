@@ -27,6 +27,9 @@ def home(request):
         'data': dict(**rules.client_rules(), roster=rules.OFFICERS, stages=rules.STAGES, team=rules.START,
                      tactics=rules.TACTICS, match=rules.MATCH, miss=rules.MISMATCH,
                      quests=campaign.quests.catalog(), chapterLimit=enabled('SAMGUK_CHAPTER_LIMIT'), engine=campaign.engine(),
+                     kits=rules.KITS if campaign.engine()==9 else {},
+                     duelSkills=rules.duels.SKILLS if campaign.engine()==9 else {},
+                     duelCost=rules.duels.COST,
                      rewards=campaign.REWARDS, world=campaign.world_enabled(), cardStages=campaign.CARD_STAGES,
                      feedbackReward=campaign.FEEDBACK_REWARD, feedbackLimit=campaign.FEEDBACK_LIMIT,
                      account=reverse('community:samguk_campaign_command'))

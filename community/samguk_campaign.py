@@ -1,6 +1,7 @@
 """Account-bound campaign. Clients submit choices, never balances or combat results."""
 import math
 import secrets
+from django.conf import settings
 from collections import Counter
 from datetime import timedelta
 
@@ -17,6 +18,7 @@ from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukC
 from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight as simulate
 from .samguk_story import RAID_STAGE, MISSIONS, LAST, EPISODES
 from .samguk_strategy import ORDERS, permits, preset
+from . import samguk_duel as duels
 
 REWARDS = (20, 100)
 
@@ -26,6 +28,8 @@ def reward_for(n):
 
 
 def engine():
+    if getattr(settings, 'SAMGUK_SKILLS_V9', False):
+        return 9
     return 8 if enabled('SAMGUK_BATTLE_V8') else 7
 
 
@@ -33,7 +37,7 @@ def support_power(guest):
     if not guest:
         return 0
     lead = OFFICERS[guest]['lead']
-    return 3 + (lead/20 if engine()==8 else lead//20)
+    return 3 + (lead/20 if engine()>=8 else lead//20)
 
 
 def fight(*args, **kwargs):
@@ -221,6 +225,10 @@ def recommend(s, user, raid):
     key = 'raid' if raid else str(stage)
     cache = s.setdefault('suggestions', {})
     fields = ('team', 'pos', 'aim', 't', 'captain', 'cast')
+    if engine()==9:
+        s.setdefault('leader',-1)
+        s.setdefault('policy','now')
+        fields += ('leader','policy')
     s.setdefault('cast', 2)
     before = {k: s[k] for k in fields}
     # Only deployable squad counts matter, not individual replacement soldiers.
@@ -234,7 +242,7 @@ def recommend(s, user, raid):
         return dict(reason='오늘 추천을 모두 사용했어요.')
     def strength(k):
         g = OFFICERS[k]
-        if context[0] == 8:
+        if context[0] >= 8:
             return 2*g['lead']+g['war']+g['intl']+.5*g['pol']+6*g['tier']+10*ranks.get(k,0)
         return g['hp'] + 6*g['damage'] + g['pol']//3 + 18*ranks.get(k, 0)
 
@@ -244,16 +252,18 @@ def recommend(s, user, raid):
         for i in range(3):
             teams.append(s['team'][:i]+[k]+s['team'][i+1:])
     best = choice = None
-    routes = ORDERS[stage] if context[0] == 8 and not raid else ()
+    routes = ORDERS[stage] if context[0] >= 8 and not raid else ()
     rival = STAGES[stage][2]
     plans = [preset(route) for route in routes]
+    seed=secrets.randbits(48) if s.get('duelGear') else 0
 
-    def evaluate(team, pos, aim, tactic, captain, cast=None):
+    def evaluate(team, pos, aim, tactic, captain, cast=None, leader=-1, policy='now'):
         nonlocal best, choice
-        if not permits(routes, tactic, rival, pos, aim, cast or s['cast']):
+        if not permits(routes, tactic, rival, pos, aim, cast or s['cast'],context[0]):
             return
         battle = simulate(stage, team, tactic, pos, aim, captain, support=support, engine=context[0],
-                          ranks=ranks, cast=cast or s['cast'])
+                          ranks=ranks, cast=cast or s['cast'],leader=leader,policy=policy,
+                          gear=s.get('duelGear'),duel_seed=seed)
         roles = battle['roles'][:3]
         if not raid and stage <= s['level'] and any(
                 s['estate']['stock'][i] < 12*roles.count(kind) for i, kind in enumerate(KINDS)):
@@ -267,8 +277,11 @@ def recommend(s, user, raid):
             best = score
             choice = dict(team=team, pos=pos, aim=aim, t=tactic, cast=cast or s['cast'],
                           captain=team[captain] if captain >= 0 else None)
+            if context[0]==9:
+                choice.update(leader=leader,policy=policy,cast=s['cast'])
 
-    evaluate(s['team'], s['pos'], s['aim'], s['t'], s['team'].index(s['captain']) if s['captain'] else -1)
+    evaluate(s['team'], s['pos'], s['aim'], s['t'], s['team'].index(s['captain']) if s['captain'] else -1,
+             leader=s.get('leader',-1),policy=s.get('policy','now'))
     for team in dict.fromkeys(tuple(t) for t in teams):
         for pos, aim, cast in plans:
             for tactic in range(3):
@@ -281,7 +294,13 @@ def recommend(s, user, raid):
     for captain in range(3):
         for lane in (-1, 0, 2):
             evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain, choice['cast'])
-    if context[0] == 8 and not raid and not best[0]:
+    if context[0]==9:
+        candidate=choice
+        for leader in range(3):
+            for policy in ('now','wait'):
+                evaluate(candidate['team'],candidate['pos'],candidate['aim'],candidate['t'],-1,
+                         leader=leader,policy=policy)
+    if context[0] >= 8 and not raid and not best[0]:
         # Concentrate fire and rotate the formation if the regular search found no win.
         from itertools import permutations
         for team in permutations(pool[:5],3):
@@ -304,8 +323,8 @@ def recommend(s, user, raid):
 
 def deploy(s, user):
     n = s['stage']
-    if engine() == 8:
-        require(permits(ORDERS[n], s['t'], STAGES[n][2], s['pos'], s['aim'], s.get('cast', 2)))
+    if engine() >= 8:
+        require(permits(ORDERS[n], s['t'], STAGES[n][2], s['pos'], s['aim'], s.get('cast', 2),engine()))
     practice = n > s['level']
     captain = s['team'].index(s['captain']) if s['captain'] else -1
     guest = available_guest(s, user)
@@ -315,7 +334,8 @@ def deploy(s, user):
             s['aided'] = s['day']
     power = support_power(guest)
     a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power,
-              ranks=s.get('ranks'), cast=s.get('cast', 2))
+              gear=s.get('duelGear'),duel_seed=secrets.randbits(48),
+              ranks=s.get('ranks'), cast=s.get('cast', 2),leader=s.get('leader',-1),policy=s.get('policy','now'))
     a['guest'] = guest
     stock = s['estate']['stock']
     lost = [0]*3
@@ -366,7 +386,8 @@ def raid(s):
     require(s.get('army') is not None and s.get('raidDay')!=s['day'])
     captain = s['team'].index(s['captain']) if s['captain'] else -1
     battle = fight(RAID_STAGE,s['team'],s['t'],s['pos'],s['aim'],captain,
-                   ranks=s.get('ranks'), cast=s.get('cast', 2))
+                   gear=s.get('duelGear'),duel_seed=secrets.randbits(48),
+                   ranks=s.get('ranks'), cast=s.get('cast', 2),leader=s.get('leader',-1),policy=s.get('policy','now'))
     first,last = battle['frames'][0],battle['frames'][-1]
     damage = sum(first['hp'][3:])-sum(last['hp'][3:])
     s['raidDay'] = s['day']
@@ -378,6 +399,9 @@ def raid(s):
 
 def command(s, op, value, ready, now, user):
     e = s['estate']
+    if op in ('duelRoll','duelEquip'):
+        require(engine()==9)
+        return duels.train(s,op,value)
     if op in ('legend','side','rumor'):
         return quests.action(s, op, value, engine())
     if op == 'feedback':
@@ -389,6 +413,11 @@ def command(s, op, value, ready, now, user):
         return recommend(s, user, value == 'raid')
     if op == 'breakthrough':
         return breakthrough(s, value)
+    if op == 'skill':
+        require(engine()==9 and isinstance(value,list) and len(value)==2 and
+                type(value[0]) is int and value[0] in (-1,0,1,2) and value[1] in ('now','wait'))
+        s['leader'],s['policy']=value
+        return dict(leader=value[0],policy=value[1])
     if op == 'cast':
         require(type(value) is int and value in (1, 2, 3))
         s['cast'] = value

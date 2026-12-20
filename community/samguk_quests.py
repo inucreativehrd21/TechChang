@@ -1,4 +1,5 @@
 """Campaign-only legend requests. Progress is derived from server battle frames."""
+import secrets
 from .samguk_legends import SERIES, SPACE_SERIES
 from .samguk_story import EPISODES, HOLD, STANDARD, ESCORT, VANGUARD, CHASE
 from .samguk_campaign_battle import OFFICERS, fight
@@ -183,7 +184,9 @@ def action(s, op, key, engine):
     side_rule = dict(options, enemy=enemy, rival=0, id=f'side:{key}:{runs+1}', carry=progress.get('hp'))
     captain = team.index(s['captain']) if s['captain'] else -1
     a = fight(options.get('style',0), team, options.get('tactic',s['t']), s['pos'], s['aim'], captain,
-              ranks=s.get('ranks'), cast=s.get('cast',2), engine=engine, side=side_rule)
+              ranks=s.get('ranks'), cast=s.get('cast',2), engine=engine, side=side_rule,
+              leader=s.get('leader',-1),policy=s.get('policy','now'),
+              gear=s.get('duelGear'),duel_seed=secrets.randbits(48))
     chief = OFFICERS[team[a['duel']['pair'][0]]]
     if any(chief[k]<options.get(k,0) for k in ('lead','pol')) or options.get('skill',chief['skill'])!=chief['skill']:
         from .samguk import GameError

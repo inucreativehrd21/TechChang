@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import timedelta
 import re
+import secrets
 import unicodedata
 
 from django.db.models import Q, Sum, F
@@ -143,7 +144,10 @@ def check_plan(plan, s):
         require(isinstance(values, list) and len(values)==3 and
                 all(type(i) is int and i in options for i in values))
     require(len(set(plan['pos']))==3)
-    return dict(plan, ranks={k: s.get('ranks', {}).get(k, 0) for k in team}, cast=s.get('cast', 2))
+    return dict(plan, ranks={k: s.get('ranks', {}).get(k, 0) for k in team}, cast=s.get('cast', 2),
+                **({'duelGear':{k:s['duelGear'][k] for k in team if k in s['duelGear']}}
+                   if engine()==9 and s.get('duelGear') else {}),
+                **{k:s[k] for k in ('leader','policy') if k in s})
 
 
 def counts(plan):
@@ -282,6 +286,8 @@ def encounter(me, other, s, v, now):
             require(previous.defender_id==other.pk)
             return previous.battle
     plan = check_plan(v.get('plan'),s)
+    if engine()==9:
+        plan['duelSeed']=secrets.randbits(48)
     if action in ('training','gate'):
         enemy = dict(team=START, pos=[0,2,4], t=style%3, aim=[-1]*3, captain=None)
         battle = siege(plan, enemy, style, engine=engine())

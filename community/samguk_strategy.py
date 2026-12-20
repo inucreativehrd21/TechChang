@@ -26,7 +26,7 @@ def routes(stage):
 ORDERS = tuple(routes(i) for i in range(len(EPISODES)))
 
 
-def permits(routes, tactic, rival, pos, aim, cast):
+def permits(routes, tactic, rival, pos, aim, cast, engine=8):
     if not routes:
         return True
     front = sum(p < 3 for p in pos)
@@ -35,6 +35,8 @@ def permits(routes, tactic, rival, pos, aim, cast):
                   early=cast==1, middle=cast==2, late=cast==3,
                   left=aim.count(0)>=2, right=aim.count(2)>=2, allLeft=aim.count(0)==3,
                   split=0 in aim and 2 in aim)
+    if engine == 9:
+        checks.update(early=True,middle=True,late=True)
     return any(all(checks[key] for key in route) for route in routes)
 
 

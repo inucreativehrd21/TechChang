@@ -507,6 +507,36 @@ class CampaignTests(TestCase):
         self.client.force_login(verified('other-campaign-reviewer', is_staff=True))
         self.post('final',value='1',status=400)
 
+    @override_settings(SAMGUK_SKILLS_V9=True,SAMGUK_CAMPAIGN_ENABLED=True,SAMGUK_WORLD_ENABLED=False)
+    def test_duel_training_account_and_cost(self):
+        from .samguk_duel import COST, NAMES
+        self.post()
+        k,other=self.plan['team'][:2]
+        self.post('duelRoll',0,[k,0],status=400)
+        row=SamgukCampaign.objects.get(user=self.staff)
+        row.state['points']=COST*14
+        row.save()
+        self.post('duelRoll',0,['guanyu',0],status=400)
+        self.post('duelEquip',0,[k,NAMES[0]],status=400)
+        first=self.post('duelRoll',0,[k,0])['result']['skill']
+        self.post('duelRoll',0,[k,0],status=409)
+        self.post('duelRoll',1,[k,0],status=400)
+        self.post('duelEquip',1,[other,first],status=400)
+        for i in range(1,13):
+            state=self.post('duelRoll',i,[k,i])['state']
+        self.assertEqual(set(state['duelBook'][k]),set(NAMES))
+        self.assertEqual(state['duelGear'][k],first)
+        self.post('duelRoll',13,[k,13],status=400)
+        chosen=state['duelBook'][k][-1]
+        self.post('duelEquip',13,[k,chosen])
+        state=self.post()['state']
+        self.assertEqual(state['points'],COST)
+        self.assertEqual(state['duelGear'][k],chosen)
+        self.plan['captain']=k
+        a=self.post('fight',14)['state']['logs'][0]
+        self.assertEqual(a['duel']['gear'][0],chosen)
+        self.assertNotIn(k,self.post('duelEquip',15,[k,None])['state']['duelGear'])
+
     def test_legacy_grants_after_first_sync(self):
         from .models import SamgukLegend
         s = self.post()['state']

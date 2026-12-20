@@ -3,13 +3,13 @@ const {roster:G,stages:S,tactics:T}=cfg
 for(const [code,g] of Object.entries(cfg.foes))Object.defineProperty(G,code,{value:g})
 const limit=cfg.chapterLimit*10
 const published=S.slice(0,limit)
-const v8=cfg.engine===8
+const v8=cfg.engine>=8,v9=cfg.engine===9
 const enemyAt=n=>S[n][1].map(k=>d.team.includes(k)?'npc_sub_'+k:k)
 const formationStage=()=>raidSetup?cfg.raidStage:d.stage
 const rivalAt=team=>team[cfg.duelists[formationStage()]]??strongest(team)
 const contest=()=>cfg.contests[cfg.styles[formationStage()]]
 const $=q=>document.querySelector(q), app=$('#app'), pop=$('#pop')
-let slots=[],book,afterBattle=false
+let slots=[],book,afterBattle=false,skillText
 let account,formation,world,ui
 const assetBase=new URL('.',document.currentScript.src)
 const profile=cfg.account?0:Number(localStorage.getItem('sr-profile'))||0
@@ -80,12 +80,30 @@ function rankLabel(k){
  const {stars,level}=growth(k)
  return '★'.repeat(stars)+(level?' · 돌파 '+level:'')
 }
+function duelTraining(k,notice=''){
+ const known=d.duelBook?.[k]||[],equipped=d.duelGear?.[k],cost=cfg.duelCost
+ const pool=Object.keys(cfg.duelSkills).filter(name=>!known.includes(name))
+ const action=!pool.length?'<p>모든 스킬을 배웠어요.</p>':d.points<cost?'<p>영입점이 '+(cost-d.points)+'점 부족해요.</p>':
+  btn('duelRoll','새 스킬 리롤 · '+cost+'점 사용',k,'wide primary')
+ modal(G[k].name+' · 일기토 수련',
+  (notice?'<p class="tip">'+notice+'</p>':'')+
+  '<div class="rowline"><b>영입점 '+d.points+'점</b>'+btn('duelinfo','일기토 규칙')+'</div>'+
+  '<p>대표로 출전할 때만 적용돼요. 한 번 배운 스킬은 이 장수에게 남고 무료로 교체할 수 있어요.</p>'+
+  '<p class="tip">장착 중　'+(equipped||'없음')+(equipped?'<br>'+cfg.duelSkills[equipped]:'')+'</p>'+
+  (equipped?btn('duelEquip','장착 해제',k+',','wide soft'):'')+
+  '<h3>배운 스킬 '+known.length+' / 13</h3>'+known.filter(n=>n!==equipped).map(n=>
+    btn('duelEquip','<b>'+n+' · 장착</b><br><small>'+cfg.duelSkills[n]+'</small>',k+','+n,'wide soft')).join('')+
+  (pool.length?'<p class="sub">남은 '+pool.length+'종 중 하나를 같은 확률로 배워요. 빈 슬롯이면 자동 장착해요.</p>':'')+
+  action+'<details><summary>남은 스킬과 효과</summary>'+pool.map(n=>'<p><b>'+n+'</b> · '+cfg.duelSkills[n]+'</p>').join('')+'</details>'+
+  btn('detail','장수 상세',k,'wide soft'))
+}
 function training(k){
  const g=G[k],{cost,stars,copies,ready}=growth(k)
- const skill=stars>=3?(g.artName||g.name+'의 결단'):'3성에서 전법 개방'
- const effect=stars>=3?' · 추가 피해 '+(5+Math.floor(Math.max(g.war,g.intl)/12)+stars):''
+ const skill=v9?skillText(cfg.kits[k],g.artName):stars>=3?(g.artName||g.name+'의 결단'):'3성에서 전법 개방'
+ const effect=!v9&&stars>=3?' · 추가 피해 '+(5+Math.floor(Math.max(g.war,g.intl)/12)+stars):''
  const action=cost>5?'최종 돌파 완료':(cost===5?'최종 돌파':(cost+1)+'성 승급')+' · 중복 '+copies+'/'+cost+'장'
  return '<p class="tip">'+rankLabel(k)+'<br>'+skill+effect+'</p>'+
+  (v9&&account?btn('duelTraining','일기토 수련 · '+(d.duelGear?.[k]||'미장착'),k,'wide soft'):'')+
   (ready?btn('breakthrough',action,k,'wide primary'):'<p class="sub">'+action+'</p>')
 }
 function roster(){
@@ -231,8 +249,9 @@ function menu(){
   '<details><summary>효과음 출처</summary><p class="sub"><a href="https://opengameart.org/content/rpg-sound-package" target="_blank" rel="noopener">Tuomo Untinen, RPG Sound Package</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> · 발췌 및 재혼합</p></details>')
 }
 function briefing(){
- const routes=v8&&!raidSetup&&cfg.orders?.[d.stage]
+ let routes=v8&&!raidSetup&&cfg.orders?.[d.stage]
  if(!routes?.length)return null
+ if(v9)routes=routes.map(route=>route.filter(k=>!['early','middle','late'].includes(k)))
  const front=d.pos.filter(p=>p<3).length,cast=d.cast||2
  const left=d.aim.filter(a=>a===0).length,right=d.aim.filter(a=>a===2).length
  const checks={
@@ -247,7 +266,7 @@ function briefing(){
  const ready=routes.some(route=>route.every(k=>checks[k][0]))
  const html='<h2>두 작전 중 하나를 완성해 주세요</h2>'+routes.map((route,i)=>
   '<p class="tip"><b>작전 '+(i+1)+'</b>　'+route.map(k=>(checks[k][0]?'✓ ':'○ ')+checks[k][1]).join(' · ')+'</p>').join('')+
-  '<p class="sub">장수를 눌러 전법 시점과 공격 방향을 정해요. 자동 공격은 방향 지시로 세지 않아요.</p>'
+  '<p class="sub">장수를 눌러 '+(v9?'스킬 담당과':'전법 시점과')+' 공격 방향을 정해요. 자동 공격은 방향 지시로 세지 않아요.</p>'
  return {ready,html}
 }
 function strategy(){
@@ -273,15 +292,22 @@ function arrows(positions=d.pos,i=selected){
  svg.innerHTML=`<path d="M${x} ${y} L${u} ${v}"/>`
 }
 window.addEventListener('resize',()=>{if(battle)paint();else if(!home)redraw()})
+function skillOrders(){
+ const leader=d.leader??-1,policy=d.policy||'now'
+ return '<h3>액티브 담당 슬롯</h3><p class="sub">기본 공격마다 기력 +50 · 100이 되면 다음 행동에 한 번 사용해요. 자동은 고유 전법 보유자 중 첫 장수를 골라요.</p>'+
+ '<div class="choices">'+[-1,0,1,2].map(i=>btn('leader',i<0?'자동':G[d.team[i]].name,i,i===leader?'chosen':'')).join('')+'</div>'+
+ '<div class="choices">'+btn('policy','즉시','now',policy==='now'?'chosen':'')+btn('policy','기회 포착','wait',policy==='wait'?'chosen':'')+'</div>'+
+ '<p class="sub">기회 포착은 적 기력이나 남은 병력 등 기술별 조건을 기다려요. 마지막 합에는 바로 사용해요.</p>'
+}
 function orders(t,enemies){
  const k=d.team[selected],g=G[k]
  return `<div class="rowline"><h2>대표 장수 · ${contest()[0]}</h2>${btn('duelinfo','일기토 규칙')}</div>
  <label class="captains"><select aria-label="아군 대표 장수" id="captain"><option value="">자동 · ${G[captain()].name}</option>${d.team.map(k=>'<option value="'+k+'" '+(k===d.captain?'selected':'')+'>'+G[k].name+' · 무력 '+G[k].war+'</option>').join('')}</select><b>대</b> 적장 ${G[rivalAt(enemies)].name}</label>
+ ${v9?'<p class="tip">대표 · '+(d.duelGear?.[captain()]||'미장착')+'　상대 · '+Object.keys(cfg.duelSkills)[formationStage()%13]+'</p>':''}
  <div class="rowline"><h2>개별 지시</h2>${btn('detail','능력치',k)}</div>
  <div class="picked">${image(k)}<div><b>${g.name}　${labels[d.pos[selected]]}</b><br>${badge(k,t)}　${roleOf(k,d.pos[selected])} ${combat(k)}${formation.abilityLine(g)}</div></div>
  ${training(k)}
- <p class="sub">아군 전법 발동 · 3성 이상 생존 장수가 한 번씩 사용해요.</p>
- <div class="choices">${[1,2,3].map(n=>btn('cast',n+'합',n,(d.cast||2)===n?'chosen':'')).join('')}</div>
+ ${v9?skillOrders():'<p class="sub">아군 전법 발동 · 3성 이상 생존 장수가 한 번씩 사용해요.</p><div class="choices">'+[1,2,3].map(n=>btn('cast',n+'합',n,(d.cast||2)===n?'chosen':'')).join('')+'</div>'}
  <p class="sub">첫 공격 대상　<b>${G[enemies[target(selected)]].name}</b></p>
  <div class="choices">${['자동','왼쪽 우선','오른쪽 우선'].map((s,i)=>btn('aim',s,[-1,0,2][i],d.aim[selected]===[-1,0,2][i]?'chosen':'')).join('')}</div>`
 }
@@ -753,7 +779,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=28')
+const arenaReady=import('./arena.js?v=30')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -762,12 +788,13 @@ async function submit(op,value,destination){
  waiting=true
  try{
   const grain=d.estate.grain,points=d.points
-  const before=op==='recommend'?{...snapshot(),cast:d.cast||2}:null
+  const before=op==='recommend'?{...snapshot(),cast:d.cast||2,leader:d.leader??-1,policy:d.policy||'now'}:null
   const result=await account.issue(op,value)
   if(op==='recommend'){
    if(result.changed){undo=before;pending='';selected=0}
    pop.close();render()
    const changes=[]
+   if(v9&&(before.leader!==(d.leader??-1)||before.policy!==(d.policy||'now')))changes.push('액티브 '+(d.leader>=0?G[d.team[d.leader]].name:'자동')+' · '+(d.policy==='wait'?'기회 포착':'즉시'))
    if(before.cast!==(d.cast||2))changes.push('전법 '+d.cast+'합')
    if(result.changed){
     const added=d.team.filter(k=>!before.team.includes(k))
@@ -778,6 +805,9 @@ async function submit(op,value,destination){
     if(before.captain!==d.captain)changes.push('대표 변경')
    }
    toast(result.reason||((changes.join(' · ')||'현재 배치 유지')+'　'+(result.free?'무료':'1회 사용')+' · '+result.remaining+'회 남음'))
+  }else if(op==='duelRoll'||op==='duelEquip'){
+   render()
+   duelTraining(result.code,op==='duelRoll'?result.skill+' 습득 · 영입점 −'+cfg.duelCost:result.equipped?result.equipped+' 장착 완료':'장착을 해제했어요.')
   }else if(op==='final'){
    pop.close();start(result.replay,true)
   }else if(op==='legend'||op==='rumor'){
@@ -796,7 +826,7 @@ async function submit(op,value,destination){
    else if(op==='upgrade'||op==='harvest')buildingPanel(op==='harvest'?3:value)
    else if(op==='card'){detail(value);toast(G[value].name+' 돌파 카드 +1장')}
    else if(op==='breakthrough'){detail(value);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
-   else if(op==='cast')command()
+   else if(op==='cast'||op==='skill')command()
    else if(op==='draw'||op==='redeem')reveal(result.code,result.dup)
    else if(op==='bond')book.relations()
    else if(op==='appoint')buildingPanel(4)
@@ -820,6 +850,7 @@ function start(a,again){
  window.scrollTo(0,0);render()
 }
 function casts(turn){
+ if(battle.version===9)return []
  return battle.frames[turn]?.hits.filter(h=>h.skill)||[]
 }
 const cries={
@@ -928,7 +959,8 @@ function duelResult(a){
  if(!u)return ''
  const msg=u.winner===null?'무승부 · 사기 보정 없음':(u.winner?'적군':'아군')+' 전체 피해 +'+u.buff+'%'
  const victor=u.winner===null?'일기토':G[a.ids[u.pair[u.winner]]].name+' 승리'
- return '<div class="morale">'+victor+'　'+u.points.join(' : ')+'　'+msg+'</div>'
+ const score=u.health?'체력 '+u.health.join(' : ')+(u.fallen.some(Boolean)?' · 낙마':''):u.points.join(' : ')
+ return '<div class="morale">'+victor+'　'+score+'　'+msg+'</div>'
 }
 function screenAt(n,p){
  const host=$('.arena')
@@ -1010,8 +1042,15 @@ function advice(){
   const i=r.value.findIndex((v,i)=>v!==from[i])
   tip=name(i)+'에게 '+(r.key==='pos'?labels[r.value[i]]+' 이동':['자동','왼쪽 우선','오른쪽 우선'][[-1,0,2].indexOf(r.value[i])])+' 지시를 내려 보세요.'
  }
- modal('군사의 복기', '<p class="tip">목표　'+a.objective+'</p><p>'+focus+'</p><p>'+ (a.win?'종료 시 아군 부대 내구 합계는 '+a.frames.at(-1).hp.slice(0,3).reduce((x,y)=>x+y,0)+'이에요.':tip?tip+' 같은 조건에서 이 변경으로 승리했어요.':'한 가지 지시만 바꿔서는 승리하지 못했어요. 병종과 장수 조합도 바꿔 보세요.')+'</p>'+
+ modal('군사의 복기', '<p class="tip">목표　'+a.objective+'</p><p>'+focus+'</p><p>'+ (a.win?'종료 시 아군 부대 내구 합계는 '+a.frames.at(-1).hp.slice(0,3).reduce((x,y)=>x+y,0)+'이에요.':tip?tip+' 기록 당시 판정으로 이 변경을 시험해 승리했어요.'+(a.duel?.health?' 다음 일기토의 발동 결과는 달라질 수 있어요.':'')+'':'한 가지 지시만 바꿔서는 승리하지 못했어요. 병종과 장수 조합도 바꿔 보세요.')+'</p>'+
  btn('reviewTurn',r.turn+'합 확인',r.turn,'wide soft')+(tip&&!replay?btn('adopt','조언대로 편성 변경','','wide primary'):''))
+}
+function duelLog(u,name){
+ const who=s=>name(u.pair[s])
+ return '<p class="tip">'+u.gear.map((k,s)=>who(s)+' · '+(k||'미장착')).join('<br>')+'</p>'+
+  u.opening.map(([s,k])=>'<p>'+who(s)+' · '+k+' 발동</p>').join('')+
+  u.exchanges.map((r,i)=>'<div class="hit"><b>'+(i+1)+'합 · 체력 '+r.health.join(' : ')+'</b><br>'+
+   r.strikes.map(h=>who(h.src)+' → '+who(1-h.src)+' · '+h.damage+' 피해 '+(h.guarded?'(수비로 '+h.guarded+' 감소) ':'')+h.tags.join(' · ')+(h.fall?' · 낙마':'')).join('<br>')+'</div>').join('')
 }
 function timeline(){
  if(!pop.open)continueAfterClose=play
@@ -1022,10 +1061,11 @@ function timeline(){
  modal(a.siege?a.title:(a.side?'외전　'+a.title:stageNo(a.stage)+'　'+S[a.stage][0]),`
  ${a.siege?'<p>10합 안에 수비대 전멸 시 공격 승리 · '+(a.version>=7?'통솔과 지력 합이 높은 진영이 먼저 공격하고 매 합 선공을 교대해요.':'이전 규칙 · 공격 측 타격당 +1')+'</p>':''}
  <div class="scrub">${u?btn('seek','일기토',-1,frame<0?'chosen':''):''}${a.frames.map((_,i)=>btn('seek',i?i+'합':'처음',i,i===frame?'chosen':'')).join('')}</div>
- ${a.guest?'<p>지원 장수　'+G[a.guest].name+' · 첫 두 합 피해 −'+a.support+(a.version===8?'%':'')+'</p>':''}
+ ${a.guest?'<p>지원 장수　'+G[a.guest].name+' · 첫 두 합 피해 −'+a.support+(a.version>=8?'%':'')+'</p>':''}
  ${u?duelResult(a):''}
- ${frame<0?u.exchanges.map(r=>'<div class="hit">'+r.title+'　'+r.values.map(x=>(x/10).toFixed(1)).join(' 대 ')+'<strong>'+(r.winner===null?'무승부':name(u.pair[r.winner])+' 승')+'</strong></div>').join(''):
- f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>병력 손실 ${h.fallen.toLocaleString('ko-KR')}명</strong><br>${a.version===8?(h.retaliation?'반격 '+h.damage:(h.skill||'공격')+' 기본 '+h.base+' · '+Object.entries(h.factors).map(([k,v])=>k+' ×'+v).join(' · ')+' → '+h.damage):`내구 피해 ${h.damage} · ${h.skill?'<strong>'+h.skill+' +'+h.skillPower+'</strong><br>':''}기본 20　${h.war==null?'지휘 +'+(h.base-20):'무력 +'+h.war+'　지력 +'+h.strategy+'　돌파 +'+(h.base-20-h.war-h.strategy)+'　보급 −'+h.supply+'　간파 +'+h.pierce}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}`}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
+ ${(f?.events||[]).map(e=>'<div class="hit">'+name(e.src)+' · '+(e.passive||'보호막 '+e.wall)+' → '+name(e.dst)+'</div>').join('')}
+ ${frame<0&&u.health?duelLog(u,name):frame<0?u.exchanges.map(r=>'<div class="hit">'+r.title+'　'+r.values.map(x=>(x/10).toFixed(1)).join(' 대 ')+'<strong>'+(r.winner===null?'무승부':name(u.pair[r.winner])+' 승')+'</strong></div>').join(''):
+ f.hits.map(h=>`<div class="hit"><b>${name(h.src)} ${a.roles?.[h.src]||(a.ranged?.[h.src]?'궁병':'')} → ${name(h.dst)}</b> <strong>병력 손실 ${h.fallen.toLocaleString('ko-KR')}명</strong><br>${a.version>=8?(h.retaliation?'반격 '+h.damage:(h.skill||h.effect||'공격')+' 기본 '+h.base+' · '+Object.entries(h.factors).map(([k,v])=>k+' ×'+v).join(' · ')+' → '+h.damage):`내구 피해 ${h.damage} · ${h.skill?'<strong>'+h.skill+' +'+h.skillPower+'</strong><br>':''}기본 20　${h.war==null?'지휘 +'+(h.base-20):'무력 +'+h.war+'　지력 +'+h.strategy+'　돌파 +'+(h.base-20-h.war-h.strategy)+'　보급 −'+h.supply+'　간파 +'+h.pierce}${h.counter?'　상성 +'+h.counter:''}${h.pct?'　특화 '+plus(h.pct)+'% ('+plus(h.spec)+')':''}${h.bonus?'　전술 +'+h.bonus:''}${h.block?'　수비 −12':''}${h.corps?'　병종 +'+h.corps:''}${h.guard?'　방패 −'+h.guard:''}${h.aid?'　지원 −'+h.aid:''}${h.fury?'　결전 +'+h.fury:''}${h.morale?'　사기 +'+h.morale:''}`}</div>`).join('')||'<p>확인할 합을 선택해요.</p>'}
  ${lost>0?btn('seek',lost+'합 · 첫 퇴장 보기',lost,'wide soft'):''}
  ${btn('resume','이 장면부터 재생','','primary wide')}`)
 }
@@ -1050,6 +1090,12 @@ document.addEventListener('click',e=>{
  if(suppress&&b.closest('.pitch,.subs')&&e.detail)return
  const {a,v}=b.dataset,i=Number(v)
  $('#notice').textContent=''
+ if(a==='duelTraining')return duelTraining(v)
+ if(a==='duelRoll')return submit(a,[v,d.duelBook?.[v]?.length||0])
+ if(a==='duelEquip'){
+  const [code,key]=v.split(',')
+  return submit(a,[code,key||null])
+ }
  if(a==='requests')return requests()
  if(['legend','side','rumor','final'].includes(a)&&account)return submit(a,v)
  if(a==='feedback'&&account)return feedbackForm()
@@ -1132,6 +1178,7 @@ document.addEventListener('click',e=>{
   d.ranks[v]=growth(v).level+1
   render();return detail(v)
  }
+ if(a==='leader'||a==='policy')return submit('skill',[a==='leader'?i:d.leader??-1,a==='policy'?v:d.policy||'now'])
  if(a==='cast'){
   if(account)return submit(a,i)
   d.cast=i;render();return command()
@@ -1162,6 +1209,7 @@ document.addEventListener('click',e=>{
  if(a==='detail'&&v.startsWith('npc_'))return modal(G[v].name,'<div class="bio">'+image(v)+'<p>'+G[v].note+'<br>무력 '+G[v].war+' · 통솔 '+G[v].lead+' · 지력 '+G[v].intl+'</p></div>')
  if(a==='detail'){if(b.classList.contains('rival')){book.meet(v);save()}if(battle){play=false;clearTimeout(timer);paint()}return detail(v)}
  if(a==='earn'){if(battle){play=false;clearTimeout(timer);paint()}return earn()}
+ if(a==='duelinfo'&&v9)return modal('일기토 · '+contest()[0],'<p>장수 지시나 상세에서 일기토 수련을 열어요. 대표 장수의 스킬만 사용해요. 전역 적장은 아군의 장착 여부와 관계없이 전투별로 정해진 스킬을 사용해요.</p><p>스토리 3장부터 적장은 첫 두 합 동안 수비해요. 한 합에 받은 피해 중 42를 넘는 부분을 일반전은 45%, 각 장 마지막 전투는 65% 줄여요. 연타는 합산해요.</p><p>스킬 대결은 체력 100으로 시작해요. 선공은 첫 합에 추첨하고 합마다 교대해요. 체력이 0이면 낙마를 판정하고, 강시대법이 없으면 패배해요. 3합 뒤에는 남은 체력으로 승부해요. 강시대법으로 버티면 최대 8합까지 연장해요.</p><p>대표 부대 사격과 비도선격은 본전투 시작 시 적용돼요. 승리하면 전군 피해가 '+cfg.morale+'% 올라요.</p>'+contest()[1].map((w,n)=>'<p>'+(n+1)+'합 무력·통솔·지력　'+w.map(v=>v*10+'%').join(' / ')+'</p>').join(''))
  if(a==='duelinfo')return modal('일기토 · '+contest()[0],'<p>자동 대표는 적장과 세 합을 비교해 우세한 합이 많은 장수를 골라요. 무력 · 통솔 · 지력 비중이에요.</p>'+contest()[1].map((w,n)=>'<p>'+(n+1)+'합　'+w.map(v=>v*10+'%').join(' / ')+'</p>').join('')+'<p>동점인 합은 득점이 없어요. 두 점을 먼저 얻거나 세 합 뒤 앞선 쪽의 전군 피해가 '+cfg.morale+'% 올라요.</p>')
  if(a==='begin'){scene?.silence();frame=0;elapsed=0;play=true}
  if(a==='info'&&v8)return modal('전투 규칙','<p>병력은 1,000 + 통솔 × 5 + 돌파 단계 × 40이에요. 통솔은 지휘와 방어, 정치는 방어와 병력 손실 뒤의 전투력을 높여요.</p><p>공격치에서 무력 비중은 창병 80%, 방패병 70%, 궁병 50%예요. 나머지는 지력이에요. 교란은 지력 비중을 20%p 늘리고 2·4합에 후열을 노려요. 전법은 더 높은 능력을 써요.</p><p>상성은 유리하면 ×1.15, 불리하면 ×0.92예요. 돌파는 첫 두 합에 강하고 수비는 전열 방어를 높여 매 합 첫 타격에 반격해요. 버티기에서는 적 공세 배율도 적용돼요.</p>')
@@ -1214,16 +1262,18 @@ pop.addEventListener('close',()=>{
 })
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
- fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=8'),
+ fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=9'),
  cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=7'):null,import('./guide.js?v=3'),import('./requests.js?v=1')]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests])=>{
+ cfg.world?import('./world.js?v=9'):null,import('./guide.js?v=3'),import('./requests.js?v=1'),
+ v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
+ skillText=skills?.skillText
  questView=quests.requests
  ui=guide
  formation=planner;account=remote
  book=library.createBook({cfg,G,T,S,d,pop,art,btn,save,roleOf,abilityHelp:formation.abilityHelp,meta,bonds:cfg.bonds,missions:cfg.missions})
  eco=economy;town=map
  d.estate??=eco.found(Date.now())
- if(atlas)world=atlas.createWorld({account,app,pop,d,G,T,v8,roleOf,formation,image,modal,toast,render,
+ if(atlas)world=atlas.createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,modal,toast,render,
   navigate:destination=>{
     home=destination!=='campaign';raidSetup=false;undo=null
     if(!home)d.stage=Math.min(d.level,limit-1)

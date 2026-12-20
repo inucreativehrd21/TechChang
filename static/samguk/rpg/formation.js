@@ -10,7 +10,7 @@ export function troopFrames(frames,version){
   const hits=frame.hits.map(hit=>{
    const j=hit.dst,before=hp[j]
    hp[j]=Math.max(0,before-hit.damage)
-   const fallen=version===8?before-hp[j]:100*(strength(before,maximum[j])-strength(hp[j],maximum[j]))
+   const fallen=version>=8?before-hp[j]:100*(strength(before,maximum[j])-strength(hp[j],maximum[j]))
    return {...hit,fallen}
   })
   return {...frame,hits}
@@ -19,7 +19,7 @@ export function troopFrames(frames,version){
 
 const abilities=[['lead','통솔'],['war','무력'],['intl','지력'],['pol','정치']]
 // 원정 전투 규칙(samguk_campaign_battle.py)과 같은 내용이어야 해요.
-const abilityTips=JSON.parse(document.querySelector('#game')?.textContent||'{}').engine===8?{
+const abilityTips=JSON.parse(document.querySelector('#game')?.textContent||'{}').engine>=8?{
  lead:'통솔 1마다 병력이 5명 늘고 지휘 배율과 방어력, 반격 피해가 올라요.',
  war:'무력이 높으면 창병과 방패병 공격이 강해지고 돌파 첫 합 피해도 늘어요.',
  intl:'궁병과 교란 공격을 강화하고 지력 차에 따라 적 방어를 최대 절반까지 무시해요.',

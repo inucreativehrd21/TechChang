@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from ipaddress import ip_address
 from pathlib import Path
 from threading import Lock
+from time import time
 from zlib import crc32
 
 from django.conf import settings
@@ -12,9 +13,10 @@ from django.db import DatabaseError
 from .models import BlockedIP
 
 MANUAL_BLOCKS_KEY = 'manual_blocked_ips'
+RATE_METRICS = ('rate_limit', 'game_rate_limit', 'ddos_detection', 'game_ddos_detection')
 TEMPORARY_KEYS = (
-    'blocked_ip', 'block_reason', 'rate_limit', 'game_rate_limit', 'ddos_detection',
-    'game_ddos_detection', 'suspicion_score', 'protected_access',
+    'blocked_ip', 'block_reason', 'suspicion_score', 'protected_access', *RATE_METRICS,
+    *(f'window:{metric}' for metric in RATE_METRICS),
 )
 _THREAD_LOCKS = tuple(Lock() for _ in range(64))
 
@@ -52,6 +54,20 @@ def requested_count(metric, ip, timeout, *, amount=1, ceiling=None):
     key = f'{metric}:{ip}'
     store = caches['throttle']
     with _locked(ip):
+        if metric in RATE_METRICS and ceiling is not None:
+            # 캐시 만료는 청소용이에요. 해당 구간에 들어오는 요청만 세고 거절 시 연장하지 않아요.
+            now = time()
+            window = f'window:{key}'
+            hits = store.get(window)
+            if hits is None:
+                # 구버전의 정수 카운터는 자체 만료까지 보수적으로 인계해요.
+                hits = (now,) * min(store.get(key, 0), ceiling)
+            recent = [stamp for stamp in hits if stamp > now - timeout]
+            updated = len(recent) + amount
+            if updated <= ceiling:
+                recent.extend([now] * amount)
+                store.set(window, recent, timeout)
+            return updated
         current = store.get(key, 0)
         updated = current + amount
         if ceiling is None or current < ceiling:

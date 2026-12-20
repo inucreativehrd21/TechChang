@@ -459,9 +459,13 @@ class SamgukLegendTests(TestCase):
         run, city = self._run_with_event('nanman')
         st = run.state
         strong = 'zhangfei'
-        st['cities'][st['start']]['officers'].append(strong)        # 무력 75 이상 장수를 곁에 둔다
+        # 날짜에 따라 시작 장수 전원이 무력 75 이상일 수도 있어요.
+        officers = st['cities'][st['start']]['officers']
+        weak = 'jianyong'
+        for code in (strong,weak):
+            if code not in officers:
+                officers.append(code)
         SamgukRun.objects.filter(pk=run.pk).update(state=st)
-        weak = next(o for o in st['cities'][st['start']]['officers'] if D.GENERAL[o].war < 75)
         self.client.force_login(self.user)
         S.set_tutorial(self.user, 'skipped')
         home = reverse('community:samguk_home')

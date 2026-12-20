@@ -77,6 +77,15 @@ class SecurityMiddleware:
         response = self.get_response(request)
         return response
     
+    # 실제 플레이 화면과 액션만 게임 한도를 적용해요. UA 검사는 그대로 유지해요.
+    SAMGUK_PLAY = {
+        'GET': frozenset(('/samguk/', '/samguk/campaign/', '/samguk/tutorial/',
+                          '/samguk/manor/', '/samguk/inn/', '/samguk/codex/')),
+        'POST': frozenset(('/samguk/campaign/command/', '/samguk/act/', '/samguk/start/',
+                           '/samguk/faction/', '/samguk/quest/recruit/', '/samguk/tutorial/choice/',
+                           '/samguk/tutorial/act/', '/samguk/manor/do/', '/samguk/inn/pick/')),
+    }
+
     def check_security(self, request):
         """종합 보안 검사"""
         client_ip = self.get_client_ip(request)
@@ -98,8 +107,12 @@ class SecurityMiddleware:
             if is_operator(getattr(request, 'user', None)) and _admin_otp_session_ok(request):
                 return None
 
+        game_limits = is_game_path or (
+            request.path in self.SAMGUK_PLAY.get(request.method, ())
+            and getattr(getattr(request, 'user', None), 'is_authenticated', False)
+        )
         # 2. Rate Limiting 확인 (게임 경로는 더 관대한 제한)
-        if is_game_path:
+        if game_limits:
             if self.is_game_rate_limited(client_ip):
                 self.block_ip(client_ip, "Game rate limit exceeded")
                 logger.warning(f"Game rate limit exceeded for IP: {client_ip}")
@@ -111,7 +124,7 @@ class SecurityMiddleware:
                 return HttpResponse("Rate limit exceeded. Please try again later.", status=429)
 
         # 3. DDoS 패턴 감지 (게임 경로는 더 관대한 임계값)
-        if is_game_path:
+        if game_limits:
             if self.detect_game_ddos_pattern(client_ip):
                 self.block_ip(client_ip, "Game DDoS pattern detected")
                 logger.warning(f"Game DDoS pattern detected from IP: {client_ip}")

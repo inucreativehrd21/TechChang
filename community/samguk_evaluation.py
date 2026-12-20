@@ -167,13 +167,13 @@ def compatibility():
     return True
 
 
-def progress(count):
+def progress(count,engine=8):
     from django.test import override_settings
-    with override_settings(GAME_CONTROLS_USE_DB=False, SAMGUK_BATTLE_V8=True):
-        return simulate_progress(count)
+    with override_settings(GAME_CONTROLS_USE_DB=False, SAMGUK_BATTLE_V8=True,SAMGUK_SKILLS_V9=engine==9):
+        return simulate_progress(count,engine)
 
 
-def simulate_progress(count):
+def simulate_progress(count,engine=8):
     results = []
     for i in range(count):
         p = Player(1841216+i)
@@ -182,7 +182,8 @@ def simulate_progress(count):
             for retry in range(30):
                 attempts += 1
                 grow(p.estate, (p.day*86400+attempts*120)*1000)
-                a = auto(stage,p,advise=True)
+                seed = 1841216 + i*10000 + attempts
+                a = auto(stage,p,engine=engine,advise=True,duel_seed=seed)
                 if not a['win'] and 'key' in a['review']:
                     r = a['review']
                     pos, aim, cast = preset(next(iter(ORDERS[stage]), ()))
@@ -190,7 +191,7 @@ def simulate_progress(count):
                     args[r['key']] = r['value']
                     a = battle.fight(stage,p.team,args['t'],args['pos'],args['aim'],
                                      p.team.index(args['captain']) if args['captain'] else -1,
-                                     ranks=p.ranks,engine=8,cast=cast)
+                                     ranks=p.ranks,engine=engine,cast=cast,duel_seed=seed)
                 if not a['win'] and retry in (2,10,18,26):
                     s = dict(stage=stage, level=stage, team=p.team, ranks=p.ranks, owned=list(p.cards),
                              estate=p.estate, pos=list(battle.DEFAULT), aim=[-1]*3, captain=None,
@@ -198,7 +199,8 @@ def simulate_progress(count):
                     recommend(s,None,False)
                     chief = s['team'].index(s['captain']) if s['captain'] else -1
                     a = battle.fight(stage,s['team'],s['t'],s['pos'],s['aim'],chief,
-                                     ranks=p.ranks,engine=8,cast=s['cast'])
+                                     ranks=p.ranks,engine=engine,cast=s['cast'],
+                                     leader=s.get('leader',-1),policy=s.get('policy','now'),duel_seed=seed)
                 stock = p.estate['stock']
                 roles = a['roles'][:3]
                 if any(12*roles.count(role)>stock[j] for j,role in enumerate(('창병','방패병','궁병'))):

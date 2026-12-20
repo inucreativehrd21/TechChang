@@ -18,11 +18,17 @@ function perspective(a){
  return {...a,win:!a.win,tactic:a.rival,rival:a.tactic,ids:swap(a.ids),layout:swap(a.layout),
   roles:swap(a.roles),ranged:swap(a.ranged),
   duel:{...duel,pair:duel.pair.map(index).reverse(),winner:flip(duel.winner),points:[...duel.points].reverse(),
-   exchanges:duel.exchanges.map(e=>({...e,points:[...e.points].reverse(),values:[...e.values].reverse(),winner:flip(e.winner)}))},
-  frames:a.frames.map(f=>({hp:swap(f.hp),hits:f.hits.map(h=>({...h,src:index(h.src),dst:index(h.dst)}))}))}
+   gear:duel.gear?.slice().reverse(),health:duel.health?.slice().reverse(),fallen:duel.fallen?.slice().reverse(),
+   opening:duel.opening?.map(([s,k])=>[1-s,k]),shots:duel.shots?.map(([s,...rest])=>[1-s,...rest]),
+   exchanges:duel.exchanges.map(e=>({...e,points:[...e.points].reverse(),values:[...e.values].reverse(),winner:flip(e.winner),
+    health:e.health?.slice().reverse(),strikes:e.strikes?.map(h=>({...h,src:1-h.src}))}))},
+  leaders:a.leaders?.map(index).reverse(),
+  frames:a.frames.map(f=>({hp:swap(f.hp),energy:f.energy&&swap(f.energy),shield:f.shield&&swap(f.shield),
+   events:f.events?.map(e=>({...e,src:index(e.src),dst:index(e.dst)})),
+   hits:f.hits.map(h=>({...h,src:index(h.src),dst:index(h.dst)}))}))}
 }
 
-export function createWorld({account,app,pop,d,G,T,v8,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
+export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
  const headcount=(k,ranks)=>v8?(G[k].fortHp+40*(ranks?.[k]||0)).toLocaleString('ko-KR'):'1,200'
  let data,shown=false,busy=false,zoom=1,edit,picked,mode,focus,story,style,drag,pan
  let openRequested=false
@@ -240,7 +246,7 @@ export function createWorld({account,app,pop,d,G,T,v8,roleOf,formation,image,mod
    <label>대표 · ${style}<select id="war-captain">${option('','자동 · 무력순',edit.captain||'')+edit.team.map(k=>option(k,G[k].name+' '+G[k].war,edit.captain)).join('')}</select></label>
    <label>전술<select id="war-tactic">${T.map((t,i)=>option(i,t+' · '+T[(i+1)%3]+'에 강함',edit.t)).join('')}</select></label>
    </div>
-   <small>전법 발동 · ${d.cast||2}합 (전역 지시에서 설정) · 수비대는 등록 시점 기준</small><p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
+   <small>${v9?'액티브 담당 · '+((d.leader??-1)<0?'자동':(d.leader+1)+'번 슬롯'):'전법 발동 · '+(d.cast||2)+'합'} (전역 지시에서 설정) · 수비대는 등록 시점 기준</small><p class="war-current"><b>${officer.name} · ${roleOf(officer.code,position)}</b>${formation.abilityLine(officer)}</p>
    <details class="war-compare" ${compareOpen?'open':''}><summary>보유 장수 능력 비교</summary>${formation.comparison(G,d.owned,edit,position)}</details>
    ${mode==='attack'?'<label>승리 전서<select id="war-letter">'+data.letters.map((n,i)=>option(i,n,+note)).join('')+'</select></label>':''}
    <small>10합 안에 수비대를 전멸시키면 공격 승리예요. 통솔과 지력 합이 높은 쪽부터 매 합 선공을 교대해요. 동점이면 전술 상성, 상성도 같으면 당일 영지 순서를 따라요.</small>

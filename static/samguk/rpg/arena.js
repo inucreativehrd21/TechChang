@@ -302,7 +302,7 @@ export function show(host,a,G,n,phase,sound){
   // Older reports used alternating attacker/defender slots before perspective swaps.
   const src=a.defending?(h.src+3)%6:h.src
   const turn=a.version>=7?index:(src%3)*2+(src>=3?1:0)
-  const t=(phase-.20-turn*.115)/.24
+  const t=a.version===9?(phase-.12-index*.63/Math.max(1,f.hits.length-1))/.245:(phase-.20-turn*.115)/.24
   return {...h,t}
  })
  const actors=[]
@@ -320,7 +320,7 @@ export function show(host,a,G,n,phase,sound){
    dx=x+sign*round(4*attack)
    dy=y+Math.sign(pos(a,h.dst)[1]-y)*round(4*attack)
   }
-  const stunned=paths.some(h=>h.dst===i&&!h.parry&&h.t>=.5&&h.t<.74)
+  const stunned=paths.some(h=>h.dst===i&&h.damage&&!h.parry&&h.t>=.5&&h.t<.74)
   actors.push({x:dx,y:dy,i,k,walk,attack,stunned,down:!prev.hp[i]||(!hp[i]&&phase>.94)})
  }
  actors.sort((a,b)=>a.y-b.y||a.attack-b.attack)
@@ -336,13 +336,17 @@ export function show(host,a,G,n,phase,sound){
    label.style.left=x/W*100+'%';label.style.top=(y+1)/H*100+'%'
    label.style.zIndex=o.walk||o.attack?2:1
    label.hidden=!hp[o.i];label.classList.toggle('fallen',!hp[o.i])
-   label.querySelector('b').textContent=type+' '+(a.version===8?hp[o.i]:count*100).toLocaleString('ko-KR')
+   const energy=(paths.some(h=>h.src===o.i&&h.t>=.5)||phase===1?f:prev).energy?.[o.i]
+   const meter=a.leaders?.includes(o.i)?(energy<0?' ✓':energy===100?' ◆◆':energy===50?' ◆◇':' ◇◇'):''
+   label.querySelector('b').textContent=type+' '+(a.version>=8?hp[o.i]:count*100).toLocaleString('ko-KR')+meter
    label.querySelector('i').style.width=100*hp[o.i]/a.frames[0].hp[o.i]+'%'
   }
  }
  clearFrame(effectFrame)
  let effectsOn=false
  for(const h of paths){
+  if(a.version===9&&h.skill&&h.t>0&&h.t<1)skillFx(h,pos(a,h.src),pos(a,h.dst))
+  if(h.aid||h.effect)continue
   if(roles[h.src]==='궁병'&&h.t>=.12&&h.t<.5){
    const [x,y]=pos(a,h.src),[u,v]=pos(a,h.dst),p=(h.t-.12)/.38
    const sign=h.src<3?1:-1,dx=u-x-sign*32,dy=v-y
@@ -383,6 +387,47 @@ export function show(host,a,G,n,phase,sound){
   brushLoss(label,x,y,h.block)
  }
  present(flash)
+}
+function skillFx(hit,[x,y],[u,v]){
+ const p=hit.t,k=hit.pattern,sign=hit.src<3?1:-1
+ const q=Math.min(1,p*2),wave=sin(Math.PI*p)
+ ctx.save()
+ ctx.globalAlpha=Math.min(1,wave*3)
+ const dot=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(round(x),round(y),round(w),round(h))}
+ if(k==='비도'){
+  for(let n=-1;n<=1;n++){
+   const a=Math.min(1,Math.max(0,(p-.12*(n+1))*2))
+   const dx=x+(u-x)*a,dy=y-18+(v-y)*a-(18+n*10)*sin(a*Math.PI)
+   dot(dx-sign*7,dy,sign*7,2,'#a6f4ec');dot(dx-sign*2,dy-1,sign*4,3,'#fff6d5')
+  }
+ }else if(k==='화공'||k==='연소'||k==='고육'||k==='역화'){
+  for(let n=0;n<22;n++){
+   const dx=u-24+(n*17)%49,dy=v-5-((p*40+n*7)%28)
+   dot(dx,dy,3,7,'#e84c1d');dot(dx,dy+3,2,4,'#ffe27b')
+  }
+ }else if(hit.aid){
+  if(k==='목우'){
+   const dx=x+(u-x)*q,dy=y+(v-y)*q
+   dot(dx-9,dy-12,18,9,'#b67e39');dot(dx+sign*7,dy-16,6,8,'#e7b967')
+   for(const n of [-6,5])dot(dx+n,dy-5,4,5,'#553421')
+  }
+  for(let n=-2;n<=2;n++){
+   const height=(38-Math.abs(n)*5)*q
+   dot(u+n*8-4,v-height,7,height,'#216b84');dot(u+n*8-4,v-height,7,3,'#ffe7a4')
+  }
+ }else{
+  const arc=k==='참격'?2.9:1.8
+  for(let n=0;n<28;n++){
+   const angle=(p-.55)*arc*2-n*.04
+   const r=(k==='참격'?33:23)-n*.24
+   dot(u-sign*r*Math.cos(angle),v-20+r*sin(angle),4,3,n<8?'#fff7cf':'#59dbcb')
+  }
+ }
+ ctx.font='bold 11px sans-serif';ctx.textAlign='center'
+ const tx=Math.max(52,Math.min(W-52,x)),ty=Math.max(15,y-50)
+ ctx.lineWidth=3;ctx.strokeStyle='#111829';ctx.strokeText(hit.skill,tx,ty)
+ ctx.fillStyle='#ffe6a0';ctx.fillText(hit.skill,tx,ty)
+ ctx.restore()
 }
 // Original tapered brush numerals, in a 10 × 14 em. Paint the outline
 // beneath the whole run so adjacent strokes share a single dark contour.
@@ -603,7 +648,7 @@ export function duel(host,a,G,phase,sound){
  const points=exchanges[settled]?.points||[0,0]
  const impact=age>=0&&age<.17
  const shake=impact?round(3*sin(age*86)*(1-age/.17)):0
- const heights=[58,74,62]
+ const heights=[58,74,62,58,74,62,58,74]
  const contact=round(heights[i]+((heights[i+1]??heights[i])-heights[i])*smooth((beat-.91)/.44))
  ctx=c2;camera(host,'duel',time);ctx.save()
  const offset=round(H*.54-114)
@@ -654,14 +699,21 @@ export function duel(host,a,G,phase,sound){
    else if(hoof){
     sample('hoof'+hoofStep%3,.32,.86+.06*(hoofStep%3))
     if(hoofStep%2===0)sample('hoof'+(hoofStep+1)%3,.17,.95,.08)
-   }else sample('clash'+i,.47,.92+i*.045)
+   }else sample('clash'+(i%3),.47,.92+(i%3)*.045)
   }
  }
  ctx.restore();present(flash)
- host.querySelector('.solo-score').textContent=points.join('  :  ')
+ const health=exchanges[settled]?.health||[100,100]
+ host.querySelector('.solo-score').textContent=a.duel.health?'체력 '+health.join(' : '):points.join('  :  ')
  host.querySelector('.solo-caption').textContent=loser!==null&&fallAge>=0&&finish<.88?
    G[a.ids[pair[loser]]].name+'  “크윽… 물러나겠다!”':finish>=0?
    (winner===null?'무승부 · 사기 보정 없음':(winner?'적군 ':'아군 ')+G[a.ids[pair[winner]]].name+' 승리  ·  전군 피해 +'+a.duel.buff+'%'):
    time<1.2?'출진':(i+1)+'차전  ·  '+exchanges[i].title
+ if(a.duel.health&&finish<0){
+  const line=host.querySelector('.solo-caption')
+  const tags=exchanges[i].strikes.flatMap(h=>h.tags)
+  if(time<1.2)line.textContent=a.duel.gear.map(k=>k||'미장착').join(' · ')
+  else if(tags.length)line.textContent=(i+1)+'합 · '+tags.join(' · ')
+ }
  return settled
 }

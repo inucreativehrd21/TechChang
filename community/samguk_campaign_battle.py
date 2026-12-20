@@ -1,15 +1,24 @@
 """Deterministic campaign simulation. Replay frames never depend on current game state."""
 from pathlib import Path
+import json
+from functools import lru_cache
 from dataclasses import asdict
 
 from .samguk_data import GENERALS
 from .samguk_legends import HIDDEN
 from .samguk_story import (CHAPTERS, DUELISTS, EPISODES, MISSIONS, RAID_STAGE, SCALES,
                            STYLES, load_stages)
+from .samguk_skills import Skills, KITS
+from . import samguk_duel as duels
 from .samguk_v8 import soldiers, strike, siege_unit
 from .samguk_strategy import ORDERS, permits
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@lru_cache(maxsize=1)
+def v9_scales():
+    return json.loads(Path(__file__).with_name('samguk_v9_scales.json').read_text())
 
 TACTICS = ['돌파', '교란', '수비']
 MATCH, MISMATCH = 8, -2
@@ -180,13 +189,14 @@ def siege(attack, defense, style, *, tie_first=None, engine=7):
     captain = attack['team'].index(commander(attack))
     result = fight(style, attack['team'], attack['t'], attack['pos'], attack['aim'],
                    captain, defense=defense, ranks=attack.get('ranks'), cast=attack.get('cast', 2),
-                   tie_first=tie_first, engine=engine)
+                   tie_first=tie_first, engine=engine, leader=attack.get("leader",-1), policy=attack.get("policy","now"),
+                   gear=attack.get('duelGear'),duel_seed=attack.get('duelSeed',0))
     result.update(siege=True, title='영지전', objective='10합 안에 수비대 격파')
     return result
 
 
 def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, *, advise=False, support=0, defense=None, ranks=None, cast=2, tie_first=None,
-          engine=7, scale=None, side=None):
+          engine=7, scale=None, side=None, leader=-1, policy="now", skills="full",gear=None,duel_seed=0):
     if len(positions)!=3 or len(set(positions))!=3 or any(p not in range(6) for p in positions):
         raise ValueError
     if len(aims)!=3 or any(a not in (-1,0,2) for a in aims):
@@ -211,14 +221,26 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
     if side and side.get('intelligence'):
         units[3]['intl'] = side['intelligence']
     duel = opening_duel(units,captain,stage,defense)
-    if engine == 8 and defense:
+    if engine==9:
+        left,right=duel['pair']
+        mine=(gear or {}).get(ids[left])
+        theirs=(defense or {}).get('duelGear',{}).get(ids[right])
+        if not defense and not side:
+            theirs=duels.NAMES[stage%len(duels.NAMES)]
+        rounds=CONTESTS[STYLES[stage]][1]
+        ratings=[[score(units[k],w) for w in rounds] for k in (left,right)]
+        guard=0 if defense or side else duels.story_guard(stage)
+        duel=duels.mounted(duel,ratings,(mine,theirs),duel_seed,guard=guard)
+    if engine >= 8 and defense:
         units = [siege_unit(g) for g in units]
     roles = [corps_role(g, layout[i]) if g else None for i,g in enumerate(units)]
     ranged = [role == '궁병' for role in roles]
-    hp = [(soldiers(g) if engine == 8 else g['hp']) if g else 0 for g in units]
+    hp = [(soldiers(g) if engine >= 8 else g['hp']) if g else 0 for g in units]
     hp = [round(v) for v in hp]
     if scale is None:
-        scale = EPISODES[stage].get('scale8', SCALES[stage]) if engine == 8 else SCALES[stage]
+        scale = EPISODES[stage].get('scale8', SCALES[stage]) if engine >= 8 else SCALES[stage]
+        if engine==9 and not side and not defense:
+            scale=v9_scales()[stage]
     if side:
         scale = side.get('enemy_scale', 100)
         hp[:3] = [v*side.get('start_hp', 100)//100 for v in hp[:3]]
@@ -243,11 +265,18 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
             first = int((rival+1)%3 == tactic)
         else:
             first = stage % 2 if tie_first is None else tie_first
+    system = None
+    if engine == 9:
+        system = Skills(units,layout,roles,duel,maximum,(leader,(defense or {}).get('leader',-1)),
+                        (policy,(defense or {}).get('policy','now')),limit,skills)
+        frames[0].update(system.snapshot())
     for turn in range(1,limit+1):
         hits = []
         retaliated = set()
         contacts = [0]*6
         after = hp.copy()
+        if turn==1 and duel.get('shots'):
+            duels.volley(duel,after,hits)
         # Siege sides exchange initiative each round. Hits are stored in impact order.
         reverse = defense and (first + turn - 1) % 2
         for i in ((3, 0, 4, 1, 5, 2) if reverse else (0, 3, 1, 4, 2, 5)):
@@ -264,8 +293,10 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
             bypass = own==1 and turn in (2,4)
             j = min((k for k in (range(3,6) if ours else range(3)) if after[k]),
                     key=lambda k: ((layout[k]>=3)!=bypass, abs(layout[k]%3-lane), layout[k]%3))
-            if engine == 8:
-                skill = g['artName'] if turn == (cast if ours else (defense or {}).get('cast', 2)) else ''
+            if engine >= 8:
+                if system:
+                    j = system.target(i,j,after,turn)
+                skill = g['artName'] if not system and turn == (cast if ours else (defense or {}).get('cast', 2)) else ''
                 hit = strike(g, units[j], roles[i], roles[j], own, other, turn, layout[j]<3,
                              after[i]/maximum[i], skill, support if j<3 and turn<=2 else 0,
                              duel['winner']==i//3, not ours and mode=='boss' and
@@ -280,6 +311,11 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
                     multiplier = (scale/100)**.5
                     hit['damage'] = max(1, round(hit['damage']*multiplier))
                     hit['factors']['공세'] = round(multiplier,3)
+                if system:
+                    if 'debuff' in hit and not system.active:
+                        system.weak[j]=min(hit['debuff'],system.weak[j])
+                    system.resolve(i,j,hit,after,hits,own,other,retaliated)
+                    continue
                 if 'debuff' in hit:
                     penalties[turn+1,j] = min(hit['debuff'], penalties.get((turn+1,j), 1))
                 hits.append(dict(hit, src=i, dst=j))
@@ -319,8 +355,13 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
             hits[-1].update(supply=supply, pierce=pierce, war=g['war']//4, strategy=g['intl']//10)
             if skill:
                 hits[-1].update(skill=skill, skillPower=skill_power, magic=g['intl']>g['war'])
+        if system:
+            system.turn,system.hp,system.hits=turn,after,hits
+            system.finish((mode=='head' and not after[3]) or (mode=='escort' and not after[duel['pair'][0]]))
         hp = after
         frames.append(dict(hp=hp,hits=hits))
+        if system:
+            frames[-1].update(system.snapshot())
         if (not any(hp[:3]) or not any(hp[3:]) or (mode=='head' and hp[3]==0)
                 or (mode=='escort' and hp[duel['pair'][0]]==0)):
             break
@@ -334,15 +375,17 @@ def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, 
                 duel=duel,ranged=ranged,roles=roles,support=support)
     if side:
         result.update(side=side['id'], stage=side['id'])
-    if engine == 8 and not defense and not side and ORDERS[stage]:
-        result['ordersMet'] = permits(ORDERS[stage], tactic, rival, positions, aims, cast)
+    if system:
+        result.update(leaders=system.leaders, policy=policy)
+    if engine >= 8 and not defense and not side and ORDERS[stage]:
+        result['ordersMet'] = permits(ORDERS[stage], tactic, rival, positions, aims, cast, engine)
         result['win'] = victory and result['ordersMet']
     if advise:
-        result['review'] = review(result, squad, positions, aims, captain, support, ranks, cast, engine, scale)
+        result['review'] = review(result, squad, positions, aims, captain, support, ranks, cast, engine, scale, leader, policy, skills,gear,duel_seed)
     return result
 
 
-def review(a, squad, positions, aims, captain, support, ranks, cast, engine, scale):
+def review(a, squad, positions, aims, captain, support, ranks, cast, engine, scale, leader, policy, skills,gear,duel_seed):
     """Only propose changes verified against this exact line-up and mission."""
     frames = a['frames']
     turn = next((i for i,f in enumerate(frames) if i and min(f['hp'][:3])==0), len(frames)-1)
@@ -374,7 +417,7 @@ def review(a, squad, positions, aims, captain, support, ranks, cast, engine, sca
                 change[i] = slot
                 variants.append(('pos',change,t,change,aims,captain))
     for key,value,order,layout,lanes,chief in variants:
-        alt = fight(a['stage'], squad, order, layout, lanes, chief, support=support, ranks=ranks, cast=cast, engine=engine, scale=scale)
+        alt = fight(a['stage'], squad, order, layout, lanes, chief, support=support, ranks=ranks, cast=cast, engine=engine, scale=scale, leader=leader, policy=policy, skills=skills,gear=gear,duel_seed=duel_seed)
         if alt['win']:
             note.update(key=key, value=value)
             break

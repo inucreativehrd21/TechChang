@@ -49,10 +49,10 @@ class Player:
         self.rng.shuffle(self.team)
 
 
-def auto(stage, player, **kwargs):
+def auto(stage, player, engine=8, **kwargs):
     pos, aim, cast = preset(next(iter(ORDERS[stage]), ()))
     return fight(stage, player.team, (STAGES[stage][2]+2)%3, pos, aim, cast=cast,
-                 ranks=player.ranks, engine=8, **kwargs)
+                 ranks=player.ranks, engine=engine, **kwargs)
 
 
 def sample_players(size, seed=1841216):
