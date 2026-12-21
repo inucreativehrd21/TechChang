@@ -7,8 +7,14 @@ import {valueNoise} from './pc/engine/core/rng.js'
 import {createFrame,clearFrame,createFx,composite} from './fx/core/index.js'
 import * as arrow from './fx/fx/projectiles/arrow.js'
 import * as spark from './fx/fx/impacts/hit-spark.js'
-import {hitStart,signature,flourish} from './skill-show.js?v=1'
-export {choreography,position} from './skill-show.js?v=1'
+import {hitStart,signature,flourish,choreography as plan} from './skill-show.js?v=1'
+import {sheetFor,weaponHit,prepareSheets,pixelStrike} from './pixel-stage.js?v=1'
+export {position} from './skill-show.js?v=1'
+export function choreography(battle){
+ const tracks=plan(battle)
+ prepareSheets(battle,tracks)
+ return tracks
+}
 const W=384
 let H=216
 function sheet(){
@@ -390,11 +396,15 @@ export function show(host,a,G,n,phase,sound){
  clearFrame(effectFrame)
  let effectsOn=false
  for(const h of paths){
-  if(a.version===9&&h.t>0&&h.t<1&&(h.skill||h.pattern&&h.effect||h.duelShot)){
+  const special=a.version===9&&(h.skill||h.pattern&&h.effect||h.duelShot)
+  if(special&&h.t>0&&h.t<1){
    const style=signature(h.pattern,h.skill||h.effect)
    const center=i=>[pos(a,i)[0],pos(a,i)[1]-19*fieldScale]
-   flourish(ctx,style,center(h.src),center(h.dst),h.t,fieldScale)
-   if(h.skill)skillFx(h,pos(a,h.src),pos(a,h.dst))
+   const [tx,ty]=center(h.dst)
+   const key=sheetFor(style)
+   const loaded=pixelStrike(ctx,key,tx,key==='ground-slam'?pos(a,h.dst)[1]:ty,h.src>=3,h.t*2-1,fieldScale*(h.skill?1:.76))
+   if(!loaded)flourish(ctx,style,center(h.src),[tx,ty],h.t,fieldScale)
+   if(h.skill)skillFx(h,pos(a,h.src),pos(a,h.dst),loaded)
    const cue=h.src+':'+(h.skill||h.effect)
    if((h.skill||h.duelShot)&&sound&&h.t>=.5&&!impacts.has(cue)){
     impacts.add(cue);strikeSound(style)
@@ -415,13 +425,18 @@ export function show(host,a,G,n,phase,sound){
   if(roles[h.src]==='궁병'&&sound&&h.t>.06&&h.t<.22&&lastRelease!==n+':'+h.src){
    lastRelease=n+':'+h.src;sample('loose',.24)
   }
-  if(h.t<.5||h.t>=.96)continue
+  if(h.t<.34||h.t>=.96)continue
   const [x,feet]=pos(a,h.dst),y=feet-18*(fieldScale-1)
+  const pixel=!special&&a.version===9&&pixelStrike(ctx,weaponHit(h,roles[h.src]),x,y-18,h.src>=3,
+    (h.t-.5)/(h.t<.5?.16:.46),fieldScale*.72,.94)
+  if(h.t<.5)continue
   const age=(h.t-.5)*.9
-  if(age<.15)flash=[x/W,(y-18)/H,(.35-age*2.3)]
-  const fx=createFx(spark,{x,y:y-18,flip:h.src>=3,seed:h.src+97*n})
-  for(let i=0;i<Math.round(age*60);i++)fx.update(1/60)
-  fx.draw(effectFrame,'front');effectsOn=true
+  if(age<.15)flash=[x/W,(y-18)/H,(.35-age*2.3)*(special ? .54 : 1)]
+  if(!pixel&&!special){
+   const fx=createFx(spark,{x,y:y-18,flip:h.src>=3,seed:h.src+97*n})
+   for(let i=0;i<Math.round(age*60);i++)fx.update(1/60)
+   fx.draw(effectFrame,'front');effectsOn=true
+  }
   if(sound&&audio&&!(a.version===9&&h.skill)&&age<.12&&sounded!==n+':'+h.src){
    sounded=n+':'+h.src
    if(audio.currentTime-lastCue>.21){
@@ -442,7 +457,7 @@ export function show(host,a,G,n,phase,sound){
  }
  present(flash)
 }
-function skillFx(hit,[x,y],[u,v]){
+function skillFx(hit,[x,y],[u,v],loaded){
  const p=hit.t,k=hit.pattern,sign=hit.src<3?1:-1
  const q=Math.min(1,p*2),wave=sin(Math.PI*p)
  ctx.save()
@@ -454,7 +469,7 @@ function skillFx(hit,[x,y],[u,v]){
    const dx=x+(u-x)*a,dy=y-18+(v-y)*a-(18+n*10)*sin(a*Math.PI)
    dot(dx-sign*7,dy,sign*7,2,'#a6f4ec');dot(dx-sign*2,dy-1,sign*4,3,'#fff6d5')
   }
- }else if(k==='화공'||k==='연소'||k==='고육'||k==='역화'){
+ }else if(!loaded&&(k==='화공'||k==='연소'||k==='고육'||k==='역화')){
   for(let n=0;n<22;n++){
    const dx=u-24+(n*17)%49,dy=v-5-((p*40+n*7)%28)
    dot(dx,dy,3,7,'#e84c1d');dot(dx,dy+3,2,4,'#ffe27b')
@@ -465,7 +480,7 @@ function skillFx(hit,[x,y],[u,v]){
    dot(dx-9,dy-12,18,9,'#b67e39');dot(dx+sign*7,dy-16,6,8,'#e7b967')
    for(const n of [-6,5])dot(dx+n,dy-5,4,5,'#553421')
   }
-  for(let n=-2;n<=2;n++){
+  if(!loaded)for(let n=-2;n<=2;n++){
    const height=(38-Math.abs(n)*5)*q
    dot(u+n*8-4,v-height,7,height,'#216b84');dot(u+n*8-4,v-height,7,3,'#ffe7a4')
   }
@@ -657,7 +672,7 @@ function fallenProp(role,side,age){
  duelProp(role,-dx,-dy,dx,dy)
  ctx.restore()
  const dust=(age-.69)/.42
- if(dust>=0&&dust<=1){
+ if(dust>=0&&dust<=1&&!pixelStrike(ctx,'heavy-landing',x,168,side===1,dust,1.02)){
   for(let i=0;i<22;i++){
    const u=(i%2?1:-1)*(7+(i*7)%13+38*dust)
    const h=(5+(i*17)%14)*4*dust*(1-dust)
@@ -729,7 +744,9 @@ export function duel(host,a,G,phase,sound,cues=[]){
   if(t<=0||t>=1)continue
   const rider=s=>[pack[s][0],82]
   const target=cue.defense?rider(cue.side):cue.at<1000?rider(1-cue.side):[W/2,contact]
-  flourish(ctx,cue.style,rider(cue.side),target,t,1.18)
+  const incoming=cue.defense?1-cue.side:cue.side
+  const loaded=pixelStrike(ctx,sheetFor(cue.style),...target,incoming===1,t*2-1,1.25)
+  if(!loaded||['봉황술','옥룡참','강시대법'].includes(cue.style.key))flourish(ctx,cue.style,rider(cue.side),target,t,1.18)
   if(sound&&t>=.5&&!impacts.has(cue)){
    impacts.add(cue);strikeSound(cue.style)
   }
@@ -737,15 +754,20 @@ export function duel(host,a,G,phase,sound,cues=[]){
  if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge)
  let flash=[0,0,0]
  if(age>=0&&age<.45){
-  clearFrame(effectFrame)
-  for(const flip of [false,true]){
-   const effect=createFx(spark,{x:W/2,y:contact,flip,seed:11+i+(flip?7:0)})
-   for(let step=0;step<round(age*60);step++)effect.update(1/60)
-   effect.draw(effectFrame,'front')
+  const skill=cues.some(c=>Math.abs(c.contact-(1560+1350*i))<1)
+  if(a.version===9&&pixelStrike(ctx,'parry',W/2,contact,scored===1,age/.45,skill ? .63 : 1.02,skill ? .48 : 1)){
+   flash=[.5,(contact+offset)/H,Math.max(0,.43-age*3)]
+  }else{
+   clearFrame(effectFrame)
+   for(const flip of [false,true]){
+    const effect=createFx(spark,{x:W/2,y:contact,flip,seed:11+i+(flip?7:0)})
+    for(let step=0;step<round(age*60);step++)effect.update(1/60)
+    effect.draw(effectFrame,'front')
+   }
+   composite(effectFrame,pixels.data,null)
+   effects.getContext('2d').putImageData(pixels,0,0);ctx.drawImage(effects,0,0)
+   flash=[.5,(contact+offset)/H,Math.max(0,1-age*6)]
   }
-  composite(effectFrame,pixels.data,null)
-  effects.getContext('2d').putImageData(pixels,0,0);ctx.drawImage(effects,0,0)
-  flash=[.5,(contact+offset)/H,Math.max(0,1-age*6)]
  }
  if(sound&&audio){
   const hoof=time<1.15||winner!==null&&finish>.44&&finish<1.38
