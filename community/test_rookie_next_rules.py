@@ -121,3 +121,26 @@ class CheerTests(TestCase):
         self.assertEqual(RookieCheer.objects.count(), 1)
         withdraw(self.a.user)
         self.assertEqual(RookieCheer.objects.count(), 0)
+
+
+class ScheduledSwitchTests(TestCase):
+    """운영은 스위치를 미리 켜 두고 4시즌 개막일 0시에 저절로 바뀐다(2026-12-21 사용자 요청)."""
+    @override_settings(ROOKIE_NEXT_RULES='true', ROOKIE_NEXT_FROM_SEASON='4')
+    def test_switch_flips_at_season_four_opening(self):
+        from community import rookie_clock as Clock
+        from community import rookie_league as L
+        self.assertEqual((Clock.next_from(), L.season_no(date(2027, 1, 17)), L.season_no(date(2027, 1, 16))),
+                         (date(2027, 1, 17), 4, 3))
+        self.assertFalse(Clock.next_rules(date(2027, 1, 16)))
+        self.assertTrue(Clock.next_rules(date(2027, 1, 17)))
+        self.assertEqual((C.grade_days('ms', date(2027, 1, 16)), C.grade_days('ms', date(2027, 1, 17))), (7, 3))
+        p = kid()
+        p.last_active, p.settled_through = date(2027, 1, 10), date(2027, 1, 9)
+        p.grade_since = date(2027, 1, 10)
+        set_stats(p, 40)
+        R._decay(p, date(2027, 1, 17))            # 1/10~1/16 은 옛 규칙 — 멈추지 않고 쉰 날 감쇠
+        self.assertNotIn('rested', p.career)
+        self.assertEqual(p.grade_since, date(2027, 1, 10))
+        R._decay(p, date(2027, 1, 20))            # 1/17 부터 동결
+        self.assertEqual(p.career['rested'], 9)
+        self.assertEqual(p.grade_since, date(2027, 1, 13))
