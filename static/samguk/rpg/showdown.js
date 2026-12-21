@@ -1,4 +1,4 @@
-import {ride,sample,silence} from './arena.js?v=35'
+import {ride,sample,silence} from './arena.js?v=36'
 // 대장전 연출. 서버가 정한 일기토 기록(합·타격·피해)을 격투 게임처럼 체력바로 재생만 해요.
 const ORDER=['선봉','중견','대장']
 
