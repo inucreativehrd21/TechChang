@@ -591,17 +591,8 @@
     <!-- Question Card -->
     <article class="question-card">
         <header class="question-header">
-            <div style="display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4);">
-                {% if question.category %}
-                <span class="category-badge badge-{{ question.category.name|lower|cut:' ' }}">
-                    {{ question.category.name }}
-                </span>
-                {% endif %}
-            </div>
-
             {% include 'community/_title_badges.html' %}
             <h1 class="question-title">{{ question.subject }}</h1>
-            {% if question.is_column and not question.series_id and question.column_track %}<p><a class="text-muted small" href="{% url 'community:column_map' %}?track={{ question.column_track }}">{{ question.get_column_track_display }}</a></p>{% endif %}
             {% include 'community/_ai_notice.html' %}
             {% include 'community/_reading_tools.html' %}
 

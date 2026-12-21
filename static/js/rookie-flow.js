@@ -339,9 +339,9 @@
         var labels = {extreme: '익스트림 사건', shop: '장비·생활', intl: '국가대표', event: '비시즌 선택',
             train: '훈련', strategy: '강도·루틴', start: '시즌 시작', news: '팀 소식', info: '선수 정보'};
         var map = document.createElement('nav');
-        map.className = 'rl-prep-map'; map.setAttribute('aria-label', '시즌 준비 미니맵');
+        map.className = 'rl-prep-map'; map.setAttribute('aria-label', '시즌 준비');
         var heading = document.createElement('div'); heading.className = 'rl-prep-map-head';
-        var headingTitle = document.createElement('b'); headingTitle.textContent = '시즌 준비 미니맵';
+        var headingTitle = document.createElement('b'); headingTitle.textContent = '시즌 준비';
         var headingStatus = document.createElement('span'); headingStatus.setAttribute('aria-live', 'polite');
         heading.append(headingTitle, headingStatus); map.appendChild(heading);
         var nodes = document.createElement('div'); nodes.className = 'rl-prep-map-nodes'; map.appendChild(nodes);
@@ -383,15 +383,15 @@
                     state = same ? '조합 변경 필요' : count === 2 ? '선택 완료' : count + ' / 2 선택';
                     kind = count === 2 && !same ? 'done' : 'required';
                 } else if (id === 'strategy') {
-                    state = visited[id] ? '확인했어요' : '기본값 적용 · 미확인';
+                    state = visited[id] ? '확인했어요' : '기본값 적용';
                     kind = visited[id] ? 'done' : 'optional';
                 } else if (id === 'shop') {
-                    state = visited[id] ? '둘러봤어요' : '둘러보지 않음';
+                    state = visited[id] ? '둘러봤어요' : '선택 사항';
                     kind = visited[id] ? 'done' : 'optional';
                 } else if (id === 'start') {
                     state = '선택 확인'; kind = 'start';
                 } else {
-                    state = visited[id] ? '확인했어요' : '둘러보지 않음';
+                    state = visited[id] ? '확인했어요' : '선택 사항';
                     kind = visited[id] ? 'done' : 'optional';
                 }
                 entry.state.textContent = state;

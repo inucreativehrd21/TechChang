@@ -30,32 +30,16 @@
     <a href="{{ back_url }}" class="tc-m-back" id="tc-m-back">
         <i class="fas fa-arrow-left" aria-hidden="true"></i> {{ back_label }}
     </a>
-    {% if question.category %}
-    <div>
-        {% if question.category.name == 'HRD' %}
-            <span class="tc-m-badge tc-m-badge-hrd">{{ question.category.name }}</span>
-        {% elif question.category.name == '데이터분석' %}
-            <span class="tc-m-badge tc-m-badge-data">{{ question.category.name }}</span>
-        {% elif question.category.name == '프로그래밍' %}
-            <span class="tc-m-badge tc-m-badge-programming">{{ question.category.name }}</span>
-        {% elif question.category.name == '공지사항' %}
-            <span class="tc-m-badge tc-m-badge-notice">{{ question.category.name }}</span>
-        {% else %}
-            <span class="tc-m-badge tc-m-badge-free">{{ question.category.name }}</span>
-        {% endif %}
-    </div>
-    {% endif %}
     {% include 'community/_title_badges.html' %}
     <h1 class="tc-m-detail-title">{{ question.subject }}</h1>
-    {% if question.is_column and not question.series_id and question.column_track %}<p><a class="text-muted small" href="{% url 'community:column_map' %}?track={{ question.column_track }}">{{ question.get_column_track_display }}</a></p>{% endif %}
-    {% include 'community/_ai_notice.html' %}
-    {% include 'community/_reading_tools.html' %}
     <div class="tc-m-detail-meta">
         <span><i class="fas fa-user fa-xs"></i> {{ question.author.username }}</span>
         <span><i class="fas fa-clock fa-xs"></i> {{ question.create_date|date:"m.d H:i" }}</span>
         <span><i class="fas fa-eye fa-xs"></i> {{ question.view_count }}</span>
         <span><i class="fas fa-thumbs-up fa-xs"></i> {{ question.voter.count }}</span>
     </div>
+    {% include 'community/_ai_notice.html' %}
+    {% include 'community/_reading_tools.html' %}
 </div>
 
 <!-- 질문 본문 -->

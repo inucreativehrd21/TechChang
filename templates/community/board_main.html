@@ -51,12 +51,12 @@
             </a>
         </div>
 
-        <div class="tc-bd-rail">
+        <div class="tc-bd-list">
             {% for post in s.posts %}
-            <a href="{% url 'community:detail' post.id %}" class="tc-card{% if post.operator_pick %} is-op-pick{% endif %}">
-                {% if post.operator_pick %}<span class="tc-card-tags"><span class="tc-op-pick" title="운영자가 직접 고른 글"><i class="fas fa-crown" aria-hidden="true"></i> 운영자 픽</span></span>{% endif %}
-                <h3 class="tc-card-title">{% if post.is_locked and not user.is_authenticated %}<i class="fas fa-lock tc-lock" aria-hidden="true"></i><span class="visually-hidden">회원 전용: </span>{% endif %}{{ post.subject }}</h3>
-                <div class="tc-card-meta">
+            <a href="{% url 'community:detail' post.id %}" class="tc-bd-row{% if post.operator_pick %} is-op-pick{% endif %}">
+                {% if post.operator_pick %}<span class="tc-bd-tags"><span class="tc-bd-pick" title="운영자가 직접 고른 글">운영자 픽</span></span>{% endif %}
+                <h3 class="tc-bd-subject">{% if post.is_locked and not user.is_authenticated %}<i class="fas fa-lock tc-lock" aria-hidden="true"></i><span class="visually-hidden">회원 전용: </span>{% endif %}{{ post.subject }}</h3>
+                <div class="tc-bd-meta">
                     <span class="tc-bd-author">{{ post.author|display_name }}</span>
                     <span><i class="far fa-comment" aria-hidden="true"></i> {{ post.answer_count }}</span>
                     <time class="tc-date" datetime="{{ post.create_date|date:'c' }}">{{ post.create_date|date:"m.d" }}</time>

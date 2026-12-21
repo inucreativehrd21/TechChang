@@ -1,8 +1,9 @@
-{% extends 'base.html' %}
+{% extends is_mobile|yesno:"base_mobile.html,base.html" %}
 {% load static %}
 {% load common_tags %}
 
 {% block title %}{{ category.name }} - 테크창 커뮤니티{% endblock %}
+{% block tab_board %}active{% endblock %}
 
 {% block extra_css %}
 <link href="{% static 'css/home.css' %}?v={{ STATIC_VERSION }}" rel="stylesheet">
@@ -65,12 +66,12 @@
         </div>
 
         <!-- Grid (12개/페이지 = 3열·2열 공배수) -->
-        <div class="tc-grid">
+        <div class="tc-bd-list">
             {% for question in page_obj %}
-            <a href="{% url 'community:detail' question.id %}" class="tc-card{% if question.operator_pick %} is-op-pick{% endif %}">
-                {% if question.operator_pick %}<span class="tc-card-tags"><span class="tc-op-pick" title="운영자가 직접 고른 글"><i class="fas fa-crown" aria-hidden="true"></i> 운영자 픽</span></span>{% endif %}
-                <h3 class="tc-card-title">{{ question.subject }}</h3>
-                <div class="tc-card-meta">
+            <a href="{% url 'community:detail' question.id %}" class="tc-bd-row{% if question.operator_pick %} is-op-pick{% endif %}">
+                {% if question.operator_pick %}<span class="tc-bd-tags"><span class="tc-bd-pick" title="운영자가 직접 고른 글">운영자 픽</span></span>{% endif %}
+                <h3 class="tc-bd-subject">{{ question.subject }}</h3>
+                <div class="tc-bd-meta">
                     <span class="tc-bd-author">{{ question.author|display_name }}</span>
                     <span><i class="far fa-thumbs-up" aria-hidden="true"></i> {{ question.voter_count }}</span>
                     <span><i class="far fa-comment" aria-hidden="true"></i> {{ question.answer_count }}</span>

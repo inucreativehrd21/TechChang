@@ -14,20 +14,30 @@
 .rk .rk-nav { gap: 14px; margin-bottom: 24px; }
 .rk .rk-nav a { padding-right: 4px; padding-left: 4px; }
 .rk .rk-nav a[aria-current='page']::after { left: 0; right: 0; }
-.rk .rs-stadium { position: relative; isolation: isolate; min-height: 350px; overflow: hidden; margin: 0 0 24px; border: 1px solid #d9dfe9; border-radius: 20px; background: #e8edf3; }
-.rk .rs-stadium-art { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 60%; animation: rs-camera 3.6s cubic-bezier(.16, 1, .3, 1) both; }
-.rk .rs-stadium::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(249,250,253,.98), rgba(249,250,253,.90) 22%, rgba(249,250,253,.25) 63%, transparent); }
-.rk .rs-stadium-copy { position: relative; max-width: 520px; padding: 44px 40px 52px; }
-.rk .rs-caption { margin: 0 0 17px; color: #464d6d; font-size: .8rem; font-weight: 750; }
-.rk .rs-stadium h2 { margin: 0 0 18px; color: var(--rs-ink); font-size: clamp(2.3rem, 4vw, 3.6rem); font-weight: 900; letter-spacing: -.065em; line-height: 1.1; }
-.rk .rs-stadium-copy > p:last-child { margin: 0; color: #454e68; font-size: .94rem; line-height: 1.7; }
-.rk .rs-stadium-mark { position: absolute; right: 22px; bottom: 18px; padding: 5px 10px; border: 1px solid #ffffff70; border-radius: 4px; background: #ffffffeb; color: #414961; font-size: .68rem; font-weight: 700; }
-.rk .rs-stadium.is-compact { min-height: 180px; }
-.rk .rs-stadium.is-compact .rs-stadium-copy { padding: 24px 32px; }
-.rk .rs-stadium.is-compact .rs-caption { margin-bottom: 8px; }
-.rk .rs-stadium.is-compact h2 { margin-bottom: 10px; font-size: 1.8rem; }
-.rk .rs-stadium.is-compact h2 br { display: none; }
-.rk .rs-stadium.is-compact .rs-stadium-art { animation: none; }
+.rk .rs-stadium {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin: 0 0 18px;
+    background: #e8edf3;
+    border-radius: 12px;
+}
+.rk .rs-stadium-art { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 68%; }
+.rk .rs-stadium::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #f9fafd 0%, #f9fafde8 24%, transparent 62%); }
+.rk .rs-stadium-copy { padding: 32px; color: var(--rs-ink); }
+.rk .rs-stadium h2 { margin: 0 0 8px; color: inherit; font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 800; letter-spacing: -.04em; line-height: 1.25; }
+.rk .rs-stadium-copy p { margin: 0; color: var(--text-secondary); font-size: .9375rem; line-height: 1.6; }
+.rk .rs-stadium.is-compact .rs-stadium-copy { padding: 16px 22px; }
+.rk .rs-stadium.is-compact h2 { font-size: 1.375rem; margin-bottom: 2px; }
+.rk .rl-extreme-intro { margin: 0 0 16px; color: var(--text-secondary); }
+.rk .rk-create .rk-panel { padding: 24px 0; margin: 0; background: transparent; border: 0; border-top: 1px solid var(--rk-line); border-radius: 0; box-shadow: none; }
+.rk .rk-create .rl-step > span { background: transparent; color: var(--rk-accent); width: auto; font-size: inherit; }
+.rk .rk-create .rk-avatar-picker-head h2 { font-size: 1.25rem; font-weight: 750; margin: 0; }
+.rk .rk-avatar-picker-head p { margin-top: 4px; }
+.rk .rk-avatar-picker-layout { margin-top: 14px; }
+.rk .rk-avatar-preview { background: #fff; border-color: var(--rk-line); }
+.rk .rl-welcome .rl-bubble { padding: 4px 0; background: none; border: 0; }
+.rk .rl-welcome .rl-bubble::before { display: none; }
 .rk .rk-panel { border-color: var(--rs-line); border-radius: 14px; box-shadow: 0 3px 12px #171a3303; }
 .rk .rk-role-box { min-height: 110px; padding: 20px; }
 .rk .rk-role-box b { font-size: 1.45rem; letter-spacing: -.04em; }
@@ -110,7 +120,10 @@
 .rk :is(.rs-story-scene, .rs-event-scene)::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--rs-scene-image) center / cover; }
 .rk .rs-event-scene::after { content: ''; position: absolute; inset: 0; z-index: -1; background: #f9fafae8; }
 .rk .rs-event-scene { padding: 24px; }
-.rk .rs-story-head { position: relative; min-height: 280px; padding: 34px 30px 40px; background: linear-gradient(90deg,#f9fafbf5,#f9fafb9c 60%,#f9fafb08); }
+.rk .rs-story-head { position: relative; min-height: 280px; padding: 34px 30px 40px; background: linear-gradient(90deg,#f9fafbf5,#f9fafbe6 min(75ch, 70%), #f9fafb75); }
+@media (max-width: 900px) {
+    .rk .rs-story-head { background: #f9fafbe8; }
+}
 .rk .rs-story-head > p:first-child { margin: 0 0 12px; font-size: .77rem; font-weight: 700; color: #414968; }
 .rk .rs-story-head h2 { color: #171a33; font-size: clamp(1.5rem,3vw,2.3rem); letter-spacing: -.045em; font-weight: 900; max-width: 20ch; line-height: 1.2; margin: 0 0 20px; }
 .rk .rs-story-line { color: #343c57; font-size: .94rem; line-height: 1.8; max-width: 40ch; margin: 0; }
@@ -210,14 +223,14 @@
 @keyframes rs-score-row { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @media (max-width: 767.98px) {
     .rk .rs-contract-terms dl > div { grid-template-columns: minmax(0,1fr); gap: 2px; }
-    .rk .rs-stadium { min-height: 330px; border-radius: 14px; }
-    .rk .rs-stadium-copy { padding: 28px 24px 90px; }
-    .rk .rs-stadium h2 { font-size: 2.6rem; }
-    .rk .rs-stadium::after { background: linear-gradient(90deg, #f9fafdf5, #f9fafdc4 50%, #f9fafd18); }
+    .rk .rs-stadium-copy { padding: 20px 16px; }
+    .rk .rs-stadium::after { background: linear-gradient(90deg, #f9fafd 0%, #f9fafdf2 32%, #f9fafdbd 54%, transparent 86%); }
     .rk .rs-stadium-art { object-position: 61% 65%; }
-    .rk .rs-stadium.is-compact { min-height: 158px; }
-    .rk .rs-stadium.is-compact .rs-stadium-copy { padding: 22px; }
-    .rk .rs-stadium.is-compact .rs-stadium-mark { display: none; }
+    .rk .rs-stadium h2 { font-size: 1.3rem; }
+    .rk .rs-stadium-copy p { font-size: .8125rem; }
+    .rk .rk-create .rk-panel { padding: 18px 0; }
+    .rk .rk-avatar-preview { padding: 10px; }
+    .rk .rk-avatar-preview-stage { min-height: 118px; }
     .rk .rs-scenes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
     .rk .rs-scene:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .rk .rs-scene { padding: 14px 10px; gap: 9px; }

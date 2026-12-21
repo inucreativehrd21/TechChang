@@ -7,7 +7,7 @@
     {% include 'community/games/_rookie_stadium.html' with lite_stage=True %}
 
     {% if mode == 'create' %}
-    {% if game_mode == 'extreme' %}<section class="rk-panel rl-extreme-intro"><h2>더 빠르게 성장하고, 더 강한 상대를 만나요</h2><p>시작 능력 +5 · 잠재력 +8 · 훈련 효과 ×1.35. 이어지는 경쟁자와 12가지 전용 이벤트에서 성장 보상과 위험을 선택해요.</p><p class="rk-hint">라이트 모드와 선수·순위·카드를 따로 보관해요. 기존 선수의 모드를 바꾸지 않고 새 선수로 시작해요.</p></section>{% endif %}
+    {% if game_mode == 'extreme' %}<p class="rk-hint rl-extreme-intro">전용 이벤트 12종과 라이벌전이 있어요. 선수와 순위, 카드는 라이트 모드와 따로 보관해요.</p>{% endif %}
     {% if quit_wait %}<p class="rl-quitwait" data-rl-wait-note>스스로 은퇴하면 5분 동안은 새 선수를 만들 수 없어요. <b data-rl-wait-left>{{ quit_wait_text }}</b> 뒤에 새로 시작할 수 있어요. 그동안 지난 은퇴 카드를 구경해 보세요.</p>{% endif %}
     {% if last and last.c.retired_at %}
     <section class="rk-panel rl-farewell" style="--team: {{ last.team.color }}">
@@ -24,17 +24,17 @@
             {% include 'community/games/_rookie_staff.html' with who='data' big=True %}
             <div class="rl-bubble">
                 <p class="rl-who"><b>수정</b> 스카우트</p>
-                <p>어서 와요! 고1 신입으로 야구부에 들어가는 날부터 유니폼을 벗는 날까지 제가 지켜볼게요. 한 시즌에 1분 남짓, 은퇴까지 30분쯤이면 한 선수의 일생이 끝나요. 어떤 선수가 될지 네 가지만 정해 주세요.</p>
+                <p>마운드에 설까요, 타석에 설까요? 먼저 유니폼을 입어 봐요.</p>
             </div>
         </div>
-        {% if not user.is_authenticated %}<p class="rl-guest-note">로그인하지 않아도 바로 할 수 있어요. 기록을 명예의 전당에 올리려면 <a rel="nofollow" href="{% url 'common:login' %}?next={{ request.get_full_path|urlencode }}">로그인</a>해 주세요.</p>{% endif %}
+        {% if not user.is_authenticated %}<p class="rl-guest-note">로그인하지 않아도 바로 할 수 있어요. 명예의 전당에 올리려면 <a rel="nofollow" href="{% url 'common:login' %}?next={{ request.get_full_path|urlencode }}">로그인</a>해 주세요.</p>{% endif %}
     </section>
 
     <form class="rk-create rl-create" method="post" action="{% career_url 'new' %}">
         {% csrf_token %}
         {% rookie_avatar_picker %}
         <section class="rk-panel">
-            <h2 class="rl-step"><span>1</span>투수예요, 타자예요? 기본 정보를 정해요</h2>
+            <h2 class="rl-step"><span>1</span>투수와 타자 중 골라요</h2>
             <div class="rk-roles">
                 {% for key, role in roles.items %}
                 <label class="rk-role"><input type="radio" name="role" value="{{ key }}" {% if forloop.first %}checked{% endif %} required>
@@ -62,7 +62,7 @@
             {% endfor %}
         </section>
         <section class="rk-panel">
-            <h2 class="rl-step"><span>2</span>어느 고등학교에 들어갈까요?</h2>
+            <h2 class="rl-step"><span>2</span>입학할 고등학교</h2>
             <p class="rk-hint">먼저 고향을 고르고, 그 지역 고등학교 가운데 한 곳을 골라 주세요.</p>
             <fieldset class="rl-pick">
                 <legend>고향</legend>
@@ -81,14 +81,14 @@
             </fieldset>
         </section>
         <section class="rk-panel">
-            <h2 class="rl-step"><span>3</span>가고 싶은 프로 구단을 골라 주세요</h2>
+            <h2 class="rl-step"><span>3</span>희망 프로 구단</h2>
             <p class="rk-hint">드래프트 때 잘할수록 희망 구단에 뽑힐 확률이 올라가요.</p>
             <div class="rk-teams">
                 {% for t in teams %}<label class="rk-teamopt" style="--team: {{ t.color }}"><input type="radio" name="team" value="{{ t.code }}" required><span><i class="rk-dot" aria-hidden="true"></i>{{ t.name }}</span></label>{% endfor %}
             </div>
         </section>
         <section class="rk-panel">
-            <h2 class="rl-step"><span>4</span>이름과 등번호를 정해 주세요</h2>
+            <h2 class="rl-step"><span>4</span>이름과 등번호</h2>
             <div class="rk-fields">
                 <label class="rk-field"><span>이름</span><input type="text" name="name" value="{{ default_name }}" maxlength="12" placeholder="12자까지" required></label>
                 <label class="rk-field is-num"><span>등번호</span><input type="number" name="number" value="0" min="0" max="99" inputmode="numeric"></label>

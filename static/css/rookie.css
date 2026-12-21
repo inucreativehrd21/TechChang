@@ -105,13 +105,20 @@
 .rk-mode-options a { display: block; padding: 9px 11px; border-radius: 6px; color: var(--rk-ink); font-size: .86rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .rk-mode-options a:hover { background: var(--rk-accent-wash); color: var(--rk-accent); }
 @media (max-width: 767px) {
-    .rk .rk-menu-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 16px; padding-bottom: 7px; }
-    .rk .rk-menu-row .rk-nav { display: flex; flex-wrap: wrap; gap: 4px 8px; overflow: visible; }
-    .rk .rk-menu-row .rk-nav a { flex: 1 1 calc(33.333% - 8px); min-width: 0; min-height: 42px; padding: 10px 6px; border-radius: 7px; font-size: .82rem; text-align: center; white-space: normal; }
-    .rk .rk-menu-row .rk-nav-career a { flex-basis: calc(50% - 8px); }
-    .rk .rk-menu-row .rk-nav a[aria-current="page"] { background: var(--rk-accent-wash); color: var(--rk-accent); }
-    .rk .rk-menu-row .rk-nav a[aria-current="page"]::after { display: none; }
-    .rk-mode-switch { justify-self: end; margin: 0; }
+    .rk .rk-menu-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; margin-bottom: 16px; }
+    .rk .rk-menu-row .rk-nav { flex-wrap: wrap; gap: 0 10px; overflow: visible; }
+    .rk .rk-menu-row .rk-nav a { padding: 12px 0; font-size: .8125rem; }
+    .rk .rk-menu-row .rk-nav:not(.rk-nav-career) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 4px; }
+    .rk .rk-menu-row .rk-nav:not(.rk-nav-career) a { text-align: center; white-space: normal; }
+    .rk .rk-menu-row .rk-nav a[aria-current="page"]::after { left: 0; right: 0; }
+    .rk .rk-menu-row .rl-flow-menu { min-width: 0; }
+    .rk-mode-switch { margin: 0; }
+    .rk-mode-switch > summary { padding: 12px 2px 12px 8px; font-size: .8125rem; border: 0; background: none; }
+    .rk-mode-switch > summary::after { margin-left: 4px; }
+    .rk .rk-menu-row:has(.rl-flow-menu[open]) { align-items: start; }
+}
+@media (max-width: 355px) {
+    .rk .rk-menu-row .rk-nav-career { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
 .rk-h2 { margin: 30px 0 10px; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
@@ -1079,7 +1086,8 @@ a.rk-rank-main:hover b { color: var(--rk-accent); }
 /* 할 일 버튼 — 폼(또는 무대)이 화면에 있는 동안 아래에 붙는다 */
 .rl-cta { position: sticky; bottom: 12px; z-index: 20; margin-top: 2px; }
 .rl-cta .gm-btn { box-shadow: 0 10px 24px -12px var(--rl-glow); }
-.rl-create .rl-cta { margin-top: 12px; }
+.rl-create .rl-cta { position: static; margin: 12px 0 0; padding: 0; background: none; backdrop-filter: none; }
+.rl-create .rl-cta .gm-btn { box-shadow: none; }
 .rl-card .rk-number { width: auto; min-width: 66px; white-space: nowrap; }
 
 /* 모바일 선수 요약 — 번호·이름·별점 한 줄 + 능력치 다섯 칸, 눌러서 특성·연봉 */

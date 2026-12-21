@@ -54,34 +54,29 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* 최신 5개: 데스크톱은 5열 고정(항상 한 줄), 좁아지면 가로 레일 */
-.tc-bd-rail {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.875rem;
+/* 게시판과 카테고리에서 같은 제목 폭과 메타 정보 정렬을 사용해요. */
+.tc-bd-list { border-top: 1px solid var(--tc-ink); }
+.tc-bd-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem .25rem;
+    border-bottom: 1px solid var(--tc-line);
+    color: var(--tc-ink);
+    text-decoration: none;
 }
-.tc-bd-rail .tc-card {
-    min-height: 0;
-    padding: 1.125rem;
-}
-.tc-bd-rail .tc-card-title {
-    font-size: 0.9375rem;
-    margin-bottom: 0.875rem;
-}
-.tc-bd-rail .tc-card-meta {
-    gap: 0.625rem;
-    font-size: 0.75rem;
-    padding-top: 0.75rem;
-}
-
-/* 카드 공통: 작성자 (길면 말줄임) */
+.tc-bd-row:hover, .tc-bd-row:focus-visible { color: var(--tc-accent); background: var(--tc-bg-soft); }
+.tc-bd-tags { color: var(--tc-accent); font-size: .8125rem; font-weight: 650; }
+.tc-bd-subject { flex: 1; min-width: 0; margin: 0; font-size: 1rem; line-height: 1.55; font-weight: 600; color: inherit; word-break: keep-all; overflow-wrap: anywhere; }
+.tc-bd-meta { display: flex; align-items: center; gap: 1rem; font-size: .8125rem; color: var(--tc-ink-3); font-variant-numeric: tabular-nums; }
+.tc-bd-meta > span { min-width: 3rem; }
+.tc-bd-meta .tc-bd-author { width: 8rem; }
 .tc-bd-author {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
-.tc-card-meta .tc-bd-author { flex: 1; display: block; }
 
 .tc-bd-empty {
     grid-column: 1 / -1;
@@ -95,23 +90,13 @@
 }
 
 /* ── Responsive ── */
-@media (max-width: 1024px) {
-    .tc-bd-rail {
-        display: flex;
-        overflow-x: auto;
-        scroll-snap-type: x proximity;
-        padding-bottom: 0.25rem;
-    }
-    .tc-bd-rail .tc-card {
-        flex: 0 0 42%;
-        scroll-snap-align: start;
-    }
-}
-
-@media (max-width: 640px) {
+@media (max-width: 760px) {
+    .tc-bd-row { flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+    .tc-bd-meta { flex-basis: 100%; flex-wrap: wrap; gap: .5rem; }
+    .tc-bd-meta > span { min-width: 2rem; }
+    .tc-bd-meta .tc-bd-author { flex: 1; }
     .tc-bd-head { flex-direction: column; align-items: stretch; }
     .tc-bd-actions { width: 100%; flex-wrap: wrap; }
     .tc-bd-actions .tc-search,
     .tc-bd-actions .tc-search input { width: 100%; }
-    .tc-bd-rail .tc-card { flex-basis: 78%; }
 }

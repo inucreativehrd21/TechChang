@@ -102,21 +102,11 @@
 .fl-primary { color: #fff; background: var(--fl-ink); border-color: var(--fl-ink); box-shadow: var(--fl-shadow-sm); }
 .fl-primary:hover { color: #fff; background: #09090b; border-color: #09090b; box-shadow: var(--fl-shadow-md); }
 
-/* ── 필터 칩 (home.css .tc-pill) ── */
-.fl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-.fl-chips a {
-    padding: 8px 16px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--fl-ink-3);
-    background: var(--fl-bg);
-    border: 1px solid var(--fl-line);
-    border-radius: 999px;
-    text-decoration: none;
-    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-}
-.fl-chips a:hover { color: var(--fl-ink); border-color: var(--fl-ink-4); background: var(--fl-bg-soft); }
-.fl-chips a[aria-current] { color: #fff; background: var(--fl-ink); border-color: var(--fl-ink); }
+/* 탐색 필터 */
+.fl-chips { display: flex; flex-wrap: wrap; gap: 0 1.25rem; border-bottom: 1px solid var(--fl-line); }
+.fl-chips a { padding: .75rem 0; font-size: .9375rem; font-weight: 550; color: var(--fl-ink-2); text-decoration: none; }
+.fl-chips a:hover { color: var(--fl-accent); }
+.fl-chips a[aria-current] { font-weight: 700; color: var(--fl-accent); box-shadow: inset 0 -2px var(--fl-accent); }
 
 /* ── 섹션 머리 (home.css .tc-section-head) ── */
 .fl-section { margin-top: 40px; }
@@ -203,25 +193,10 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-/* 배지 줄: 운영자 픽·프리미엄·카테고리를 한 줄에 */
-.fl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
-.fl-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 4px 10px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    border-radius: 6px;
-}
-/* 카테고리 배지 — home.css .tc-badge-* 와 같은 값 (12px 글자 대비 4.5:1 이상) */
-.fl-badge-hrd         { background: #eef2ff; color: #4338ca; }
-.fl-badge-data        { background: #fff7ed; color: #c2410c; }
-.fl-badge-programming { background: #ecfdf5; color: #047857; }
-.fl-badge-notice      { background: #fef2f2; color: #b91c1c; }
-.fl-badge-free        { background: #f4f4f5; color: #52525b; }
-
+.fl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+.fl-post .fl-tags > span { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: .8125rem; font-weight: 600; color: var(--fl-ink-3); }
+.fl-post .fl-tags .fl-badge { order: -1; color: var(--fl-accent); }
+.fl-tags:empty { display: none; }
 /* 하단: 유형·연재명 왼쪽, 날짜 오른쪽 — 제목 줄 수와 무관하게 바닥에 붙어요 */
 .fl-post-foot {
     display: flex;
@@ -254,65 +229,6 @@
     color: var(--fl-accent);
     font-variant-numeric: tabular-nums;
 }
-
-/* 프리미엄 칼럼 — home.css .tc-pick / .is-pick 과 같은 재질 */
-.fl-post .tc-pick,
-.fl-post .tc-m-pick {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin: 0;
-    padding: 4px 10px 4px 8px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    color: #fff;
-    background: linear-gradient(135deg, var(--fl-accent) 0%, var(--fl-accent-2) 100%);
-    border: 0;
-    border-radius: 999px;
-    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.28);
-    vertical-align: 0;
-}
-.fl-post .tc-pick i,
-.fl-post .tc-m-pick i { font-size: 0.625rem; }
-.fl-post.is-pick {
-    border-color: var(--fl-accent-line);
-    background: linear-gradient(180deg, var(--fl-wash) 0%, var(--fl-bg) 55%);
-}
-.fl-post.is-pick:hover { border-color: #c7d2fe; }
-
-/* 운영자 픽 — 옅은 인디고 번짐 + 그라데이션 테두리 + 바깥 링 (home.css .is-op-pick) */
-.fl-post.is-op-pick {
-    border: 1.5px solid transparent;
-    background:
-        radial-gradient(90% 70% at 100% 0%, rgba(129, 140, 248, 0.18) 0%, rgba(129, 140, 248, 0) 60%) padding-box,
-        linear-gradient(180deg, #f5f3ff 0%, #ffffff 62%) padding-box,
-        linear-gradient(135deg, #a5b4fc 0%, #4f46e5 48%, #c7d2fe 100%) border-box;
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.06), 0 12px 28px -16px rgba(79, 70, 229, 0.45);
-}
-.fl-post.is-op-pick:hover {
-    border-color: transparent;
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1), 0 18px 34px -16px rgba(79, 70, 229, 0.55);
-}
-.fl-post .tc-op-pick,
-.fl-post .tc-m-op-pick {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin: 0;
-    padding: 4px 10px 4px 8px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    line-height: 1.2;
-    color: #4338ca;
-    background: #fff;
-    border: 1px solid #c7d2fe;
-    border-radius: 999px;
-    box-shadow: 0 2px 8px -3px rgba(79, 70, 229, 0.35);
-}
-.fl-post .tc-op-pick i,
-.fl-post .tc-m-op-pick i { font-size: 0.625rem; color: #4f46e5; }
 
 /* ── 빈 상태 (home.css .tc-empty) ── */
 .fl-empty {
@@ -398,14 +314,9 @@
     flex-direction: column;
     gap: 14px;
     min-width: 0;
-    padding: 20px;
-    background: var(--fl-bg);
-    border: 1px solid var(--fl-line);
-    border-radius: var(--fl-r-lg);
-    box-shadow: var(--fl-shadow-xs);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    padding: 16px 0;
+    border-top: 1px solid var(--fl-line);
 }
-.fl-topics > div:hover { border-color: #d4d4d8; box-shadow: var(--fl-shadow-sm); }
 .fl-topics a {
     display: flex;
     align-items: center;
@@ -480,11 +391,35 @@
 .fl-resume a:hover { color: var(--fl-accent); }
 
 /* ── 글 상세 읽기 도구 ── */
-.fl-reading-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin: 16px 0; }
+.fl-reading-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; margin: 10px 0; }
 .fl-reading-tools a { font-size: 0.875rem; font-weight: 600; color: var(--fl-accent); text-decoration: none; }
 .fl-reading-tools a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .fl-reading-tools .fl-note { flex-basis: 100%; margin: 0; }
+.fl-reading-tools .fl-note:not(:empty) { margin-top: 10px; }
+.fl-reading-tools .fl-button { min-height: 40px; padding: 6px 12px; }
 .fl-back { display: inline-block; padding: 10px 0; margin-bottom: 12px; font-weight: 600; color: var(--fl-accent); }
+
+/* 홈 최신 글과 검색 결과. 개인 보관함과 순위 카드는 기존 배치를 유지해요. */
+:is(#tc-board, #fl-results) .fl-results { display: block; border-top: 1px solid var(--fl-line); }
+:is(#tc-board, #fl-results) .fl-post {
+    padding: 1.25rem 0;
+    min-height: 0;
+    border: 0;
+    border-bottom: 1px solid var(--fl-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+}
+:is(#tc-board, #fl-results) .fl-post h3 { display: block; font-size: 1.125rem; margin: 0; }
+:is(#tc-board, #fl-results) .fl-tags { margin-bottom: .375rem; }
+:is(#tc-board, #fl-results) .fl-post-foot { padding: 0; border: 0; margin-top: .5rem; }
+#fl-results .fl-post p { margin: .5rem 0 0; max-width: 72ch; color: var(--fl-ink-2); }
+@media (min-width: 800px) {
+    :is(#tc-board, #fl-results) .fl-post-body { display: grid; grid-template-columns: minmax(0, 1fr) 12rem; column-gap: 2rem; }
+    :is(#tc-board, #fl-results) .fl-post-body > * { grid-column: 1; }
+    :is(#tc-board, #fl-results) .fl-post-body .fl-post-foot { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+}
 
 /* ── 공통 상태 ── */
 .fl-page :is(a, button, input):focus-visible,
@@ -515,7 +450,7 @@
     .fl-tags { margin-bottom: 10px; }
     .fl-post-foot { padding-top: 12px; }
     /* 모바일 주제: 한 줄 행(이름·설명 왼쪽, 저장 버튼 오른쪽) */
-    .fl-topics > div { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+    .fl-topics > div { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; }
     .fl-topics a { flex: 1; min-width: 0; font-size: 1rem; }
     .fl-topics a > i { width: 40px; height: 40px; }
     .fl-interest { align-self: center; flex-shrink: 0; padding: 0 12px; font-size: 0.75rem; }

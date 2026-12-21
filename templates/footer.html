@@ -14,6 +14,7 @@
             <a href="{% url 'terms' %}">이용약관</a>
             <a href="{% url 'privacy' %}"><strong>개인정보 처리방침</strong></a>
             <a href="/rss.xml">RSS</a>
+            {% if show_pc_link %}<a href="{% url 'common:toggle_version' %}">PC 버전</a>{% endif %}
         </nav>
         <p class="tc-footer-copy">© {% now "Y" %} 테크창 · techchang.com</p>
     </div>

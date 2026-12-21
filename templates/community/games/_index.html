@@ -4,9 +4,8 @@
 <div class="gm-wrap">
     <div class="gm-head">
         <div class="gm-head-text">
-            <span class="gm-eyebrow">Game Center</span>
             <h1 class="gm-title">게임</h1>
-            <p class="gm-sub">{% if samguk %}테크창 삼국지, {% endif %}야구선수 키우기 {% if extreme_public %}세 모드{% else %}두 모드{% endif %}와 퍼즐 게임 {{ games_info|length }}종이 있어요. 퍼즐 게임은 지금까지 {{ recent_stats.total_games_played }}판 플레이됐어요.</p>
+            <p class="gm-sub">야구선수 키우기 라이트는 로그인 없이 즐겨요.</p>
         </div>
     </div>
 
@@ -15,7 +14,7 @@
     <section class="gm-ball gm-sg" aria-labelledby="gm-sg-title">
         <div class="gm-ball-board gm-sg-board">
             <div class="gm-ball-copy">
-                <h2 class="gm-ball-title" id="gm-sg-title">테크창 삼국지 <span class="gm-pill gm-new">NEW</span></h2>
+                <h2 class="gm-ball-title" id="gm-sg-title">테크창 삼국지</h2>
                 {% if samguk.campaign %}
                 <p>세 장수와 함께 황건의 난부터 동탁 토벌까지 20개 전투를 돌파해 보세요. 내 영지와 장수는 다음 날에도 그대로예요.</p>
                 {% else %}
@@ -65,7 +64,7 @@
         <div class="gm-ball-board">
             <div class="gm-ball-copy">
                 <h2 class="gm-ball-title" id="gm-ball-title">야구선수 키우기</h2>
-                <p>리틀야구부터 드래프트, 프로 무대와 은퇴까지 한 선수의 야구 인생을 키워요. 마음에 드는 모드로 시작해 보세요.</p>
+                <p>리틀야구부터 프로 무대까지, 훈련과 진로를 직접 선택해요.</p>
             </div>
             <ul class="gm-ball-crew" aria-hidden="true">
                 <li><span class="gm-ball-sprite" style="--sprite: url('/media/lab/chars/lead_idle.png')"></span>감독</li>
@@ -94,7 +93,7 @@
         </div>
     </section>
 
-    <h2 class="gm-h2 gm-list-title">퍼즐 게임</h2>
+    <h2 class="gm-h2 gm-list-title">퍼즐 게임 <small>누적 {{ recent_stats.total_games_played }}판</small></h2>
     <div class="gm-options">
         {% for game in games_info %}
         <a class="gm-option" href="{% url game.url %}" data-game-window>
@@ -126,7 +125,7 @@
     {% if not user.is_authenticated %}
     <div class="gm-card" style="text-align:center;">
         <h2 class="gm-h2">로그인하면 기록이 남아요</h2>
-        <p class="gm-note" style="margin-top:0;">퍼즐 게임과 야구선수 키우기 정식 모드는 로그인해야 즐길 수 있어요. 라이트 모드는 로그인 없이도 바로 할 수 있어요.</p>
+        <p class="gm-note" style="margin-top:0;">퍼즐 게임과 야구선수 키우기 정식 모드는 로그인해야 즐길 수 있어요.</p>
         <div class="gm-actions">
             <a rel="nofollow" class="gm-btn is-primary" href="{% url 'common:login' %}?next={{ request.get_full_path|urlencode }}">로그인</a>
             <a class="gm-btn" href="{% url 'common:signup' %}">회원가입</a>

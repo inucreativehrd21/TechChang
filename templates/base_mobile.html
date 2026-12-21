@@ -178,28 +178,6 @@ body {
 }
 .m-section { padding: 16px; }
 
-/* ===== 버전 전환 버튼 (플로팅) ===== */
-.m-version-fab {
-    position: fixed;
-    right: 16px;
-    bottom: 86px;
-    z-index: 999;
-    background: var(--bg-primary, #fff);
-    border: 1px solid var(--border-light, #e5e7eb);
-    border-radius: 50px;
-    padding: 8px 14px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary, #6b7280);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    box-shadow: 0 2px 12px rgba(0,0,0,.12);
-    text-decoration: none;
-    transition: all .2s;
-}
-.m-version-fab:hover { color: var(--accent-primary, #4f46e5); border-color: var(--accent-primary, #4f46e5); }
 </style>
 
     {% block extra_css %}{% endblock %}
@@ -240,12 +218,7 @@ body {
 <!-- 본문 -->
 {% block content %}{% endblock %}
 
-{% include 'footer.html' %}
-
-<!-- 버전 전환 FAB -->
-<a href="{% url 'common:toggle_version' %}" class="m-version-fab">
-    <i class="fas fa-desktop"></i> PC 버전
-</a>
+{% include 'footer.html' with show_pc_link=True %}
 
 <!-- 하단 탭바 -->
 <nav class="m-tabbar" aria-label="주요 메뉴">

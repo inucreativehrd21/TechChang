@@ -1,7 +1,9 @@
 {% extends shell %}{% load static %}
+{% block title %}테크창 삼국지 · 영지와 전역{% endblock %}
 {% block extra_css %}{{ block.super }}
 <link rel="stylesheet" href="{% static 'samguk/rpg/rpg.css' %}?v=18">
 {% if data.world %}<link rel="stylesheet" href="{% static 'samguk/rpg/world.css' %}?v=2">{% endif %}
+<link rel="stylesheet" href="{% static 'samguk/rpg/campaign.css' %}?v={{ STATIC_VERSION }}">
 {% endblock %}
 {% block content %}
 <div id="campaign-root" class="sr">

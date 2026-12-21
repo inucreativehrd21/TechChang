@@ -976,130 +976,49 @@ a.tc-lab-title:hover { color: var(--tc-accent); }
     clip-path: inset(0 -100vmax);
 }
 
-/* ── 소개 + 찾기 패널 (옛 .tc-hero 재질: 도트 그리드 + 떠 있는 패널) ── */
-.fl-home .fl-home-intro {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: clamp(2rem, 5vw, 4rem);
-    align-items: center;
-    /* 첫 화면에 '처음이라면 이 글부터' 카드까지 들어오도록 위아래를 짧게 */
-    padding: clamp(1.5rem, 3vw, 2.25rem) 0 0.5rem;
-}
-/* 왼쪽 칸: 제목 + (있으면) 최근 읽던 글 */
-.fl-home-lead { position: relative; display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
-.fl-home .fl-home-lead .fl-resume { margin: 0; max-width: 34rem; }
-.fl-home .fl-home-intro::before {
-    content: "";
-    position: absolute;
-    inset: 0 -24px;
-    background-image: radial-gradient(circle at center, var(--tc-line) 1px, transparent 1px);
-    background-size: 26px 26px;
-    -webkit-mask-image: radial-gradient(ellipse 55% 75% at 22% 50%, #000 0%, transparent 75%);
-            mask-image: radial-gradient(ellipse 55% 75% at 22% 50%, #000 0%, transparent 75%);
-    opacity: 0.6;
-    pointer-events: none;
-}
-.fl-home .fl-head { position: relative; margin: 0; }
-.fl-home .fl-head h1 {
-    margin: 0 0 1rem;
-    font-size: clamp(2.125rem, 3.8vw, 3.125rem);
-    line-height: 1.15;
-    letter-spacing: -0.035em;
-}
-.fl-home .fl-accent-text { color: var(--tc-accent); }
-.fl-home .fl-head p {
-    max-width: 32em;
-    font-size: clamp(1rem, 1.6vw, 1.125rem);
-    font-weight: 500;
-    color: var(--tc-ink-2);
-}
-.fl-home .fl-head p span { display: inline-block; }
-
-.fl-finder {
-    position: relative;
-    background: var(--tc-bg);
-    border: 1px solid var(--tc-line);
-    border-radius: var(--tc-r-lg);
-    box-shadow: var(--tc-shadow-lg);
-    overflow: hidden;
-}
-.fl-home .fl-search {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.625rem 0.5rem;
-    margin: 0;
-    padding: 1rem 1.25rem 1.125rem;
-}
-.fl-finder-label {
-    grid-column: 1 / -1;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--tc-ink-3);
-}
-.fl-search-field { position: relative; min-width: 0; }
-.fl-search-field i {
-    position: absolute;
-    left: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 0.875rem;
-    color: var(--tc-ink-3);
-    pointer-events: none;
-}
-.fl-home .fl-search-field input { padding-left: 40px; background: var(--tc-bg-soft); box-shadow: none; }
-.fl-home .fl-search-field input:focus { background: var(--tc-bg); }
-.fl-home .fl-search .fl-button { min-height: 48px; padding: 0 20px; }
-
-.fl-home-actions { border-top: 1px solid var(--tc-line-soft); }
-.fl-home-actions a {
+/* 추천 칼럼 한 편과 함께 읽을 글 */
+.fl-home-intro, .fl-home-actions, .fl-site-stats, .fl-site-stats div {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.6875rem 1.25rem;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--tc-ink-2);
-    transition: background-color 0.15s ease, color 0.15s ease;
+    gap: 1.25rem;
 }
-.fl-home-actions a + a { border-top: 1px solid var(--tc-line-soft); }
-.fl-home-actions a > i:first-child {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    font-size: 0.8125rem;
-    color: var(--tc-accent);
-    background: var(--tc-accent-wash);
-    border-radius: 10px;
+.fl-home-intro { justify-content: space-between; padding: 2rem 0; border-bottom: 2px solid var(--tc-ink); }
+.fl-home-intro h1 { margin: 0; font-size: 1.625rem; font-weight: 800; letter-spacing: -.04em; }
+.fl-home-intro .fl-search { width: min(46%, 26rem); margin: 0; }
+.fl-home .fl-section-head:has(#fl-start) { margin-top: 1.5rem; }
+.fl-home .fl-lead { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 2rem; }
+.fl-home .fl-lead .fl-post {
+    padding: 1.25rem 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
 }
-.fl-home-actions span { flex: 1; min-width: 0; }
-.fl-home-actions .fl-go { font-size: 0.6875rem; color: var(--tc-ink-4); transition: transform 0.15s ease, color 0.15s ease; }
-.fl-home-actions a:hover { color: var(--tc-accent); background: var(--tc-bg-soft); }
-.fl-home-actions a:hover .fl-go { color: var(--tc-accent); transform: translateX(2px); }
-
-/* 첫 화면 = 소개 + 처음 글. 옛 .tc-hero 처럼 화면 높이를 채우고 세로 가운데 정렬 →
-   다음 섹션은 첫 화면 밖에서 시작. 내용이 화면보다 크면 min-height 는 무시되고 그대로 흐른다. */
-@media (min-width: 901px) and (min-height: 760px) {
-    .fl-home-fold {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-height: calc(100vh - var(--tc-nav));
-        min-height: calc(100dvh - var(--tc-nav));
-        padding-bottom: 1.5rem;
-        box-sizing: border-box;
-    }
+.fl-home .fl-lead .fl-post:first-child {
+    grid-row: span 2;
+    padding-right: 2rem;
+    border-right: 1px solid var(--tc-line);
 }
-
-/* 소개 바로 아래 첫 섹션은 머리 여백을 줄여 첫 화면 안에 */
-.fl-home .fl-home-intro + section .fl-section-head { margin-top: 2.25rem; }
-
-/* ── 처음 글: 요약까지 보이는 큰 카드 ── */
-.fl-home .fl-lead .fl-post { min-height: 232px; padding: 24px; }
-.fl-home .fl-lead .fl-post h3 { font-size: 1.1875rem; line-height: 1.4; }
+.fl-home .fl-lead .fl-post:only-child { grid-column: 1 / -1; border: 0; padding-right: 0; }
+.fl-home .fl-lead .fl-post:nth-child(n+3) { border-top: 1px solid var(--tc-line); }
+.fl-home .fl-lead h3 { display: block; font-size: 1.25rem; text-wrap: balance; }
+.fl-home .fl-lead .fl-post:first-child h3 {
+    margin: .65rem 0 1.5rem;
+    font-size: clamp(1.75rem, 3vw, 2.625rem);
+    font-weight: 800;
+    letter-spacing: -.04em;
+    line-height: 1.28;
+}
+.fl-home .fl-lead .fl-post:first-child p { display: block; font-size: 1.0625rem; line-height: 1.8; }
+.fl-home .fl-lead .fl-post:not(:first-child) p { display: none; }
+.fl-home .fl-lead .fl-post-foot { border: 0; padding: 0; }
+.fl-home-actions { justify-content: flex-end; flex-wrap: wrap; gap: 0 1rem; margin-top: 1rem; border-top: 1px solid var(--tc-line); }
+.fl-home-actions a { padding: .875rem 0; font-weight: 600; font-size: .875rem; color: var(--tc-ink-2); }
+.fl-home-actions a:hover { color: var(--tc-accent); }
+.fl-home .fl-site-stats { flex-wrap: wrap; justify-content: center; margin: 2rem 0 0; color: var(--tc-ink-3); font-size: .875rem; }
+.fl-site-stats div { gap: .5rem; }
+.fl-site-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* ── 최근 인기: 3칸 순위 → 좁은 화면에선 가로 레일(고아 카드 방지) ── */
 .fl-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -1133,26 +1052,11 @@ a.tc-lab-title:hover { color: var(--tc-accent); }
 /* ── 야구 런칭 칸: 본문 폭에 맞춤 (.tc-section 자체 여백 제거) ── */
 .fl-home .fl-home-game { max-width: none; margin-top: 24px; padding: 0; }
 
-/* 운영 현황은 소개 문구 아래 옛 히어로 지표(.tc-hero-stats) 그대로 */
-
-/* 첫 화면만 한 번 순차 등장 */
-@media (prefers-reduced-motion: no-preference) {
-    .fl-home .fl-head > *,
-    .fl-finder { animation: tcRise 0.7s var(--tc-ease) backwards; }
-    .fl-home .fl-head > :nth-child(2) { animation-delay: 60ms; }
-    .fl-home .fl-head > :nth-child(3) { animation-delay: 120ms; }
-    .fl-finder { animation-delay: 160ms; }
-}
-
 @media (max-width: 900px) {
-    .fl-home .fl-home-intro { grid-template-columns: 1fr; gap: 1.5rem; }
-    /* 한 열에선 제목 → 검색 → 최근 읽던 글 순서 */
-    .fl-home-lead { display: contents; }
-    .fl-home .fl-home-lead .fl-head { order: 1; }
-    .fl-finder { order: 2; }
-    .fl-home .fl-home-lead .fl-resume { order: 3; max-width: none; }
-    /* 2열에서 3장이면 마지막이 혼자 남으니 첫 추천을 한 줄 전체로 */
-    .fl-home .fl-lead .fl-post:first-child:nth-last-child(3) { grid-column: 1 / -1; min-height: 0; }
+    .fl-home .fl-lead { grid-template-columns: 1fr; }
+    .fl-home .fl-lead .fl-post:first-child { grid-row: auto; padding-right: 0; border-right: 0; }
+    .fl-home .fl-lead .fl-post + .fl-post { border-top: 1px solid var(--tc-line); }
+    .fl-home .fl-lead .fl-post:first-child p { font-size: 1rem; }
     .fl-rail {
         display: flex;
         overflow-x: auto;
@@ -1166,34 +1070,13 @@ a.tc-lab-title:hover { color: var(--tc-accent); }
 }
 
 @media (max-width: 600px) {
-    .fl-home .fl-home-intro { gap: 1.5rem; padding: 1.25rem 0 0.5rem; }
-    .fl-home .fl-home-intro::before { inset: 0 -16px; }
-    .fl-home .fl-head h1 { margin-bottom: 0.875rem; font-size: 1.875rem; }
-    .fl-home .fl-head p { font-size: 0.9375rem; }
-    .fl-finder { box-shadow: var(--tc-shadow-md); }
-    .fl-home .fl-search { padding: 1rem; }
-    .fl-home-actions a { padding: 0.75rem 1rem; font-size: 0.875rem; }
-    .fl-home .fl-lead .fl-post { min-height: 0; padding: 18px; }
-    .fl-home .fl-lead .fl-post h3 { font-size: 1.0625rem; }
-    /* 최신 글은 목록처럼 촘촘하게 */
-    .fl-home #tc-board .fl-results { gap: 10px; }
-    .fl-home #tc-board .fl-post { padding: 14px 16px; }
-    .fl-home #tc-board .fl-tags { margin-bottom: 8px; }
-    .fl-home #tc-board .fl-post h3 { margin-bottom: 10px; font-size: 0.9375rem; }
-    .fl-home #tc-board .fl-post-foot { padding-top: 0; border-top: 0; font-size: 0.75rem; }
+    .fl-home-intro { flex-direction: column; align-items: stretch; gap: 1rem; padding: 1.25rem 0; }
+    .fl-home-intro .fl-search { width: 100%; }
+    .fl-home-actions { justify-content: space-between; gap: 0 .5rem; }
+    .fl-home-actions a { font-size: .8125rem; }
+    .fl-home .fl-lead h3 { font-size: 1.125rem; }
+    .fl-home .fl-site-stats { gap: .75rem; font-size: .8125rem; }
     .fl-rail .fl-post { flex-basis: 85%; }
     .fl-home .fl-lab { margin-top: 40px; padding: 1.25rem; }
     .fl-home .fl-home-game .tc-ball-crew { display: none; }
-    /* 옛 모바일 홈 지표(.tc-mh-stats)와 같은 값: 3칸 균등, 숫자 1.5rem */
-    .fl-home .tc-hero-stats {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
-        margin: 16px 0 0;
-        padding: 14px 0 2px;
-    }
-    .fl-home .tc-hero-stats > div { min-width: 0; }
-    .fl-home .tc-hero-stats dd { font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.03em; }
-    .fl-home .tc-hero-stats dd small { margin-left: 1px; font-size: 0.55em; }
-    .fl-home .tc-hero-stats dt { margin-top: 2px; font-size: 0.75rem; }
 }

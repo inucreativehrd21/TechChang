@@ -15,22 +15,9 @@
 .m-board-title { margin: 0; font-size: 1.375rem; font-weight: 800; letter-spacing: -0.03em; color: var(--text-primary); }
 .m-board-sub { margin: 4px 0 0; font-size: 0.8125rem; color: var(--text-tertiary); }
 
-.m-series-link {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 12px 16px 0;
-    padding: 14px 16px;
-    text-decoration: none;
-    background: var(--accent-wash);
-    border: 1px solid #e0e7ff;
-    border-radius: 16px;
-}
-.m-series-link > i:first-child { font-size: 1.125rem; color: var(--accent-primary); }
-.m-series-text { flex: 1; min-width: 0; }
-.m-series-text strong { display: block; font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); }
-.m-series-text span { display: block; margin-top: 1px; font-size: 0.75rem; color: var(--text-tertiary); }
-.m-series-link > i:last-child { font-size: 0.75rem; color: var(--text-tertiary); }
+.m-board-links { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: .5rem; }
+.m-board-links a { padding: .75rem 0; font-size: .875rem; font-weight: 600; color: var(--accent-primary); text-decoration: none; }
+.m-cat-block .tc-m-card { border-radius: 0; box-shadow: none; border: 0; border-top: 1px solid var(--border-color); }
 
 .m-cat-block { margin: 20px 16px 0; }
 .m-cat-block:last-child { margin-bottom: 20px; }
@@ -53,19 +40,15 @@
     text-decoration: none;
 }
 .m-post-row:first-child { border-top: none; }
-/* 운영자 픽 — 옅은 인디고 번짐 + 왼쪽 인디고 선(PC 카드와 같은 결) */
-.m-post-row.is-op-pick { background: linear-gradient(90deg, #f5f3ff 0%, #ffffff 75%); box-shadow: inset 3px 0 0 #4f46e5; }
-.m-op-pick { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 1px 8px; border-radius: 999px;
-    font-size: .6875rem; font-weight: 700; color: #4338ca; background: #fff; border: 1px solid #c7d2fe; vertical-align: 1px; }
-.m-op-pick i { color: #4f46e5; font-size: .625rem; }
+.m-op-pick { margin-right: 6px; font-size: .8125rem; font-weight: 600; color: var(--accent-primary); }
 .m-post-subject {
     flex: 1;
     min-width: 0;
     font-size: 0.9375rem;
     color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
 }
 .m-post-lock { margin-right: 4px; font-size: 0.75em; color: var(--text-tertiary); }
 .m-post-answer {
@@ -84,40 +67,27 @@
 {% endblock %}
 
 {% block content %}
-<div style="padding:16px 16px 0;display:flex;gap:12px;"><a class="tc-m-btn tc-m-btn-ink" href="{% url 'community:question_create' %}">글쓰기</a><a class="tc-m-btn" href="{% url 'community:explore' %}">전체 글 검색</a></div>
 <div class="m-board-head">
     <h1 class="m-board-title">커뮤니티</h1>
     <p class="m-board-sub">게시글 {{ total_questions }}개</p>
+    <nav class="m-board-links" aria-label="커뮤니티 바로 가기">
+        <a href="{% url 'community:question_create' %}">글쓰기</a>
+        <a href="{% url 'community:explore' %}">전체 글 검색</a>
+        <a href="{% url 'community:series_index' %}">연재 시리즈</a>
+        <a href="{% url 'community:column_map' %}">칼럼 지도</a>
+    </nav>
 </div>
-
-<a href="{% url 'community:series_index' %}" class="m-series-link">
-    <i class="fas fa-book-open" aria-hidden="true"></i>
-    <span class="m-series-text">
-        <strong>연재 시리즈</strong>
-        <span>하나의 주제를 여러 회차로 깊이 있게</span>
-    </span>
-    <i class="fas fa-chevron-right" aria-hidden="true"></i>
-</a>
-
-<a href="{% url 'community:column_map' %}" class="m-series-link" style="margin-top:8px;">
-    <i class="fas fa-map" aria-hidden="true"></i>
-    <span class="m-series-text">
-        <strong>칼럼 지도</strong>
-        <span>연구팀 칼럼을 주제별로 찾아보기</span>
-    </span>
-    <i class="fas fa-chevron-right" aria-hidden="true"></i>
-</a>
 
 {% for s in sections %}
 <section class="m-cat-block">
     <div class="m-cat-head">
         <h2 class="m-cat-name">{{ s.category.name }}<span class="m-cat-count">{{ s.total_count }}</span></h2>
-        <a href="/?category={{ s.category.name|urlencode }}#tc-mh-board" class="m-cat-more">더보기</a>
+        <a href="{% url 'community:board_category' s.category.name %}" class="m-cat-more">더보기</a>
     </div>
     <div class="tc-m-card">
         {% for post in s.posts %}
         <a href="{% url 'community:detail' post.id %}" class="m-post-row{% if post.operator_pick %} is-op-pick{% endif %}">
-            <span class="m-post-subject">{% if post.operator_pick %}<span class="m-op-pick"><i class="fas fa-crown" aria-hidden="true"></i> 운영자 픽</span>{% endif %}{% if post.is_locked and not user.is_authenticated %}<i class="fas fa-lock m-post-lock" aria-hidden="true"></i><span class="visually-hidden">회원 전용: </span>{% endif %}{{ post.subject }}</span>
+            <span class="m-post-subject">{% if post.operator_pick %}<span class="m-op-pick">운영자 픽</span>{% endif %}{% if post.is_locked and not user.is_authenticated %}<i class="fas fa-lock m-post-lock" aria-hidden="true"></i><span class="visually-hidden">회원 전용: </span>{% endif %}{{ post.subject }}</span>
             <span class="m-post-answer {% if post.answer_count %}has-answer{% endif %}">
                 <i class="far fa-comment" aria-hidden="true"></i> {{ post.answer_count }}
             </span>
