@@ -179,7 +179,7 @@ function place(k,p){
 }
 let selected=0, undo=null, drag=null, suppress=false
 function snapshot(){
- return {captain:d.captain,pos:d.pos.slice(),team:d.team.slice(),aim:d.aim.slice(),t:d.t}
+ return {captain:d.captain,pos:d.pos.slice(),team:d.team.slice(),aim:d.aim.slice(),t:d.t,cast:d.cast}
 }
 function remember(){
  undo=snapshot()
@@ -298,9 +298,20 @@ function briefing(){
  let routes=v8&&!raidSetup&&cfg.orders?.[d.stage]
  if(!routes?.length)return null
  if(v9)routes=routes.map(route=>route.filter(k=>!['early','middle','late'].includes(k)))
- const front=d.pos.filter(p=>p<3).length,cast=d.cast||2
- const left=d.aim.filter(a=>a===0).length,right=d.aim.filter(a=>a===2).length
- const checks={
+ const checks=orderChecks(d)
+ const ready=routes.some(route=>route.every(k=>checks[k][0]))
+ const html='<h2>두 작전 중 하나를 완성해 주세요</h2>'+routes.map((route,i)=>{
+  const done=route.every(k=>checks[k][0])
+  return '<div class="route'+(done?' done':'')+'"><p class="tip"><b>작전 '+(i+1)+'</b>　'+route.map(k=>(checks[k][0]?'✓ ':'○ ')+checks[k][1]).join(' · ')+'</p>'+
+   (done?'':btn('fitRoute','작전 '+(i+1)+'로 맞추기',i,'soft fit'))+'</div>'}).join('')+
+  '<p class="sub">맞추기는 지금 배치에서 가장 적게 움직이는 조합을 골라요. 마음에 안 들면 되돌리기를 눌러요.</p>'
+ return {ready,html,routes}
+}
+// 작전 조건 판정 — 화면 확인표와 자동 맞추기가 같은 규칙을 쓴다(서버 검증은 samguk_strategy.permits)
+function orderChecks(s){
+ const front=s.pos.filter(p=>p<3).length,cast=s.cast||2
+ const left=s.aim.filter(a=>a===0).length,right=s.aim.filter(a=>a===2).length
+ return {
   counter:[(d.t+1)%3===S[d.stage][2],'전술 우위'],
   wings:[d.pos.includes(0)&&d.pos.includes(2),'전열 좌우 배치'],
   rear2:[front<=1,'후열 2명 이상'],front2:[front>=2,'전열 2명 이상'],
@@ -309,20 +320,47 @@ function briefing(){
   left:[left>=2,'왼쪽 우선 2명 이상'],right:[right>=2,'오른쪽 우선 2명 이상'],
   allLeft:[left===3,'전원 왼쪽 우선'],split:[left>0&&right>0,'왼쪽·오른쪽 우선 각각 1명 이상']
  }
- const ready=routes.some(route=>route.every(k=>checks[k][0]))
- const html='<h2>두 작전 중 하나를 완성해 주세요</h2>'+routes.map((route,i)=>
-  '<p class="tip"><b>작전 '+(i+1)+'</b>　'+route.map(k=>(checks[k][0]?'✓ ':'○ ')+checks[k][1]).join(' · ')+'</p>').join('')+
-  '<p class="sub">장수를 눌러 '+(v9?'스킬 담당과':'전법 시점과')+' 공격 방향을 정해요. 자동 공격은 방향 지시로 세지 않아요.</p>'
- return {ready,html}
 }
+// 위치 120가지 × 방향 27가지를 모두 따져 조건을 채우는 조합 중 가장 적게 바꾸는 것(위치 이동 2, 방향 1)
+function fitRoute(route){
+ const t=route.includes('counter')?(S[d.stage][2]+2)%3:d.t
+ const timing={early:1,middle:2,late:3}[route.find(k=>k==='early'||k==='middle'||k==='late')]
+ const cast=timing||d.cast
+ let best=null
+ for(let a=0;a<6;a++)for(let b=0;b<6;b++)for(let c=0;c<6;c++){
+  if(a===b||a===c||b===c)continue
+  const pos=[a,b,c]
+  for(let m=0;m<27;m++){
+   const aim=[m%3,(m/3|0)%3,m/9|0].map(x=>[-1,0,2][x]),ok=orderChecks({pos,aim,t,cast})
+   if(!route.every(k=>ok[k][0]))continue
+   const cost=pos.reduce((n,p,i)=>n+(p!==d.pos[i])*2+(aim[i]!==d.aim[i]),0)
+   if(!best||cost<best.cost)best={cost,pos,aim}
+  }
+ }
+ if(!best)return false
+ remember();d.pos=best.pos;d.aim=best.aim;d.t=t
+ if(timing)d.cast=timing
+ return true
+}
+const AIMS=[[-1,'자동'],[0,'왼쪽'],[2,'오른쪽']]
+function aimRows(t){
+ return '<h3>공격 방향</h3><div class="aim-rows">'+d.team.map((k,i)=>'<div class="aim-row">'+btn('select','<b>'+G[k].name+'</b><small>'+labels[d.pos[i]]+' '+badge(k,t)+'</small>',i,'who')+
+  '<div class="seg" role="group" aria-label="'+G[k].name+' 공격 방향">'+AIMS.map(([v,s])=>'<button class="'+(d.aim[i]===v?'chosen':'')+'" data-a="aimSet" data-v="'+i+','+v+'" aria-pressed="'+(d.aim[i]===v)+'">'+s+'</button>').join('')+'</div></div>').join('')+
+  '</div><div class="choices">'+AIMS.map(([v,s])=>btn('aimAll','전원 '+s,v)).join('')+'</div>'+
+  '<p class="sub">이름을 누르면 '+(v9?'스킬 담당':'전법 시점')+'과 장수 교체를 열어요. 자동 공격은 방향 지시로 세지 않아요.</p>'
+}
+// 같은 창을 다시 그릴 때 보던 위치를 지킨다(조건을 여러 번 바꿔 보는 창)
+function strategyHere(){const y=pop.scrollTop;strategy();pop.scrollTop=y}
 function strategy(){
  const [,,e]=S[formationStage()],t=e<0?-1:d.t
  modal('전술 선택',`<p class="tip">목표　${raidSetup?'동탁군에 누적 피해':cfg.missions[d.stage][2]}</p><div class="rowline"><b>상대 전술　${tactic(e)}</b>${btn('info','규칙')}</div>
  ${briefing()?.html||''}
  ${e<0?'<p>훈련 전투예요. 1-3부터 전술이 적용돼요.</p>'+btn('stage','1-3 편성 보기',2,'wide soft'):
  T.map((v,i)=>btn('tactic','<b>'+v+'　'+((i+1)%3===e?'우위 +15%':i===e?'대등':'열세')+'</b><br><small>'+rules[i]+'</small>',i,'option '+(t===i?'chosen':''))).join('')}
- ${d.team.map((k,i)=>btn('select',G[k].name+'　'+labels[d.pos[i]]+' '+badge(k,t),i,'stage-line')).join('')}
+ ${aimRows(t)}
+ ${undo?btn('undoPlan','되돌리기','','wide soft'):''}
  ${btn('close','완료','','wide primary')}`)
+ pop.classList.add('orders')
 }
 function command(){
  const e=enemyAt(formationStage()),t=formationStage()<2?-1:d.t
@@ -733,18 +771,24 @@ function inn(){
  const guaranteed=d.first||d.count>=29,who=d.first?'luzhi':d.target
  const recruit=d.points>=100,bonus=ui.activityBonus(account,d)
  const activity=bonus?'활동 보상 '+bonus+'점 받으러 가기':'활동 보상 확인'
- modal('객잔',`<div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name}</strong><span>${guaranteed?'100점이나 현인초빙서 1장으로 바로 만나요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span></div></div>
- ${account?btn('requests','열전 의뢰 · 외전과 기연','','wide soft'):''}
+ // 영입 무대: 지정 장수 배너 → 보유 재화 → 영입 버튼. 돌파·도장·기록은 아래 칸으로 내린다.
+ const pull=recruit?btn('draw','<b>영입</b><small>영입점 100</small>','','pull')
+  :!d.level?btn('stage','<b>1-1 첫 승리</b><small>영입점 100 받기</small>',0,'pull')
+  :btn('earn','<b>영입점 모으기</b><small>'+(100-d.points)+'점 더 필요</small>','','pull')
+ modal('객잔',`<section class="gacha">
+ <div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name} <i>${'★'.repeat(G[who].tier)}</i></strong><span>${guaranteed?'영입점 100이나 현인초빙서 1장으로 바로 만나요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span>
+ ${d.first?'':'<progress aria-label="지정 장수 확정까지" value="'+d.count+'" max="29"></progress>'}</div></div>
+ <ul class="purse"><li><small>영입점</small><b>${d.points}</b></li><li><small>현인초빙서</small><b>${d.scrolls||0}</b></li><li><small>영웅패</small><b>${d.heroes||0}</b></li></ul>
+ <div class="pulls">${pull}${d.scrolls?btn('draw','<b>초빙서 영입</b><small>현인초빙서 1장</small>','scroll','pull scroll'):''}</div>
+ ${d.heroes?btn('hero','<b>영웅패 사용</b><small>아직 없는 3성 이상 장수 확정</small>','','pull hero'):''}
+ <p class="odds">${d.first?'첫 영입은 노식으로 확정돼요. 지정 영입 횟수에는 포함되지 않아요.':guaranteed?'이번에는 지정 장수를 확정 영입해요.':'1성 50%　2성 35%　3성 12%　4성 3%'}${btn('rates','장수별 확률','','link')}</p>
+ </section>
  ${cardCount()>0?btn('cardPicker','전역 보상 · 돌파 카드 선택 '+cardCount()+'장','','wide primary'):''}
- <div class="recruit-grid"><div><h3>영입점 ${d.points}점 <small>· ${recruit?Math.floor(d.points/100)+'회 가능':(100-d.points)+'점 부족'}</small></h3>
- ${btn(recruit?'draw':'earn',recruit?'100점으로 한 명 영입':activity,'','primary wide')}
- ${d.scrolls?btn('draw','현인초빙서로 한 명 영입 <small>'+d.scrolls+'장 보유</small>','scroll','primary wide'):''}
- ${d.heroes?btn('hero','영웅패 사용 <small>'+d.heroes+'개 · 미보유 3성 이상 확정</small>','','primary wide'):''}
- ${!recruit&&!d.level?btn('stage','1-1 첫 승리로 100점 받기',0,'wide soft'):recruit?btn('earn',activity,'','wide soft'):''}
- <p class="sub">${d.first?'첫 영입은 노식으로 확정돼요. 지정 영입 횟수에는 포함되지 않아요.':guaranteed?'이번에는 지정 장수를 확정 영입해요.':'1성 50%　2성 35%　3성 12%　4성 3%'}</p>
- ${btn('rates','장수별 확률 보기','','wide soft')}
+ <div class="recruit-grid"><div>
  <label class="appoint">4성 지정 장수<select id="target">${all.filter(k=>!G[k].hidden&&G[k].tier===4).map(k=>'<option value="'+k+'" '+(k===d.target?'selected':'')+'>'+G[k].name+'</option>').join('')}</select></label>
  <p class="sub">확정까지 최대 ${30-d.count}회 · 장수를 바꿔도 횟수는 유지돼요.</p>
+ ${recruit||!d.level?btn('earn',activity,'','wide soft'):''}
+ ${account?btn('requests','열전 의뢰 · 외전과 기연','','wide soft'):''}
  </div><div><h3>한계돌파</h3>
  ${cardStages.length?'<p class="tip">'+cardStages.map(n=>stageNo(n-1)).join(' · ')+' 첫 승리마다 돌파 카드 선택권 1장을 받아요.</p>':''}
  <p class="sub">현재 별 수만큼 같은 장수의 중복 카드를 써요. ${v8?'돌파마다 병력 +40명이에요.':'돌파마다 내구 +6, 공격 +2예요.'} 5성은 5장으로 최종 돌파해요.</p>
@@ -791,11 +835,18 @@ function obtain(k){
  else d.owned.push(k)
  d.history=[k,...d.history].slice(0,20)
  render()
- reveal(k,dup)
+ reveal(k,dup,'draw')
 }
-function reveal(k,dup){
+// 방금 쓴 재화가 남았으면 같은 방법으로 바로 한 번 더(영입점·초빙서·영웅패)
+function againButton(how){
+ if(how==='draw'&&d.points>=100)return btn('draw','<b>한 번 더 영입</b><small>영입점 100 · '+d.points+'점 보유</small>','','pull')
+ if(how==='scroll'&&d.scrolls>0)return btn('draw','<b>한 번 더 영입</b><small>현인초빙서 1장 · '+d.scrolls+'장 보유</small>','scroll','pull scroll')
+ if(how==='hero'&&d.heroes>0)return btn('hero','<b>영웅패 한 번 더</b><small>'+d.heroes+'개 보유</small>','','pull hero')
+ return ''
+}
+function reveal(k,dup,how){
  const tier=G[k].tier
- modal(dup?'재회 · 카드와 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k,false)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
+ modal(dup?'재회 · 카드와 도장 +1':'새 장수가 합류했어요','<div class="reveal rank'+tier+'"><div class="seal">'+['','의병','명장','영웅','전설'][tier]+'</div>'+image(k,false)+'<h2>'+G[k].name+'　'+'★'.repeat(tier)+'</h2>'+badge(k,-1)+'<p>'+G[k].note+'</p></div>'+againButton(how)+btn('detail','편성에 넣기',k,'primary wide')+btn('relations','인연 확인','','wide soft'))
  pop.className='welcome'
  if(dup)pop.querySelector('.reveal').insertAdjacentHTML('afterend',training(k))
  if(tier>=3){
@@ -906,7 +957,7 @@ async function submit(op,value,destination){
    else if(op==='card'){detail(value);toast(G[value].name+' 돌파 카드 +1장')}
    else if(op==='breakthrough'){detail(value,managed);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
    else if(op==='cast'||op==='skill')command()
-   else if(op==='draw'||op==='redeem'||op==='hero')reveal(result.code,result.dup)
+   else if(op==='draw'||op==='redeem'||op==='hero')reveal(result.code,result.dup,op==='draw'&&value==='scroll'?'scroll':op)
    else if(op==='welcome'){
     if(d.welcome.claimed<7){welcomePanel();toast(result.day+'일차 · 현인초빙서 '+result.scrolls+'장을 받았어요.')}
     else{pop.close();toast('환영 보상을 모두 받았어요. 영웅패는 객잔에서 써요.')}
@@ -1337,6 +1388,14 @@ document.addEventListener('click',e=>{
  if(a==='select'){selected=i;render();command();return}
  if(a==='move'){moveTo(selected,i);return}
  if(a==='aim'){remember();d.aim[selected]=i;render();return command()}
+ if(a==='aimSet'){const [s,x]=v.split(',').map(Number);if(d.aim[s]!==x){remember();d.aim[s]=x;render()}return strategyHere()}
+ if(a==='aimAll'){remember();d.aim=d.aim.map(()=>i);render();return strategyHere()}
+ if(a==='fitRoute'){
+  const route=briefing()?.routes[i]
+  if(route&&fitRoute(route)){render();strategyHere();return toast('작전 '+(i+1)+' 조건에 맞췄어요. 배치를 확인해 주세요.')}
+  return toast('이 작전은 지금 장수로 맞출 수 없어요.')
+ }
+ if(a==='undoPlan'){if(undo){Object.assign(d,undo);undo=null;render()}return strategyHere()}
  if(a==='default'){home=false;pop.close();remember();d.pos=basePos.slice();d.aim=[-1,-1,-1];toast('위치와 공격 지시를 초기화했어요.')}
  if(a==='undo'){if(!undo)return;Object.assign(d,undo);undo=null}
  if(a==='close')return pop.close()
@@ -1370,7 +1429,7 @@ document.addEventListener('click',e=>{
    if(battle&&!replay&&reward){d.stage=Math.min(d.level,limit-1);undo=null}
    exit();pop.close();tab=v;window.scrollTo(0,0)}
  if(a==='stage'||a==='raidPlan'){home=false;pop.close();exit();undo=null;if(!raidSetup)d.stage=i;tab='전역';window.scrollTo(0,0)}
- if(a==='tactic'){remember();d.t=i;render();return strategy()}
+ if(a==='tactic'){remember();d.t=i;render();return strategyHere()}
  if(a==='ready'){pop.close();return fight()}
  if(a==='go')return fight()
  if(a==='draw')return draw()

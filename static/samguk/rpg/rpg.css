@@ -569,6 +569,47 @@ body:has(#campaign-root){overflow:hidden}
 .sr .inn strong{display:block;font-size:22px}
 .sr .inn small{font-weight:800;color:#ffe29f}
 .sr .inn span{font-size:13px}
+.sr dialog.orders .route{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0}
+.sr dialog.orders .route .tip{margin:0}
+.sr dialog.orders .route.done .tip{box-shadow:inset 0 0 0 2px #2f8a5b;background:#eef8f1}
+.sr dialog .fit{white-space:nowrap;padding:10px 12px;font-weight:750}
+.sr .aim-rows{display:grid;gap:6px;margin:6px 0 8px}
+.sr .aim-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 6px 6px 10px;border-radius:10px;background:#f7f2e7;border:1px solid #e5dccb}
+.sr dialog .aim-row .who{background:none;border:0;padding:2px 0;text-align:left;display:grid;gap:1px;box-shadow:none;min-width:0}
+.sr dialog .aim-row .who small{font-size:12px;color:#5f5a66}
+.sr .seg{display:inline-grid;grid-auto-flow:column;border-radius:9px;background:#e9e0cf;padding:3px;gap:2px}
+.sr dialog .seg button{padding:8px 11px;border-radius:7px;background:none;border:0;font-size:14px;font-weight:700;color:#4b4655;box-shadow:none;min-height:38px}
+.sr dialog .seg button.chosen{background:#fff;color:var(--a);box-shadow:0 1px 3px #2a1d0e33}
+@media(max-width:560px){.sr dialog .seg button{padding:8px 8px}.sr dialog.orders .route{grid-template-columns:1fr}}
+.sr .gacha{background:#211b32;border-radius:12px;padding:0 0 12px;margin-bottom:14px;color:#fff7e6;box-shadow:inset 0 0 0 1px #bf9b6b66}
+.sr .gacha .inn{min-height:168px;border-radius:12px 12px 0 0;padding:0 18px;box-shadow:inset 0 -1px 0 #bf9b6b88}
+.sr .gacha .inn img{height:166px;width:128px}
+.sr .gacha .inn>div{flex:1;min-width:0}
+.sr .gacha .inn strong{font-size:28px;line-height:1.15;margin:2px 0}
+.sr .gacha .inn strong i{font-style:normal;font-size:15px;color:#ffda87;letter-spacing:1px;vertical-align:middle}
+.sr .gacha .inn span{display:block;font-size:14px}
+.sr .gacha .inn progress{display:block;width:min(260px,100%);height:6px;margin-top:9px;accent-color:#ffda87}
+.sr .purse{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);margin:12px 12px 10px;padding:0;gap:6px}
+.sr .purse li{display:grid;gap:1px;padding:7px 10px;border-radius:9px;background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff1f}
+.sr .purse small{font-size:12px;color:#e6d8bd}
+.sr .purse b{font-size:20px;font-variant-numeric:tabular-nums;color:#fff}
+.sr .pulls{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:0 12px}
+.sr dialog .pull{display:grid;gap:1px;place-items:center;min-height:62px;padding:8px 10px;border-radius:10px;background:linear-gradient(#ffdc7d,#ffad4a);color:#402137;border:1px solid #ffebae;border-bottom:3px solid #ad5432;box-shadow:none}
+.sr dialog .pull b{font-size:18px;line-height:1.2}
+.sr dialog .pull small{font-size:13px;font-weight:700;opacity:.85}
+.sr dialog .pull.scroll{background:linear-gradient(#fff6df,#f0dcb2);border-color:#fff8e8;border-bottom-color:#9c7a48}
+.sr dialog .pull.hero{background:linear-gradient(#94352d,#6e221d);color:#fff3d9;border-color:#ffda87;border-bottom-color:#3f1210;margin:8px 12px 0;width:calc(100% - 24px)}
+.sr dialog .pull:active{translate:0 2px;border-bottom-width:1px;margin-top:2px}
+.sr dialog>.pull,.sr dialog>.pull.hero{width:100%;margin:0 0 8px}
+.sr .gacha .odds{margin:10px 14px 0;font-size:13px;color:#e6d8bd;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.sr dialog .gacha .link{background:none;border:0;padding:2px 0;color:#ffda87;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;box-shadow:none;min-height:0}
+@media(max-width:560px){
+ .sr .gacha .inn{min-height:132px;padding:0 12px}
+ .sr .gacha .inn img{height:130px;width:96px}
+ .sr .gacha .inn strong{font-size:23px}
+ .sr .purse b{font-size:17px}
+ .sr dialog .pull b{font-size:16px}
+}
 .sr .recruit-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:26px}
 .sr .recruit-grid>div{min-width:0}
 .sr .recruit-grid p{font-size:14px}
