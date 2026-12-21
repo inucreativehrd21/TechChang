@@ -17,7 +17,8 @@ LETTERS = ('좋은 승부였어요. 다음에 다시 겨뤄요!', '마지막 합
 REPLIES = ('한 수 배웠어요!', '다음엔 제가 이길게요.', '다음에는 한편으로 만나요!')
 DAY = timedelta(days=1)
 ZONE = 24
-PAIR = {'attack', 'friend', 'block', 'unblock', 'spar', 'reply', 'revenge', 'report', 'hide', 'read', 'watch', 'retry'}
+PAIR = {'attack', 'friend', 'block', 'unblock', 'spar', 'reply', 'revenge', 'report', 'hide', 'read', 'watch', 'retry', 'arenaAttack'}
+ARENA = {'arena', 'arenaStation', 'arenaAttack', 'arenaWatch'}
 
 
 def check(ok, message):
@@ -386,6 +387,23 @@ def command(row, me, other, data, now):
     blocked = other is None or social.blocked_between(user,other.campaign.user_id)
     if op in PAIR and op not in ('read','hide','watch','retry','unblock','report'):
         check(not blocked,'교류할 수 없는 상대예요.')
+    if op in ARENA:
+        from . import samguk_arena as arena
+        if op=='arenaStation':
+            arena.station(me,s,v,now)
+        elif op=='arenaAttack':
+            battle = arena.attack(me,other,s,v,now)
+            if battle.get('prize'):
+                row.revision += 1
+                row.save(update_fields=['state','revision','updated_at'])
+                row.entries.create(revision=row.revision, action='arenaPrize', balance=s['points'], delta=0,
+                                   result=battle['prize'])
+        elif op=='arenaWatch':
+            battle = arena.watch(me,v)
+        result = arena.view(me,s,now)
+        if battle:
+            result['battle'] = battle
+        return result
     if op in ('station','retire','name'):
         if integer(data.get('revision'),2**63)!=row.revision or integer(v.get('version'))!=me.version:
             raise Conflict

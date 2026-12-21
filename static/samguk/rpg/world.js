@@ -6,6 +6,7 @@ const armies=['청룡군','백호군','주작군']
 const when=n=>new Date(n).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'})
 const option=(id,name,selected)=>`<option value="${id}" ${selected===id?'selected':''}>${name}</option>`
 const copy=p=>({team:[...p.team],pos:[...p.pos],t:p.t,aim:[...p.aim],captain:p.captain||null})
+const sign=n=>(n>0?'+':'')+n
 const region=i=>['청하 평원','낙양 근교','남양 분지','형주 강변'][i%4]+'　'+(i+1)+'구역'
 
 // Reuse the existing arena with the viewer's army always on the left.
@@ -31,7 +32,7 @@ function perspective(a){
 export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
  const headcount=(k,ranks)=>v8?(G[k].fortHp+40*(ranks?.[k]||0)).toLocaleString('ko-KR'):'1,200'
  let data,shown=false,busy=false,zoom=1,edit,picked,mode,focus,story,style,drag,pan
- let openRequested=false
+ let openRequested=false,arenaData,arenaMode=0,back=false,foe,prizeNote
  const now=account.now
  const fort=()=>account.fort()
  const me=()=>fort().id
@@ -47,8 +48,13 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
   busy=true
   try{
    const response=await account.issue('world',{zone:data?.zone??fort().zone,action,...values})
-   if(action!=='recall')data=response
+   if(action.startsWith('arena'))arenaData=response
+   else if(action!=='recall')data=response
+   const prize=response.battle?.prize
+   if(prize)prizeNote=+prize.season.slice(5)+'월 시즌 50판 달성 · 영웅패 '+prize.heroes+'개와 현인초빙서 '+prize.scrolls+'장을 받았어요.'
+   if(response.battle?.bouts){pop.close();return duel(response.battle)}
    if(response.battle){
+    back=action.startsWith('arena')
     shown=false;pop.close();stop()
     const a=perspective(response.battle)
     if(values.first){
@@ -62,7 +68,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
     pop.querySelector('#fort-name').focus()
     return
    }
-   if(e.world)tag('영지 소식','<p class="tip"></p>'+b('refresh','천하도 새로고침','','primary wide'))
+   if(e.world)tag('영지 소식','<p class="tip"></p>'+(action.startsWith('arena')?b('arena','결투장 새로고침','','primary wide'):b('refresh','천하도 새로고침','','primary wide')))
    if(e.world)pop.querySelector('.tip').textContent=e.message
    else console.error(e)
   }finally{
@@ -78,7 +84,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
  }
  function open(zone=data?.zone??fort().zone,id){
   if(busy){openRequested=true;return}
-  return send('map',{zone},()=>{showMap(id);notify()})
+  return send('map',{zone},()=>{showMap(id);if(back){back=false;queueMicrotask(()=>send('arena',{},arena))}else notify()})
  }
  function notify(){
   const item=data.inbox.find(entry=>entry.pending)
@@ -127,7 +133,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
    <div class="map-head">${b('exit','‹ 영지','','glass')}${b('regions','천하도　'+region(zone)+' ▾','','glass')}${b('mail',data.inbox.some(i=>i.pending)?'새 전서':'전서','','glass')}</div>
    <div class="map-tools">${b('home','내 성','','glass')}${b('zoom','확대',1,'glass')}${b('zoom','축소',-1,'glass')}</div>
    <div class="map-foot"><div><span data-world-status>${status()}</span>　·　명예 ${f.honor}</div>
-    <nav>${b('own','수비대','','launch')}${b('list','정찰','','glass')}${b('training','훈련','','glass')}${b('friends','이웃','','glass')}</nav>
+    <nav>${b('own','수비대','','launch')}${b('list','정찰','','glass')}${b('training','훈련','','glass')}${b('friends','이웃','','glass')}${b('arena','결투장','','glass')}</nav>
    </div></section>`
   const terrain=app.querySelector('.terrain'),land=app.querySelector('.province')
   const scale=Math.max(2.15,terrain.clientWidth/520,terrain.clientHeight/332)*zoom
@@ -229,9 +235,9 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
  function editor(){
   const candidates=formation.bySpecialty(G,d.owned,officerSpec)
   const placeholder=candidates.includes(edit.team[picked])?'':'<option disabled selected value="">'+(candidates.length?'장수 선택':'보유 장수 없음')+'</option>'
-  const titles={station:'수비대 편성',attack:'출정 준비',revenge:'복수 준비',retry:'패전 연습',spar:'친선전',training:'훈련 거점',gate:'관문전',drill:'모의 방어'}
-  const labels={station:'수비 등록 및 교전 참여',attack:'출정하기',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전'}
-  const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'출정권 '+data.fort.tickets+' / '+data.fort.ticketMax+' · 승리하면 유지되고 패배할 때만 1회 차감돼요. 매일 오전 6시에 충전돼요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.'}
+  const titles={station:'수비대 편성',attack:'출정 준비',revenge:'복수 준비',retry:'패전 연습',spar:'친선전',training:'훈련 거점',gate:'관문전',drill:'모의 방어',arenaStation:'결투장 수비대',arenaAttack:'전투 결투'}
+  const labels={station:'수비 등록 및 교전 참여',attack:'출정하기',revenge:'복수 1회 사용',retry:'연습 시작',spar:'친선전 시작',training:'훈련 시작',gate:'관문 도전',drill:'내 수비대에 도전',arenaStation:'수비대 등록',arenaAttack:'결투 시작'}
+  const text={station:'병사 3,600명을 주둔시켜요. 부대를 등록하면 다른 성주가 공격할 수 있어요.',attack:'출정권 '+data.fort.tickets+' / '+data.fort.ticketMax+' · 승리하면 유지되고 패배할 때만 1회 차감돼요. 매일 오전 6시에 충전돼요.',revenge:'당시 원정군을 10합 동안 막아내세요. 보호 시간은 유지돼요.',gate:'하루 한 번 피해량만큼 소속 연합의 점수를 올려요.',arenaStation:'병력은 쓰지 않아요. 등록하면 다른 성주가 레이팅을 걸고 도전해요.',arenaAttack:'이기면 '+sign(focus?.gain)+', 지면 '+sign(focus?.risk)+' · 병력은 쓰지 않아요.'}
   const grid=Array.from({length:6},(_,p)=>{
    const i=edit.pos.indexOf(p)
    return b('slot',i===-1?(p<3?'전열':'후열'):image(edit.team[i])+'<span>'+G[edit.team[i]].name+'<small>'+roleOf(edit.team[i],p)+' '+headcount(edit.team[i],d.ranks)+'</small></span>',p,'war-slot '+(picked===i?'chosen':''))
@@ -257,7 +263,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
    <small>10합 안에 수비대를 전멸시키면 공격 승리예요. 통솔과 지력 합이 높은 쪽부터 매 합 선공을 교대해요. 동점이면 전술 상성, 상성도 같으면 당일 영지 순서를 따라요.</small>
    ${mode==='station'||mode==='attack'?'<small>'+(mode==='station'?'추가 필요 / 병영 보유 · 주둔 병력 재사용':'필요 병력 / 병영 보유')+'</small><div class="war-stock" aria-live="polite"></div>':''}
    ${b('commit',labels[mode],'','primary wide')}
-   ${mode==='station'?b('own','수비대로','','wide'):focus?b('city','상대 정보로',focus.id,'wide'):mode==='revenge'||mode==='retry'?b('letter','전서로',story.id,'wide'):''}`)
+   ${mode.startsWith('arena')?b('arena','결투장으로','','wide'):mode==='station'?b('own','수비대로','','wide'):focus?b('city','상대 정보로',focus.id,'wide'):mode==='revenge'||mode==='retry'?b('letter','전서로',story.id,'wide'):''}`)
   pop.classList.add('war-editor')
   pop.querySelector('[data-w=commit]').dataset.label=labels[mode]
   update()
@@ -313,7 +319,57 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
   if(focus)Object.assign(v,{target:focus.id,version:focus.version})
   if(mode==='attack')Object.assign(v,{letter:+pop.querySelector('#war-letter').value,nonce:crypto.randomUUID()})
   if(mode==='revenge'||mode==='retry')Object.assign(v,ref(story))
+  if(mode==='arenaStation')v.version=arenaData.modes[0].version
+  if(mode==='arenaAttack')v.nonce=crypto.randomUUID()
+  if(mode.startsWith('arena'))return send(mode,{...v,mode:0},()=>{arena();toast('결투장 수비대를 등록했어요.')})
   return send(mode,v,()=>{showMap(me());toast('수비대를 등록했어요.')})
+ }
+ async function duel(result){
+  const {showdown}=await import('./showdown.js?v=1')
+  showdown(app.closest('#campaign-root'),result,{G,image,rankWar:arenaData.rankWar,onClose:()=>send('arena',{},arena)})
+ }
+ const md=s=>+s.slice(5,7)+'월 '+(+s.slice(8))+'일'
+ const starred=(team,ranks={})=>team.map(k=>G[k].name+(ranks[k]?'★'+ranks[k]:'')).join(' · ')
+ function season(){
+  const s=arenaData.season
+  if(s.key==='pre')return `<div class="arena-season"><b>프리시즌</b><span>${md(s.first)} 오전 6시에 첫 정식 시즌이 열려요. 그때 레이팅이 ${arenaData.start}점으로 돌아가고, 프리시즌에는 보상이 없어요.</span></div>`
+  const done=Math.min(s.games,s.goal)
+  return `<div class="arena-season"><b>${s.key.slice(0,4)}년 ${+s.key.slice(5)}월 시즌 · ${md(s.last)}까지</b>
+   <span>${s.paid?'시즌 보상을 받았어요.':'두 방식 합쳐 '+s.goal+'판을 도전하면 영웅패 '+s.reward.heroes+'개와 현인초빙서 '+s.reward.scrolls+'장을 드려요.'}</span>
+   <div class="arena-meter" role="meter" aria-label="시즌 도전 판수" aria-valuemin="0" aria-valuemax="${s.goal}" aria-valuenow="${done}"><i style="width:${done/s.goal*100}%"></i><small>${done} / ${s.goal}판</small></div></div>`
+ }
+ function arena(){
+  if(prizeNote){toast(prizeNote);prizeNote=null}
+  const m=arenaData.modes[arenaMode]
+  const ready=m.defense&&m.left>0
+  const tabs=arenaData.modes.map((x,i)=>b('arenaMode',x.name,i,i===arenaMode?'primary':'soft')).join('')
+  const rivalRow=r=>b('arenaRival',`<span><b>${r.name}</b><small>${starred(r.team,r.ranks)}</small></span>
+   <span class="odds"><b>${r.rating}</b><small>${r.done?'오늘 겨룸':'<em>승 '+sign(r.gain)+'</em> · 패 '+sign(r.risk)}</small></span>`,r.id,'wide soft arena-row').replace('<button',ready&&!r.done?'<button':'<button disabled')
+  tag('결투장',`<div class="arena-tabs">${tabs}</div>
+   ${season()}
+   <div class="arena-me"><b>${m.rating}</b><span>${m.rank?m.rank+'위':'순위 없음'} · ${m.wins}승 ${m.losses}패<br>오늘 도전 ${m.left} / ${arenaData.daily}</span></div>
+   <p class="tip">${arenaMode?'선봉·중견·대장이 차례로 일기토만 겨뤄요. 먼저 2승하면 이기고, 승수가 같으면 수비가 지켜요. 돌파 1단계마다 무력 +'+arenaData.rankWar+', 체력 +'+arenaData.rankHp+'.':'영지전 규칙으로 10합 안에 상대 수비대를 격파해요. 돌파는 영지전처럼 병력으로 반영돼요.'}</p>
+   <p>${m.defense?'내 수비대　'+starred(m.defense.team,m.defense.ranks):'수비대를 등록해야 도전할 수 있어요.'}</p>
+   ${d.level<3?'<p>전역 1-3을 마치면 결투장에 참가할 수 있어요.</p>'+b('campaign','전역 이어하기','','wide primary'):b('arenaDefend',m.defense?'수비대 변경':'수비대 등록','','wide '+(m.defense?'soft':'primary'))}
+   <h3>도전 상대 <small>레이팅이 가까운 순</small></h3>
+   ${m.rivals.map(rivalRow).join('')||'<p>아직 수비대를 등록한 상대가 없어요.</p>'}
+   <h3>순위</h3><ol class="arena-top">${m.top.map(r=>'<li class="'+(r.me?'me':'')+'"><span>'+r.name+'<small>'+r.wins+'승 '+r.losses+'패</small></span><b>'+r.rating+'</b></li>').join('')||'<li>이번 시즌 첫 결투를 기다리고 있어요.</li>'}</ol>
+   <h3>최근 결투</h3>
+   ${m.log.map(x=>b('arenaWatch',`<span><b>${x.defend?'수비':'도전'} ${x.won?'승리':'패배'}</b><small>${x.name} · ${when(x.time)}</small></span><span class="odds ${x.won?'up':''}"><b>${sign(x.delta)}</b><small>다시보기</small></span>`,x.id,'wide soft arena-row')).join('')||'<p>첫 결투가 끝나면 기록이 남아요.</p>'}`)
+ }
+ function lineup(rival){
+  const m=arenaData.modes[1]
+  const team=(m.defense?.team||d.team).filter(k=>d.owned.includes(k))
+  const owned=[...d.owned].sort((x,y)=>G[y].war-G[x].war)
+  for(const k of owned)if(team.length<3&&!team.includes(k))team.push(k)
+  const lv=(k,ranks)=>ranks?.[k]?' · 돌파 '+ranks[k]:''
+  const choices=pick=>owned.map(k=>option(k,G[k].name+' · 무력 '+G[k].war+lv(k,d.ranks)+(v9&&d.duelGear?.[k]?' · '+d.duelGear[k]:''),pick)).join('')
+  foe=rival
+  tag(rival?'대장전':'대장전 수비대',`<p class="tip">${rival?rival.name+' · 이기면 '+sign(rival.gain)+', 지면 '+sign(rival.risk):'병력은 쓰지 않아요. 등록하면 다른 성주가 레이팅을 걸고 도전해요.'}</p>
+   <div class="duel-order ${rival?'versus':''}">${['선봉','중견','대장'].map((t,i)=>'<label>'+t+'<select id="duel-'+i+'">'+choices(team[i])+'</select></label>'+
+    (rival?'<span>'+image(rival.team[i])+G[rival.team[i]].name+'<small>무력 '+G[rival.team[i]].war+lv(rival.team[i],rival.ranks)+'</small></span>':'')).join('')}</div>
+   <small>같은 순서끼리 맞붙어요. 무력이 승부의 중심이고${v9?', 장착한 일기토 스킬도 발동해요':''}. 돌파 1단계마다 무력 +${arenaData.rankWar}, 체력 +${arenaData.rankHp}이 붙어요.</small>
+   ${b('duelCommit',rival?'결투 시작':'수비대 등록','','primary wide')}${b('arena','결투장으로','','wide')}`)
  }
  function act(action,id){
   const change=(op,v,msg)=>send(op,v,()=>{showMap();toast(msg)})
@@ -365,6 +421,20 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
     picked=i;return editor()
    }
    case 'commit':return submit()
+   case 'arena':return send('arena',{},arena)
+   case 'arenaMode':arenaMode=id;return arena()
+   case 'arenaDefend':return arenaMode?lineup(null):prepare('arenaStation',null,arenaData.modes[0].defense)
+   case 'arenaRival':{
+    const rival=arenaData.modes[arenaMode].rivals.find(r=>r.id===id)
+    return arenaMode?lineup(rival):prepare('arenaAttack',rival)
+   }
+   case 'arenaWatch':return send('arenaWatch',{mode:arenaMode,id})
+   case 'duelCommit':{
+    const team=[0,1,2].map(i=>pop.querySelector('#duel-'+i).value)
+    if(new Set(team).size<3)return toast('서로 다른 장수 셋을 골라 주세요.')
+    if(!foe)return send('arenaStation',{mode:1,version:arenaData.modes[1].version,plan:team},()=>{arena();toast('대장전 수비대를 등록했어요.')})
+    return send('arenaAttack',{mode:1,target:foe.id,version:foe.version,plan:team,nonce:crypto.randomUUID()})
+   }
   }
  }
  document.addEventListener('click',e=>{

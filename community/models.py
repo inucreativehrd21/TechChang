@@ -1572,6 +1572,39 @@ class SamgukGateRun(models.Model):
         constraints = [models.UniqueConstraint(fields=['fort', 'day'], name='sg_gate_daily')]
 
 
+class SamgukArena(models.Model):
+    """결투장 사다리. 성마다 방식별로 한 줄(0 전투 결투, 1 대장전)."""
+    fort = models.ForeignKey(SamgukFort, on_delete=models.CASCADE, related_name='arenas')
+    mode = models.PositiveSmallIntegerField()
+    season = models.CharField(max_length=7, default='pre')
+    rating = models.IntegerField(default=1000)
+    defense = models.JSONField(null=True)
+    version = models.PositiveIntegerField(default=0)
+    wins = models.PositiveIntegerField(default=0)
+    losses = models.PositiveIntegerField(default=0)
+    day = models.DateField(null=True)
+    used = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['fort', 'mode'], name='sg_arena_mode')]
+        indexes = [models.Index(fields=['mode', 'season', 'rating'], name='sg_arena_ladder')]
+
+
+class SamgukArenaMatch(models.Model):
+    """결투 한 판. 기록은 두 당사자만 다시 볼 수 있어요."""
+    attacker = models.ForeignKey(SamgukArena, on_delete=models.SET_NULL, null=True, related_name='outgoing')
+    defender = models.ForeignKey(SamgukArena, on_delete=models.SET_NULL, null=True, related_name='incoming')
+    day = models.DateField()
+    created = models.DateTimeField(db_index=True)
+    nonce = models.CharField(max_length=64)
+    win = models.BooleanField()
+    delta = models.SmallIntegerField()
+    battle = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['attacker', 'nonce'], name='sg_arena_retry')]
+
+
 class SamgukCampaignEntry(models.Model):
     """각 처리 번호에 영입점 증감과 정산 결과를 한 번씩 기록해요."""
     campaign = models.ForeignKey(SamgukCampaign, on_delete=models.CASCADE, related_name='entries')

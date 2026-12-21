@@ -58,11 +58,12 @@ def story_guard(stage):
     return 0 if stage<20 else (65 if stage%10==9 else 45)
 
 
-def mounted(duel, ratings, equipped, seed, *, guard=0):
-    """Ratings are the three weighted scores used by the original duel."""
+def mounted(duel, ratings, equipped, seed, *, guard=0, bout=False, health=(100, 100)):
+    """Ratings are the three weighted scores used by the original duel.
+    bout: 부대 없는 대장전이라 개전 사격이 상대 장수 체력을 직접 깎아요. health: 시작 체력(돌파 반영)."""
     rng=Random(seed)
     skills=list(equipped)
-    hp=[100,100]
+    hp=list(health)
     fallen=[False,False]
     start=[]
     shots=[]
@@ -84,6 +85,9 @@ def mounted(duel, ratings, equipped, seed, *, guard=0):
             stat=rng.randrange(2)
             (attack,defense)[stat][1-s]=.92
             start.append([s,'봉황술 · '+('공격','방어')[stat]])
+    if bout:
+        for s,ratio,_ in shots:
+            hp[1-s]=max(1,hp[1-s]-round(health[1-s]*ratio))
     rows=[]
     points=[0,0]
     winner=None
