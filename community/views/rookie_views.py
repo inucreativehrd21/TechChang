@@ -74,7 +74,8 @@ def _base_ctx(request, section: str) -> dict:
             'teams': [R.TEAM[c] for c, _n, _c in R.TEAMS], 'roles': R.ROLES, 'earn': R.EARN,
             'welcome': R.WELCOME_TP, 'cost': R.TRAIN_COST, 'daily_max': R.DAILY_MAX, 'fatigue_at': R.FATIGUE_AT,
             'focus_bonus': int(round((R.FOCUS_BONUS - 1) * 100)), 'positions': L.POSITIONS, 'regions': W.REGIONS,
-            'opp_first': L.opp_levels('kbo1'), 'grade_days': C.GRADE_DAYS, 'tp_max': R.TP_MAX,
+            'opp_first': L.opp_levels('kbo1'), 'grade_days': C.grade_days('hs'), 'univ_days': C.grade_days('univ'), 'next_rules': C.next_rules(), 'freeze_after': C.FREEZE_AFTER,
+            'rest_mult': C.REST_MULT, 'tp_max': R.TP_MAX,
             'lv': {c: int(v['level']) for c, v in W.LEAGUES.items()}, 'max_age': C.MAX_AGE,
             'my_id': me.id if me else None, 'my_league': me.league if me else ''}
 
@@ -214,6 +215,19 @@ def rookie_awaken(request):
 
 @login_required
 @require_POST
+def rookie_cheer(request, pk: int):
+    """다른 회원 선수에게 응원(정해진 문구) — 규칙 community/rookie_cheer.py"""
+    from .. import rookie_cheer as Cheer
+    try:
+        r = Cheer.send(request.user, pk, request.POST.get('phrase'))
+        messages.success(request, f"{r['name']} 선수에게 응원을 보냈어요. +{r['tp']} TP · 오늘 {r['left']}번 더 보낼 수 있어요.")
+    except R.GameError as ex:
+        messages.warning(request, str(ex))
+    return redirect('community:rookie_player', pk=pk)
+
+
+@login_required
+@require_POST
 def rookie_season_choice(request):
     """시즌 개막 전 선택 — 이 선수로 계속 / 새 출발(은퇴 후 새 선수, 자질도 새로). 규칙 community/rookie_reset.py"""
     from .. import rookie_reset as Reset
@@ -262,7 +276,7 @@ def rookie_create(request):
     except IntegrityError:                      # 입단 버튼을 두 번 눌렀다 — 이미 만들어졌다
         return redirect('community:rookie_home')
     messages.success(request, f'{p.name} 선수, {p.club} 입단! 입단 보너스 {R.WELCOME_TP} TP로 첫 훈련을 해 보세요. '
-                              f'중학교 진학까지 {C.GRADE_DAYS}일 — 희망 중학교도 골라 두세요.')
+                              f'중학교 진학까지 {C.grade_days("little")}일 — 희망 중학교도 골라 두세요.')
     return redirect('community:rookie_home')
 
 
@@ -376,6 +390,7 @@ def rookie_card_png(request, pk: int, kind: str = 'card'):
 
 # ───────────────────────────── 선수 페이지(공개)
 def rookie_player(request, pk: int):
+    from .. import rookie_cheer as Cheer
     p = get_object_or_404(RookiePlayer.objects.select_related('user'), pk=pk)
     if is_hidden(p.user) and p.user_id != request.user.id:
         raise Http404
@@ -390,7 +405,7 @@ def rookie_player(request, pk: int):
                              .order_by('-season__number', 'order')),
                miles=list(p.logs.filter(kind='mile').exclude(text__contains='베스트 9')[:12]),
                best9=p.logs.filter(kind='mile', text__contains='베스트 9').count(),
-               is_me=p.user_id == request.user.id)
+               is_me=p.user_id == request.user.id, cheer=Cheer.form(request.user, p))
     return render(request, 'community/rookie_player.html', ctx)
 
 

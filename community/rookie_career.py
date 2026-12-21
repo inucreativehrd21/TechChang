@@ -40,6 +40,13 @@ GRADE_DAYS = 7                  # 리틀·중·고 한 학년
 UNIV_GRADE_DAYS = 30            # 대학 한 학년 = 프로 한 시즌(rookie_league.CYCLE)
 DECIDE_DAYS = 3
 MIN_STAY, MIN_STAY_COLLEGE = 14, 7          # 프로 리그 한 단계 최소 체류(일) — 대졸은 짧게
+# 4시즌 개편(rookie_clock.next_rules, docs/rookie-season4-plan.md) — 리틀→드래프트 49일 → 21일, 사흘 넘게 쉬면 동결.
+# 학교가 짧아진 만큼 12~18세 훈련 효율을 올려 나이별 OVR 곡선(CLASS·학생 리그 수준)은 그대로 둔다(하네스로 맞춘 값).
+NEXT_GRADE_DAYS, NEXT_UNIV_GRADE_DAYS = 3, 7
+NEXT_MIN_STAY, NEXT_MIN_STAY_COLLEGE = 7, 4
+NEXT_AGE_EFF = {12: .62, 13: .62, 14: .62, 15: .72, 16: .72, 17: .72, 18: .79}
+FREEZE_AFTER = 3                 # 마지막 활동 뒤 이 날수를 넘기면 동결 — 감쇠·학년·체류 시계가 멈춘다(경기 출전 조건과 같다)
+REST_PER_DAY, REST_MAX, REST_MULT = 3, 30, 1.5   # 동결된 날마다 휴식 보너스 훈련 3회(최대 30회), 그 훈련은 효율 ×1.5
 PROMO_DAYS = 14                             # 콜업 테스트의 최근 성적 과제를 보는 기간
 PROMO_MISSION = {'batter': {'pa': 20, 'ops': .700}, 'pitcher': {'outs': 24, 'era': 4.50}}
 MAX_AGE = 45
@@ -223,9 +230,15 @@ def room(s: float, cap: float) -> float:
     return 1.0 if left >= TAPER else left / TAPER
 
 
+def next_rules(day: date | None = None) -> bool:
+    from . import rookie_clock as Clock
+    return Clock.next_rules(day)
+
+
 def age_mult(p) -> float:
     a = p.age
-    m = (AGE_EFF.get(a, AGE_EFF[min(AGE_EFF)]) if a < 22 else 1.0 if a <= 29 else 0.95 if a <= 32
+    eff = {**AGE_EFF, **NEXT_AGE_EFF} if next_rules() else AGE_EFF
+    m = (eff.get(a, eff[min(eff)]) if a < 22 else 1.0 if a <= 29 else 0.95 if a <= 32
          else 0.85 if a <= 35 else 0.7 if a <= 38 else 0.55)                 # 2026-10-19 노쇠 2년 늦춤
     if has(p, 'late'):
         m *= 0.9 if a <= 22 else 1.15 if a >= 26 else 1.0
@@ -267,7 +280,8 @@ def promotion_gate(p, today: date | None = None) -> dict:
     """콜업 테스트의 OVR 밖 조건 — 지금 리그 최소 체류(대졸 짧게)와 최근 성적 과제. 화면 안내와 심사가 같은 값을 쓴다."""
     from . import rookie_league as L
     today = today or timezone.localdate()
-    need = MIN_STAY_COLLEGE if (p.career or {}).get('draft_univ') else MIN_STAY
+    stays = (NEXT_MIN_STAY, NEXT_MIN_STAY_COLLEGE) if next_rules(today) else (MIN_STAY, MIN_STAY_COLLEGE)
+    need = stays[1] if (p.career or {}).get('draft_univ') else stays[0]
     stay_left = max(0, need - (today - p.league_since).days) if p.league_since else 0
     t = {}
     for line in L.recent_lines(p, today - timedelta(days=1), p.league, days=PROMO_DAYS):
@@ -620,22 +634,31 @@ def _deadline_passed(p, today: date) -> bool:
     return pend.get('kind') == 'draft' and _deadline(pend, today) < today
 
 
-def grade_days(code: str) -> int:
+def grade_days(code: str, day: date | None = None) -> int:
+    if next_rules(day):
+        return NEXT_UNIV_GRADE_DAYS if code == 'univ' else NEXT_GRADE_DAYS
     return UNIV_GRADE_DAYS if code == 'univ' else GRADE_DAYS
+
+
+def _turn_day(p, today: date) -> date:
+    """학년이 바뀌는 날 — 개편 첫날 전에 시작한 학년도 개편 첫날보다 앞당겨 바뀌지는 않는다."""
+    from . import rookie_clock as Clock
+    turn = p.grade_since + timedelta(days=grade_days(p.league, today))
+    start = Clock.next_from()
+    return max(turn, start) if start and today >= start and p.grade_since < start else turn
 
 
 def _school_due(p, today: date) -> bool:
     from . import rookie_league as L
     if not (W.system_of(p.league) == 'amateur' and p.grade_since is not None
-            and (today - p.grade_since).days >= grade_days(p.league) and (p.pending or {}).get('kind') != 'draft'):
+            and _turn_day(p, today) <= today and (p.pending or {}).get('kind') != 'draft'):
         return False
-    turn = p.grade_since + timedelta(days=grade_days(p.league))
-    return L.games_done(turn - timedelta(days=1))      # 전날 경기를 치른 뒤에만 — 마지막 학교 경기가 옛 학교 기록으로
+    return L.games_done(_turn_day(p, today) - timedelta(days=1))   # 전날 경기를 치른 뒤에만 — 마지막 학교 경기가 옛 학교 기록으로
 
 
-def _next_grade(p, rng):
+def _next_grade(p, rng, today: date | None = None):
     from . import rookie as R
-    day = p.grade_since + timedelta(days=grade_days(p.league))   # 학년이 바뀐 날(밀렸으면 그날 기준으로 차례로)
+    day = _turn_day(p, today or timezone.localdate())   # 학년이 바뀐 날(밀렸으면 그날 기준으로 차례로)
     code = p.league
     if p.grade < W.last_grade(code):
         p.grade += 1
@@ -669,7 +692,7 @@ def progress(p, today: date | None = None, rng=None) -> bool:
         if _deadline_passed(p, today):
             default_decision(p, min(today, _deadline(p.pending, today) + timedelta(days=1)), rng)
         elif _school_due(p, today):
-            _next_grade(p, rng)
+            _next_grade(p, rng, today)
         else:
             break
     if W.is_pro(p.league):
@@ -760,7 +783,7 @@ def career_view(p, today: date | None = None) -> dict:
     v = {'amateur': am, 'steps': _steps(p), 'age': p.age, 'grade_label': W.grade_label(code, p.grade) if am else '',
          'system_name': W.SYSTEM_NAME[W.system_of(code)], 'retired': bool(p.retired_at)}
     if am and p.grade_since and pend.get('kind') != 'draft':
-        day_in, span = (today - p.grade_since).days, grade_days(code)
+        day_in, span = (today - p.grade_since).days, grade_days(code, today)
         v['grade_left'] = max(0, span - day_in)
         v['grade_pct'] = round(min(100.0, max(0.0, day_in / span * 100)), 1)
         final = W.is_final_grade(code, p.grade)
@@ -815,7 +838,7 @@ def career_view(p, today: date | None = None) -> dict:
     stars = scout_stars(p)
     v['scout'] = ({'stars': stars, 'note': STAR_NOTE[stars], 'range': range(5), 'total': min(5, stars + awakened(p)),
                    'awakened': awakened(p)} if stars else None)
-    v['grade_days'] = grade_days(code)
+    v['grade_days'] = grade_days(code, today)
     cap = age_cap(p)
     v['age_cap'] = cap if cap < min(CAP, float(p.potential or CAP)) else None
     v['traits'] = [dict(TRAITS[c], code=c) for c in (p.traits_seen or []) if c in TRAITS]

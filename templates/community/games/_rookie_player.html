@@ -23,6 +23,23 @@
         </div>
     </div>
 
+    {% if cheer %}
+    <section class="rk-panel rk-cheer-send" aria-label="응원 보내기">
+        <div class="rk-head"><h2>응원 보내기</h2><span class="rk-fine">오늘 {{ cheer.left }}번 남음 · 보내면 +{{ cheer.tp }} TP</span></div>
+        {% if cheer.done %}<p class="rk-hint">오늘은 이 선수에게 응원을 보냈어요. 내일 다시 보낼 수 있어요.</p>
+        {% elif not cheer.left %}<p class="rk-hint">오늘 응원을 모두 보냈어요. 내일 다시 보낼 수 있어요.</p>
+        {% else %}
+        <form method="post" action="{% url 'community:rookie_cheer' p.pk %}" class="rk-cheer-form">
+            {% csrf_token %}
+            <div class="rk-cheer-phrases" role="radiogroup" aria-label="응원 문구">
+                {% for i, text in cheer.phrases %}<label><input type="radio" name="phrase" value="{{ i }}"{% if forloop.first %} checked{% endif %}> <span>{{ text }}</span></label>{% endfor %}
+            </div>
+            <button type="submit" class="gm-btn is-primary">{{ p.name }} 선수 응원하기</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
     {% if career and not p.retired_at %}{% include 'community/games/_rookie_line.html' with x=career.0 role=p.role %}{% endif %}
 
     <h2 class="rk-h2">통산 성적</h2>

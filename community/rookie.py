@@ -287,11 +287,18 @@ def _decay(p, today: date) -> dict:
     if start >= today:
         return {'days': 0, 'before': p.ovr, 'after': p.ovr, 'demoted': []}
     from . import rookie_career as C
+    from . import rookie_clock as Clock
     day = max(start, today - timedelta(days=SETTLE_WINDOW))
     stats = {k: float(p.stats.get(k, FLOOR)) for k in stat_keys(p.role)}
     lost = {k: {'upkeep': 0.0, 'rest': 0.0, 'aging': 0.0} for k in stats}     # 빠진 몫을 이유별로(화면 안내)
+    # 4시즌 개편: 사흘 넘게 쉬면 그날부터 동결(감쇠·학년·체류 시계 정지), 쉬는 동안 휴식 보너스가 쌓인다.
+    nxt = Clock.next_from()
+    freeze = max(start, p.last_active + timedelta(days=C.FREEZE_AFTER + 1), nxt) if nxt else None
     while day < today:
-        base = decay_rate((day - p.last_active).days)
+        if freeze and day >= freeze:
+            day += timedelta(days=1)
+            continue
+        base = BASE_DECAY if Clock.next_rules(day) else decay_rate((day - p.last_active).days)
         rest_rate = C.decay_for(p, base, '')                # 쉰 날 몫까지(강철 체력이면 줄어든다), 노쇠 빼고
         for k, s in stats.items():
             r = C.decay_for(p, base, k)
@@ -309,6 +316,14 @@ def _decay(p, today: date) -> dict:
     p.career = dict(p.career or {}, decay={'to': today.isoformat(), 'days': days,
                                           'by': {k: {why: round(v, 2) for why, v in d.items() if v >= 0.005}
                                                  for k, d in lost.items()}})
+    frozen = max(0, (today - freeze).days) if freeze else 0
+    if frozen:
+        # 멈춘 날만큼 학년·리그 체류 시작일을 뒤로 민다(그 시작일 뒤에 멈춘 날만)
+        for field in ('grade_since', 'league_since'):
+            since = getattr(p, field)
+            if since:
+                setattr(p, field, since + timedelta(days=max(0, (today - max(freeze, since)).days)))
+        p.career['rested'] = min(C.REST_MAX, int(p.career.get('rested', 0)) + C.REST_PER_DAY * frozen)
     demoted = []
     from . import rookie_contracts as Contracts
     import secrets
@@ -327,7 +342,8 @@ def _decay(p, today: date) -> dict:
         p.league = W.prev_league(p.league)
         p.league_since = today
         demoted.append(W.league(p.league)['name'])
-    p.save(update_fields=['stats', 'ovr', 'settled_through', 'league', 'league_since', 'career', 'updated_at'])
+    p.save(update_fields=['stats', 'ovr', 'settled_through', 'league', 'league_since', 'grade_since', 'career',
+                          'updated_at'])
     idle = (today - p.last_active).days
     if before - p.ovr >= 0.05 and idle >= 2:          # 매일의 유지비는 기록하지 않는다 — 쉬어서 빠질 때만
         _log(p, 'decay', f'감각 저하({idle - 1}일 활동 없음) — OVR {before:.1f} → {p.ovr:.1f}', day=today)
@@ -470,8 +486,10 @@ def train(user, stat: str, times: int = 1, rng=None) -> dict:
         from . import rookie_development as Development
         m = mult(stat, p.focus, C.focus_bonus(p)) * C.age_mult(p) * Story.training_mult(p) * Development.multiplier(p)
         great = tired = 0
+        rested = int((p.career or {}).get('rested', 0))
+        boosted = min(rested, times)
         for i in range(times):
-            eff = FATIGUE_EFF if done + i >= fat else 1.0
+            eff = (FATIGUE_EFF if done + i >= fat else 1.0) * (C.REST_MULT if i < boosted else 1.0)
             tired += eff < 1
             g = rng.random() < GREAT_CHANCE
             great += g
@@ -481,8 +499,11 @@ def train(user, stat: str, times: int = 1, rng=None) -> dict:
         p.tp -= cost
         p.ovr = overall(p.role, p.stats)
         p.best_ovr = max(p.best_ovr, p.ovr)
-        p.save(update_fields=['stats', 'tp', 'ovr', 'best_ovr', 'updated_at'])
-        extra = (f' · 대성공 {great}회' if great else '') + (f' · 피로 {tired}회' if tired else '')
+        if boosted:
+            p.career = dict(p.career, rested=rested - boosted)
+        p.save(update_fields=['stats', 'tp', 'ovr', 'best_ovr', 'career', 'updated_at'])
+        extra = (f' · 대성공 {great}회' if great else '') + (f' · 피로 {tired}회' if tired else '') + \
+            (f' · 휴식 보너스 {boosted}회' if boosted else '')
         _log(p, 'train', f'{label} 훈련 ×{times} — {before:.1f} → {after:.1f}{extra}', tp=-cost, day=today)
         found = (done + times > FATIGUE_AT and C.reveal(p, 'grinder', today)) | \
             (stat == p.focus and C.reveal(p, 'natural', today))
@@ -716,6 +737,23 @@ def condition(p, today: date | None = None) -> dict:
     from . import rookie_career as C
     today = today or timezone.localdate()
     idle = (today - p.last_active).days
+    rested = int((p.career or {}).get('rested', 0))
+    if C.next_rules(today):
+        # 4시즌 개편 — 쉬어도 가팔라지지 않고, 사흘 넘게 쉬면 선수 시간이 멈춘다.
+        rate = 0.0 if idle + 1 > C.FREEZE_AFTER else BASE_DECAY
+        if idle == 0:
+            state, note = 'good', '오늘 활동 완료 — 선수 시간이 흐르고 있어요.'
+        elif idle + 1 <= C.FREEZE_AFTER:
+            state, note = 'ok', f'{idle}일째 쉬는 중 — 사흘 넘게 쉬면 선수 시간이 멈추고, 쉰 만큼 휴식 보너스가 쌓여요.'
+        else:
+            state, note = 'rest', '선수 시간이 멈췄어요 — 학년·체류·감쇠가 모두 멈춘 상태예요. 돌아오면 그대로 이어져요.'
+        if rested:
+            note += f' 휴식 보너스 {rested}회(훈련 효율 ×{C.REST_MULT:g}).'
+        aging = p.age >= C.decline_start(p)
+        upkeep, over = upkeep_of(p)
+        return {'state': state, 'idle': idle, 'rate': rate, 'note': note, 'aging': aging, 'upkeep': upkeep,
+                'upkeep_over': over, 'aging_age': C.decline_start(p), 'rested': rested,
+                'body': '구속·체력' if p.role == 'pitcher' else '파워·주루'}
     rate = decay_rate(idle + 1)          # 오늘도 아무것도 안 하면 오늘 밤 빠질 비율
     if idle == 0:
         state, note = 'good', '오늘 활동 완료 — 활동 공백에 따른 추가 감각 저하를 막았어요.'
@@ -759,6 +797,7 @@ def dashboard(p) -> dict:
                     'pct': round(min(100.0, max(0.0, (p.ovr - lo) / (at - lo) * 100)), 1),
                     'ovr_ok': p.ovr >= at, 'ready': p.ovr >= at and gate['ok'], 'gate': gate,
                     'tried_today': p.test_on == timezone.localdate()}
+    from . import rookie_cheer as Cheer
     rank = ranked().filter(league=p.league, ovr__gt=p.ovr).count() + 1      # 같은 리그 안에서
     done = trained_today(p)
     fat = C.fatigue_at(p)
@@ -771,5 +810,6 @@ def dashboard(p) -> dict:
         'logs': recent_logs(p), 'cost': TRAIN_COST, 'cost5': TRAIN_COST * 5, 'daily_max': DAILY_MAX,
         'coach': S.staff(p.league, p.club, 'coding', p.role),       # 지금 소속의 코치(학교·나라·구단마다 다른 사람)
         'awaken': C.awaken_view(p), 'awaken_coach': S.staff(p.league, p.club, 'hrd', p.role),
+        'cheers': Cheer.inbox(p),
         **player_board(p),
     }

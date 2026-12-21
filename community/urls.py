@@ -127,6 +127,7 @@ urlpatterns = [
     path('rookie/awards/', rookie_views.rookie_awards, name='rookie_awards'),
     path('rookie/records/', rookie_views.rookie_records, name='rookie_records'),
     path('rookie/p/<int:pk>/', rookie_views.rookie_player, name='rookie_player'),
+    path('rookie/p/<int:pk>/cheer/', rookie_views.rookie_cheer, name='rookie_cheer'),                     # 응원(4시즌)
     path('rookie/p/<int:pk>/card/', rookie_views.rookie_card, name='rookie_card'),                        # 은퇴 카드
     path('rookie/p/<int:pk>/card.png', rookie_views.rookie_card_png, name='rookie_card_png'),
     path('rookie/p/<int:pk>/og.png', rookie_views.rookie_card_png, {'kind': 'og'}, name='rookie_card_og'),

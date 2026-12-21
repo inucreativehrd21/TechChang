@@ -58,6 +58,23 @@ def active_on(day: date) -> bool:
     return active(L.season_no(day))
 
 
+def next_from() -> date | None:
+    """4시즌 개편(학년 3일·동결·휴식 보너스, docs/rookie-season4-plan.md)을 켜는 첫날 = 시작 시즌 개막일.
+    스위치 ROOKIE_NEXT_RULES(기본 꺼짐), 시작 시즌 ROOKIE_NEXT_FROM_SEASON(기본 4) — 시즌 도중에 규칙이 바뀌지 않게."""
+    if _flag('ROOKIE_NEXT_RULES', 'false').lower() not in ('true', '1'):
+        return None
+    try:
+        n = max(1, int(_flag('ROOKIE_NEXT_FROM_SEASON', '4')))
+    except ValueError:
+        n = 4
+    return L.season_bounds(n)[0]
+
+
+def next_rules(day: date | None = None) -> bool:
+    start = next_from()
+    return start is not None and (day or timezone.localdate()) >= start
+
+
 def split_season(season: int) -> bool:
     """그 시즌을 전·후기 리그로 치르나 — 시즌 도중에 대진이 바뀌지 않게 시작 시즌부터만."""
     return _flag('ROOKIE_FULL_HALVES', 'false').lower() in ('true', '1') and season >= from_season()

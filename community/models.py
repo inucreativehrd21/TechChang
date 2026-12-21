@@ -1208,12 +1208,28 @@ class RookiePlayer(models.Model):
         return label(self)
 
 
+class RookieCheer(models.Model):
+    """정식 판 응원(4시즌 개편, community/rookie_cheer.py) — 정해진 문구만 고른다.
+    보낸 선수·받은 선수가 지워지면 함께 지워진다(탈퇴 때 RookiePlayer 를 지우므로 따로 파기할 것이 없다)."""
+    from_player = models.ForeignKey('RookiePlayer', on_delete=models.CASCADE, related_name='cheers_sent')
+    to_player = models.ForeignKey('RookiePlayer', on_delete=models.CASCADE, related_name='cheers_got')
+    phrase = models.PositiveSmallIntegerField()
+    day = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = '야구선수 키우기 응원'
+        verbose_name_plural = '야구선수 키우기 응원'
+        constraints = [models.UniqueConstraint(fields=['from_player', 'to_player', 'day'], name='rk_cheer_once_a_day')]
+        indexes = [models.Index(fields=['to_player', 'day'])]
+
+
 class RookieLog(models.Model):
     """선수 기록 — TP 획득(일일 한도·중복 지급 방지 근거), 훈련, 감쇠, 승격·강등."""
     KIND_CHOICES = [('start', '입단'), ('earn', '획득'), ('train', '훈련'), ('decay', '감쇠'),
                     ('test', '승격 심사'), ('promote', '승격'), ('demote', '강등'), ('award', '수상'),
                     ('role', '타순·보직'), ('career', '진로'), ('mile', '이정표'), ('retire', '은퇴'),
-                    ('trait', '특성')]
+                    ('trait', '특성'), ('cheer', '받은 응원')]
 
     player = models.ForeignKey(RookiePlayer, on_delete=models.CASCADE, related_name='logs')
     kind = models.CharField(max_length=8, choices=KIND_CHOICES)
