@@ -7,12 +7,13 @@ import {valueNoise} from './pc/engine/core/rng.js'
 import {createFrame,clearFrame,createFx,composite} from './fx/core/index.js'
 import * as arrow from './fx/fx/projectiles/arrow.js'
 import * as spark from './fx/fx/impacts/hit-spark.js'
-import {hitStart,signature,flourish,choreography as plan} from './skill-show.js?v=1'
-import {sheetFor,weaponHit,prepareSheets,pixelStrike} from './pixel-stage.js?v=1'
+import {hitStart,signature,choreography as plan} from './skill-show.js?v=1'
+import {weaponHit,prepareSheets,pixelStrike} from './pixel-stage.js?v=2'
+import {warFx,pick,seal} from './war-fx.js?v=1'
 export {position} from './skill-show.js?v=1'
 export function choreography(battle){
  const tracks=plan(battle)
- prepareSheets(battle,tracks)
+ prepareSheets(battle)
  return tracks
 }
 const W=384
@@ -400,11 +401,10 @@ export function show(host,a,G,n,phase,sound){
   if(special&&h.t>0&&h.t<1){
    const style=signature(h.pattern,h.skill||h.effect)
    const center=i=>[pos(a,i)[0],pos(a,i)[1]-19*fieldScale]
-   const [tx,ty]=center(h.dst)
-   const key=sheetFor(style)
-   const loaded=pixelStrike(ctx,key,tx,key==='ground-slam'?pos(a,h.dst)[1]:ty,h.src>=3,h.t*2-1,fieldScale*(h.skill?1:.76))
-   if(!loaded)flourish(ctx,style,center(h.src),[tx,ty],h.t,fieldScale)
-   if(h.skill)skillFx(h,pos(a,h.src),pos(a,h.dst),loaded)
+   const g=G[a.ids[h.src]],size=fieldScale*(h.skill?1:.76)
+   // 지원은 받는 부대 앞(적 쪽)에 세운다.
+   warFx(ctx,style,g,center(h.src),center(h.dst),h.t,size,{dir:h.aid?(h.dst<3?1:-1):undefined,ground:19*fieldScale})
+   if(h.skill)skillFx(h,pos(a,h.src),pos(a,h.dst),pick(style,g).seal)
    const cue=h.src+':'+(h.skill||h.effect)
    if((h.skill||h.duelShot)&&sound&&h.t>=.5&&!impacts.has(cue)){
     impacts.add(cue);strikeSound(style)
@@ -457,39 +457,24 @@ export function show(host,a,G,n,phase,sound){
  }
  present(flash)
 }
-function skillFx(hit,[x,y],[u,v],loaded){
- const p=hit.t,k=hit.pattern,sign=hit.src<3?1:-1
+function skillFx(hit,[x,y],[u,v],mark){
+ const p=hit.t,sign=hit.src<3?1:-1
  const q=Math.min(1,p*2),wave=sin(Math.PI*p)
  ctx.save()
  ctx.globalAlpha=Math.min(1,wave*3)
  const dot=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(round(x),round(y),round(w),round(h))}
- if(k==='비도'){
-  for(let n=-1;n<=1;n++){
-   const a=Math.min(1,Math.max(0,(p-.12*(n+1))*2))
-   const dx=x+(u-x)*a,dy=y-18+(v-y)*a-(18+n*10)*sin(a*Math.PI)
-   dot(dx-sign*7,dy,sign*7,2,'#a6f4ec');dot(dx-sign*2,dy-1,sign*4,3,'#fff6d5')
-  }
- }else if(!loaded&&(k==='화공'||k==='연소'||k==='고육'||k==='역화')){
-  for(let n=0;n<22;n++){
-   const dx=u-24+(n*17)%49,dy=v-5-((p*40+n*7)%28)
-   dot(dx,dy,3,7,'#e84c1d');dot(dx,dy+3,2,4,'#ffe27b')
-  }
- }else if(hit.aid){
-  if(k==='목우'){
-   const dx=x+(u-x)*q,dy=y+(v-y)*q
-   dot(dx-9,dy-12,18,9,'#b67e39');dot(dx+sign*7,dy-16,6,8,'#e7b967')
-   for(const n of [-6,5])dot(dx+n,dy-5,4,5,'#553421')
-  }
-  if(!loaded)for(let n=-2;n<=2;n++){
-   const height=(38-Math.abs(n)*5)*q
-   dot(u+n*8-4,v-height,7,height,'#216b84');dot(u+n*8-4,v-height,7,3,'#ffe7a4')
-  }
+ if(hit.aid&&hit.pattern==='목우'){
+  const dx=x+(u-x)*q,dy=y+(v-y)*q
+  dot(dx-9,dy-12,18,9,'#b67e39');dot(dx+sign*7,dy-16,6,8,'#e7b967')
+  for(const n of [-6,5])dot(dx+n,dy-5,4,5,'#553421')
  }
  ctx.font='bold 11px sans-serif';ctx.textAlign='center'
- const tx=Math.max(52,Math.min(W-52,x)),ty=Math.max(15,y-50)
+ const half=ctx.measureText(hit.skill).width/2
+ const tx=Math.max(half+24,Math.min(W-half-4,x)),ty=Math.max(17,y-50)
  ctx.lineWidth=3;ctx.strokeStyle='#111829';ctx.strokeText(hit.skill,tx,ty)
  ctx.fillStyle='#ffe6a0';ctx.fillText(hit.skill,tx,ty)
  ctx.restore()
+ seal(ctx,mark,tx-half-21,ty-13,p)
 }
 // Original tapered brush numerals, in a 10 × 14 em. Paint the outline
 // beneath the whole run so adjacent strokes share a single dark contour.
@@ -507,12 +492,14 @@ const numerals={
  '-':'M0 7L9 5L8 8L1 10Z',',':'M1 11L5 10L4 14L0 17Z'
 }
 const glyphs=Object.fromEntries(Object.entries(numerals).map(([k,d])=>[k,new Path2D(d)]))
+const lossSize=.62
 function brushLoss(label,x,y,blocked){
- const width=Array.from(label,ch=>ch===','?6:11).reduce((a,b)=>a+b,0)
+ const width=Array.from(label,ch=>ch===','?6:11).reduce((a,b)=>a+b,0)*lossSize
  const margin=width/2+3
  ctx.save()
- ctx.translate(round(Math.max(margin,Math.min(W-margin,x))-width/2),y-14)
- ctx.lineWidth=2.7;ctx.lineJoin='round';ctx.strokeStyle='#231524'
+ ctx.translate(round(Math.max(margin,Math.min(W-margin,x))-width/2),y-14*lossSize)
+ ctx.scale(lossSize,lossSize)
+ ctx.lineWidth=3.4;ctx.lineJoin='round';ctx.strokeStyle='#231524'
  ctx.fillStyle=blocked?'#baffff':'#fff1a5'
  for(const outline of [true,false]){
   ctx.save()
@@ -745,8 +732,9 @@ export function duel(host,a,G,phase,sound,cues=[]){
   const rider=s=>[pack[s][0],82]
   const target=cue.defense?rider(cue.side):cue.at<1000?rider(1-cue.side):[W/2,contact]
   const incoming=cue.defense?1-cue.side:cue.side
-  const loaded=pixelStrike(ctx,sheetFor(cue.style),...target,incoming===1,t*2-1,1.25)
-  if(!loaded||['봉황술','옥룡참','강시대법'].includes(cue.style.key))flourish(ctx,cue.style,rider(cue.side),target,t,1.18)
+  const g=G[a.ids[cue.slot]]
+  warFx(ctx,cue.style,g,rider(cue.side),target,t,1.1,{dir:incoming===1?-1:1,ground:160-target[1]})
+  seal(ctx,pick(cue.style,g).seal,rider(cue.side)[0]-8,12,t)
   if(sound&&t>=.5&&!impacts.has(cue)){
    impacts.add(cue);strikeSound(cue.style)
   }

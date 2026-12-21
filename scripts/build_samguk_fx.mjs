@@ -16,31 +16,14 @@ const out='static/samguk/rpg/fx/sheets'
 mkdirSync(out,{recursive:true})
 // Source module, impact (seconds), end, contact offset relative to effect origin, scale.
 // Only the effect is rendered. Officers, horses and backgrounds belong to the battle renderer.
+// Skill effects are drawn by static/samguk/rpg/war-fx.js. These sheets cover weapon hits, parries and the fall.
 const presets=[
- ['melee/heavy-cleave',.335,1.24,35,-8,1.04],
- ['melee/heavy-cleave',.335,1.24,35,-8,1.15,'jade-cleave',
-  {palette:['#08163a','#073957','#075464','#01867a','#0bd4bd','#70fbe5','#cefaff','#ffffff']}],
- ['melee/double-slash',.07,.59,45,-23,1.08],
- ['melee/dagger-flurry',.11,.7,42,-23,1.1],
  ['melee/thrust',.07,.5,73,-21,.87],
  ['melee/sword-slash',.06,.52,39,-24,1],
  ['impacts/shield-block',0,.88,6,-22,1.24],
  ['impacts/parry',0,.64,0,-30,.78],
  ['impacts/blunt-hit',0,.57,0,-22,.74],
- ['impacts/crit-hit',0,.66,0,-26,.8],
  ['impacts/heavy-landing',0,.94,0,0,.72],
- ['impacts/ground-slam',0,1.25,0,0,.53],
- ['holy/divine-shield',.79,2.18,0,-22,1.12],
- ['holy/heal',.72,1.78,0,-21,1.16],
- ['holy/resurrection',2.32,4.15,0,-24,1.05],
- ['shadow/hex-sigil',2.53,3.94,0,-50,.92],
- ['shadow/dark-explosion',1.84,3.15,0,-54,.59],
- ['lightning/lightning-strike',.765,1.85,0,-16,.68],
- ['fire/flame-pillar',.69,2.84,0,-27,.6],
- ['water/wave-crash',1.21,2.58,0,-22,.66],
- ['arcane/star-fall',1,2.38,0,-22,.72],
- ['lightning/zap-hit',.05,.73,0,0,.79],
- ['holy/feather-burst',.1,1.62,0,0,.86],
 ]
 const index={}
 for(const [path,hit,end,dx,dy,scale,key=path.split('/')[1],options] of presets){

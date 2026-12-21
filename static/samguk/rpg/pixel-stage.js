@@ -1,25 +1,5 @@
 import {sheets} from './fx/sheets/index.js?v=1'
-import {signature} from './skill-show.js?v=1'
-
-const families={
- edge:'sword-slash',cross:'double-slash',guard:'divine-shield',bloom:'heal',
- bolt:'lightning-strike',flame:'flame-pillar',rain:'star-fall',seal:'hex-sigil',
- tide:'wave-crash',rush:'thrust'
-}
-const special={
- 혼전참:'heavy-cleave',일격참:'crit-hit',기원궁:'star-fall',쌍두혈:'double-slash',
- 유성전:'lightning-strike',경기공:'divine-shield',방호술:'shield-block',폐월참:'hex-sigil',
- 비도선격:'dagger-flurry',봉황술:'feather-burst',옥룡참:'sword-slash',쾌연환:'double-slash',
- 강시대법:'resurrection',결정타:'crit-hit',
- 참격:'jade-cleave',무쌍:'heavy-cleave',결전:'crit-hit',대표격:'crit-hit',배수:'crit-hit',
- 포효:'ground-slam',공성:'ground-slam',파진:'ground-slam',함진:'ground-slam',
- 이간:'hex-sigil',강탈:'dark-explosion',매복타:'dark-explosion',함정:'dark-explosion',
- 비도:'dagger-flurry',후열침투:'dagger-flurry',잠입:'dagger-flurry',
- 관통:'thrust',단병:'thrust',저격:'thrust',마비산:'zap-hit',파편:'zap-hit',
- 구출:'feather-burst',정화타:'feather-burst',신탁:'feather-burst',동맹:'divine-shield',
- 북벌:'heavy-cleave',정복:'heavy-cleave',분전:'sword-slash'
-}
-export const sheetFor=style=>special[style.key]||families[style.type]
+// 기술 연출은 war-fx.js 가 그린다. PixelFX 시트는 평타·막기·일기토 합·낙마 먼지에만 쓴다.
 export function weaponHit(h,role){
  if(h.block||h.parry||h.damage===0)return 'shield-block'
  if(h.retaliation)return 'parry'
@@ -28,17 +8,14 @@ export function weaponHit(h,role){
 
 // Hold only the sheets for this battle. A failed image never blocks the replay.
 const images=new Map()
-export function prepareSheets(battle,tracks){
+export function prepareSheets(battle){
  const needed=new Set()
  if(battle.duel){
   needed.add('parry')
   if(battle.duel.winner!==null)needed.add('heavy-landing')
-  for(const cue of tracks[-1]?.cues||[])needed.add(sheetFor(cue.style))
  }
- for(const f of battle.frames)for(const h of f.hits||[]){
-  if(h.skill||h.pattern&&h.effect||h.duelShot)needed.add(sheetFor(signature(h.pattern,h.skill||h.effect)))
-  else if(!h.effect&&!h.aid)needed.add(weaponHit(h,battle.roles[h.src]))
- }
+ for(const f of battle.frames)for(const h of f.hits||[])
+  if(!h.skill&&!h.effect&&!h.aid&&!h.duelShot)needed.add(weaponHit(h,battle.roles[h.src]))
  for(const [key,img] of images)if(!needed.has(key)||(img.complete&&!img.naturalWidth))images.delete(key)
  for(const key of needed)if(!images.has(key)&&sheets[key]){
   const img=new Image()
