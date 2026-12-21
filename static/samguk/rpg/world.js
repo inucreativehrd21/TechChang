@@ -325,7 +325,7 @@ export function createWorld({soundEnabled,unlockAudio,account,app,pop,d,G,T,v8,v
   return send(mode,v,()=>{showMap(me());toast('수비대를 등록했어요.')})
  }
  async function duel(result){
-  const {showdown}=await import('./showdown.js?v=3')
+  const {showdown}=await import('./showdown.js?v=4')
   showdown(app.closest('#campaign-root'),result,{G,sound:soundEnabled(),rankWar:arenaData.rankWar,onClose:()=>send('arena',{},arena)})
  }
  const md=s=>+s.slice(5,7)+'월 '+(+s.slice(8))+'일'

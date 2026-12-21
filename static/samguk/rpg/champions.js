@@ -1,3 +1,4 @@
+import {men} from './men.js?v=1'
 // 512px cells. Saddle masks keep the coat and remove the standing weapon.
 // Each grip is in the source cell, so the animated weapon pivots at the palm.
 const designs={
@@ -40,14 +41,43 @@ function tile(code,mounted){
  return c
 }
 
+// Only decode the current formation and recent opponents. Keep the original
+// six-person sheet for its hand-cut poses. A failed request uses the old art.
+const loaded=new Map(), pending=new Map(), failed=new Set()
+export function prepareOfficer(code){
+ if(!Object.hasOwn(men,code)||failed.has(code))return null
+ if(loaded.has(code))return null
+ if(pending.has(code))return pending.get(code)
+ const image=new Image()
+ const request=new Promise(resolve=>{
+  image.onload=()=>{
+   pending.delete(code)
+   if(loaded.size>=24)loaded.delete(loaded.keys().next().value)
+   loaded.set(code,image)
+   resolve(true)
+  }
+  image.onerror=()=>{pending.delete(code);failed.add(code);resolve(false)}
+ })
+ pending.set(code,request)
+ image.src=new URL('./men/'+code+'.webp?v=1',import.meta.url).href
+ return request
+}
+
+export function illustration(code){
+ if(loaded.has(code))return loaded.get(code)
+
+ return ready&&Object.hasOwn(designs,code)?tile(code,false):null
+}
+
 export function champion(c,code,enemy){
- if(!ready||!Object.hasOwn(designs,code))return false
+ const source=illustration(code)
+ if(!source)return false
  c.save()
  c.setTransform(enemy?-1:1,0,0,1,102,144)
  c.fillStyle='#29182e50';c.beginPath();c.ellipse(0,-3,45,6,0,0,Math.PI*2);c.fill()
  c.imageSmoothingEnabled=true
  c.imageSmoothingQuality='high'
- c.drawImage(tile(code,false),-75,-146,150,150)
+ c.drawImage(source,-75,-146,150,150)
  c.restore()
  return true
 }

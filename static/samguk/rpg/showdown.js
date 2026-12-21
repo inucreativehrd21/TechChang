@@ -1,8 +1,9 @@
-import {ride,sample,silence} from './arena.js?v=36'
+import {ride,sample,silence,prepareOfficer} from './arena.js?v=37'
 // 대장전 연출. 서버가 정한 일기토 기록(합·타격·피해)을 격투 게임처럼 체력바로 재생만 해요.
 const ORDER=['선봉','중견','대장']
 
 export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
+ const assets=Promise.all(battle.bouts.flatMap(b=>b.codes.map(prepareOfficer)))
  const flip=!!battle.defending
  const view=s=>flip?1-s:s
  let fast=false,closing=false
@@ -88,20 +89,21 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
    hp[t]-=cut;bar(t);pop(t,'-'+cut)
    await wait(500)
   }
+  let variant=0
   for(const e of b.exchanges){
    say(e.title+(e.strikes.some(h=>h.tags.length)?' · '+e.strikes.flatMap(h=>h.tags).join(' · '):''))
    for(const h of e.strikes){
     const a=view(h.src),t=1-a
     playSound('sweep')
-    move(a,.18,{guard:!h.damage,heavy:h.damage>=45})
-    await wait(180)
+    move(a,.34,{variant:variant++,guard:!h.damage,heavy:h.damage>=45})
+    await wait(340)
     playSound(!h.damage?'clash0':h.damage>=45?'impact2':'clash1')
     hp[t]=Math.max(0,hp[t]-h.damage)
     bar(t)
     pop(t,h.damage?'-'+h.damage:'막음',h.damage>=45?'dmg big':'dmg')
     if(h.tags.length)pop(a,h.tags.join(' · '),'skill')
     if(h.damage>=45&&!fast&&!reduced){box.classList.add('quake');setTimeout(()=>box.classList.remove('quake'),300)}
-    await wait(h.fall?500:420)
+    await wait(h.fall?590:510)
    }
    const health=flip?[...e.health].reverse():e.health
    for(const i of [0,1]){hp[i]=health[i];bar(i)}
@@ -145,4 +147,5 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
  })
  box.querySelector('[data-sd=skip]').focus()
  play()
+ if(reduced)assets.then(()=>{if(!closing&&pair)draw()})
 }
