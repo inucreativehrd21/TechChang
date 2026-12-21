@@ -118,3 +118,18 @@
 .sr dialog .game-return { color: var(--a); margin-top: 10px; }
 .sr dialog :is(.stage-line,.officer-filters button,.chapter-rail button):enabled:hover,
 .sr dialog:has(.help-entry) button:hover { background-color: #f2ecdf; filter: none; }
+
+/* 신규 군주 환영 보상 — 영지 오른쪽 가장자리의 작은 선물 아이콘과 7일 팝업 */
+.sr .village .welcome-gift { position: absolute; z-index: 6; right: var(--edge); top: 50%; translate: 0 -50%; display: grid; justify-items: center; gap: 2px; width: 58px; min-height: 58px; padding: 6px 4px; border-radius: 14px; }
+.sr .village .welcome-gift svg { width: 26px; height: 26px; fill: none; stroke: #ffdd84; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.sr .village .welcome-gift small { font-size: 10px; line-height: 1.1; }
+.sr .village .welcome-gift.ready::after { content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #ff5a4f; box-shadow: 0 0 0 2px #282439; }
+@media (prefers-reduced-motion: no-preference) { .sr .village .welcome-gift.ready svg { animation: welcome-nudge 2.4s ease-in-out infinite; } }
+@keyframes welcome-nudge { 0%, 80%, 100% { rotate: 0deg; } 86% { rotate: -10deg; } 92% { rotate: 8deg; } }
+.sr dialog.welcome .welcome-days { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 0; margin: 12px 0; }
+.sr dialog.welcome .welcome-days li { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 8px 2px; border: 1px solid #e3d6bd; border-radius: 10px; background: #fbf7ef; font-size: 12px; }
+.sr dialog.welcome .welcome-days li b { font-size: 11px; word-break: keep-all; }
+.sr dialog.welcome .welcome-days li:last-child { background: #fff1cc; border-color: #e9b949; }
+.sr dialog.welcome .welcome-days li.done { opacity: .55; }
+.sr dialog.welcome .welcome-days li.next { border: 2px solid var(--a); }
+@media (max-width: 560px) { .sr dialog.welcome .welcome-days { grid-template-columns: repeat(4, 1fr); } }

@@ -1,6 +1,7 @@
 """Account isolation and command validation against an isolated Django test DB."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+import os
+from datetime import datetime, timedelta
 from threading import Barrier
 from unittest.mock import patch
 
@@ -187,6 +188,67 @@ class CampaignTests(TestCase):
         self.post('fight', 2, status=400)
         self.assertEqual(self.post('draw', 2)['result']['code'],'guanyu')
         self.assertEqual(self.post()['state']['count'],0)
+
+    def test_scroll_hero_and_grant(self):
+        self.post()
+        self.post('draw', 0, 'scroll', 400)
+        self.post('hero', 0, status=400)
+        self.assertTrue(campaign.grant(self.staff, scrolls=1, heroes=1, reason='test'))
+        self.assertFalse(campaign.grant(self.other, scrolls=1))
+        self.post('draw', 0, 'scroll', 409)
+        s = self.post('draw', 1, 'scroll')['state']
+        self.assertEqual((s['scrolls'], s['points'], s['owned'][-1]), (0, 0, 'luzhi'))
+        self.post('draw', 2, 'gold', 400)
+        hero = self.post('hero', 2)
+        self.assertGreaterEqual(campaign.OFFICERS[hero['result']['code']]['tier'], 3)
+        self.assertFalse(hero['result']['dup'])
+        self.assertEqual(hero['state']['heroes'], 0)
+        row = SamgukCampaign.objects.get(user=self.staff)
+        self.assertEqual(list(row.entries.values_list('action', flat=True).order_by('revision')),
+                         ['grant', 'draw', 'hero'])
+        row.state['owned'] += [k for k in campaign.POOL[3]+campaign.POOL[4] if k not in row.state['owned']]
+        row.state['heroes'] = 1
+        row.save()
+        self.post('hero', 3, status=400)
+        self.assertEqual(SamgukCampaign.objects.get(user=self.staff).state['heroes'], 1)
+        only = campaign.POOL[3][0]
+        for _ in range(20):
+            self.assertEqual(campaign.hero_pick({'owned': campaign.POOL[3][1:]+campaign.POOL[4]}), only)
+
+    def test_grant_command(self):
+        from django.core.management import call_command
+        self.post()
+        call_command('samguk_grant', '--scrolls', '2', '--all', '--reason', 'x', '--dry-run', stdout=open(os.devnull, 'w'))
+        self.assertEqual(SamgukCampaign.objects.get().state['scrolls'], 0)
+        call_command('samguk_grant', '--heroes', '1', '--user', 'campaignstaff', '--reason', 'x', stdout=open(os.devnull, 'w'))
+        self.assertEqual(SamgukCampaign.objects.get().state['heroes'], 1)
+
+    def test_welcome_reward(self):
+        def at(day, hour=0, minute=0):
+            return patch('django.utils.timezone.now', return_value=timezone.make_aware(datetime(2026, 12, day, hour, minute)))
+        with at(22, 23, 50):
+            self.assertEqual(self.post()['state']['welcome'], {'claimed': 0, 'last': None})
+            self.assertEqual(self.post('welcome', 0)['state']['scrolls'], 5)
+            self.post('welcome', 1, status=400)
+        with at(23, 0, 1):
+            self.post('welcome', 1)
+        rev = 2
+        for day in (28, 29, 30, 31):        # 며칠 비워도 이어서 받아요
+            with at(day, 9):
+                self.post('welcome', rev)
+                rev += 1
+        with at(31, 23, 59):
+            self.post('welcome', rev, status=400)
+        with patch('django.utils.timezone.now', return_value=timezone.make_aware(datetime(2027, 1, 1))):
+            s = self.post('welcome', rev)['state']
+            self.assertEqual((s['welcome']['claimed'], s['scrolls'], s['heroes']), (7, 30, 1))
+            self.post('welcome', rev + 1, status=400)
+        campaign.execute(self.other, {'op': 'sync'})
+        row = SamgukCampaign.objects.get(user=self.other)
+        del row.state['welcome']                     # 이벤트 전에 시작한 계정
+        row.save()
+        with self.assertRaises(samguk.GameError):
+            campaign.execute(self.other, dict(op='welcome', revision=0, plan=self.plan))
 
     def test_production(self):
         estate = campaign.fresh(self.staff, 0)['estate']

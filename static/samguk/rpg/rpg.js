@@ -425,6 +425,7 @@ function villageHud(){
  return `<section class="game village ${movePlot>=0?'choosing-plot':''}">
  ${d.display&&d.owned.includes(d.display)?btn('catalog',image(d.display)+'<small class="visually-hidden">영지 대표 '+G[d.display].name+' · 도감 열기</small><span>'+G[d.display].name+'<small>'+['','의병','명장','영웅','전설'][G[d.display].tier]+' · 영지 대표</small></span>','','standard glass grade'+G[d.display].tier):''}
  <canvas class="village-map" aria-label="개인 영지"></canvas>
+ ${welcomeOpen()?btn('welcome','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 8 7M12 7c2-4 6-3 4 0"/></svg><small>환영 보상'+(welcomeReady()?'<i class="visually-hidden"> · 오늘 받을 수 있어요</i>':'')+'</small>','','glass welcome-gift'+(welcomeReady()?' ready':'')):''}
  <div class="top">
  ${btn('profiles','<small>'+eco.settlements[e.level[4]-1]+' · '+e.level[4]+'단계</small><strong>'+(account?.fort?.()?.name||homeNames[profile])+' ﹀</strong>','','glass title')}
  <div class="quick">${btn('site','군량 <b data-grain>'+e.grain+'</b>',3,'glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div></div>
@@ -732,11 +733,13 @@ function inn(){
  const guaranteed=d.first||d.count>=29,who=d.first?'luzhi':d.target
  const recruit=d.points>=100,bonus=ui.activityBonus(account,d)
  const activity=bonus?'활동 보상 '+bonus+'점 받으러 가기':'활동 보상 확인'
- modal('객잔',`<div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name}</strong><span>${guaranteed?'100점으로 바로 만날 수 있어요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span></div></div>
+ modal('객잔',`<div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name}</strong><span>${guaranteed?'100점이나 현인초빙서 1장으로 바로 만나요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span></div></div>
  ${account?btn('requests','열전 의뢰 · 외전과 기연','','wide soft'):''}
  ${cardCount()>0?btn('cardPicker','전역 보상 · 돌파 카드 선택 '+cardCount()+'장','','wide primary'):''}
  <div class="recruit-grid"><div><h3>영입점 ${d.points}점 <small>· ${recruit?Math.floor(d.points/100)+'회 가능':(100-d.points)+'점 부족'}</small></h3>
  ${btn(recruit?'draw':'earn',recruit?'100점으로 한 명 영입':activity,'','primary wide')}
+ ${d.scrolls?btn('draw','현인초빙서로 한 명 영입 <small>'+d.scrolls+'장 보유</small>','scroll','primary wide'):''}
+ ${d.heroes?btn('hero','영웅패 사용 <small>'+d.heroes+'개 · 미보유 3성 이상 확정</small>','','primary wide'):''}
  ${!recruit&&!d.level?btn('stage','1-1 첫 승리로 100점 받기',0,'wide soft'):recruit?btn('earn',activity,'','wide soft'):''}
  <p class="sub">${d.first?'첫 영입은 노식으로 확정돼요. 지정 영입 횟수에는 포함되지 않아요.':guaranteed?'이번에는 지정 장수를 확정 영입해요.':'1성 50%　2성 35%　3성 12%　4성 3%'}</p>
  ${btn('rates','장수별 확률 보기','','wide soft')}
@@ -750,6 +753,20 @@ function inn(){
  ${d.stamps>=5?btn('exchange','교환할 장수 선택','','wide soft'):'<progress aria-label="교환 도장" value="'+d.stamps+'" max="5"></progress>'}
  <h3>최근 영입</h3>${d.history.map(k=>btn('detail',card(k),k,'person')).join('')||'<p class="sub">영입한 장수를 여기서 바로 편성할 수 있어요.</p>'}</div></div>`)
  pop.classList.add('tavern')
+}
+// 환영 보상: 서버가 자정(한국 시각) 기준으로 판정하고, 화면은 같은 기준으로 표시만 해요.
+const kstDay=()=>new Date(clock()+9*3600000).toISOString().slice(0,10)
+const welcomeOpen=()=>account&&d.welcome&&d.welcome.claimed<7
+const welcomeReady=()=>welcomeOpen()&&(d.welcome.last||'')<kstDay()
+function welcomePanel(){
+ const w=d.welcome,ready=welcomeReady()
+ modal('신규 군주 환영 보상','<p class="sub">하루 한 번, 모두 일곱 번 받아요. 받은 다음 날 0시에 다음 보상이 열리고, 며칠 쉬어도 이어서 받을 수 있어요.</p><ol class="welcome-days">'+
+  Array.from({length:7},(_,i)=>'<li class="'+(i<w.claimed?'done':i===w.claimed&&ready?'next':'')+'"><small>'+(i+1)+'일차</small><b>'+(i<6?'현인초빙서 5장':'영웅패 1개')+'</b><span>'+
+   (i<w.claimed?'받음':i===w.claimed?(ready?'오늘 받기':'내일 0시'):'')+'</span></li>').join('')+'</ol>'+
+  '<p class="tip">현인초빙서 1장은 영입점 100점 대신 한 번 영입해요. 영웅패는 아직 없는 3성 이상 장수를 확정으로 데려와요.</p>'+
+  (ready?btn('welcomeClaim',(w.claimed+1)+'일차 보상 받기','','primary wide'):'<p class="sub">오늘 보상을 받았어요. 다음 보상은 내일 0시에 열려요.</p>')+
+  btn('tab','객잔으로','객잔','wide soft'))
+ pop.classList.add('welcome')
 }
 function rates(){
  const details=[4,3,2,1].map(rank=>{
@@ -889,7 +906,11 @@ async function submit(op,value,destination){
    else if(op==='card'){detail(value);toast(G[value].name+' 돌파 카드 +1장')}
    else if(op==='breakthrough'){detail(value,managed);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
    else if(op==='cast'||op==='skill')command()
-   else if(op==='draw'||op==='redeem')reveal(result.code,result.dup)
+   else if(op==='draw'||op==='redeem'||op==='hero')reveal(result.code,result.dup)
+   else if(op==='welcome'){
+    if(d.welcome.claimed<7){welcomePanel();toast(result.day+'일차 · 현인초빙서 '+result.scrolls+'장을 받았어요.')}
+    else{pop.close();toast('환영 보상을 모두 받았어요. 영웅패는 객잔에서 써요.')}
+   }
    else if(op==='bond')book.relations()
    else if(op==='appoint')buildingPanel(4)
    else if(op==='showcase')pop.close()
@@ -1238,7 +1259,10 @@ document.addEventListener('click',e=>{
  }
  if(account){
   if(a==='claim'||(a==='upgrade'&&d.estate.grain>=eco.cost(d.estate,i)))return submit(a,i)
-  if(a==='draw'||a==='harvest')return submit(a)
+  if(a==='draw')return submit(a,v||undefined)
+  if(a==='harvest'||a==='hero')return submit(a)
+  if(a==='welcome')return welcomePanel()
+  if(a==='welcomeClaim')return submit('welcome')
   if(a==='redeem')return submit(a,v)
   if(a==='earn')return submit('sync')
   if(a==='profile')return

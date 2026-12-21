@@ -44,6 +44,9 @@ def fight(*args, **kwargs):
     return simulate(*args, engine=engine(), **kwargs)
 
 
+WELCOME_DAYS = 7          # 1~6일차 현인초빙서, 7일차 영웅패
+WELCOME_SCROLLS = 5
+
 KINDS = ('창병', '방패병', '궁병')
 CREDITS = (('checkin', 1, 60), ('column', 1, 40), ('column', 2, 40), ('comment', 1, 20))
 POOL = {t: [k for k, g in OFFICERS.items() if not g.get('hidden') and g['tier'] == t] for t in range(1, 5)}
@@ -74,6 +77,7 @@ def fresh(user, now):
     return dict(team=START.copy(), owned=list(roster), seen=seen, recruits=roster, scenes=[],
                 level=0, stage=0, pos=[0, 2, 4], aim=[-1]*3, t=2, captain=None,
                 points=0, logs=[], first=True, count=0, target='guanyu', stamps=0, history=[], boss=None,
+                scrolls=0, heroes=0, welcome=dict(claimed=0, last=None),  # 환영 보상은 새로 시작한 계정만
                 estate=dict(level=[1]*5, stock=[36, 36, 36, 30], clock=[now]*4, grain=120, plots=list(range(5))))
 
 
@@ -126,14 +130,34 @@ def breakthrough(s, code):
     return dict(code=code, level=level+1, spent=cost)
 
 
-def obtain(s, ticket):
+def hero_pick(s):
+    """영웅패: 보유하지 않은 3·4성 중 한 명. 객잔 확률 3성 12 : 4성 3 을 그대로 80 : 20 으로 나눠요."""
+    first = 4 if secrets.randbelow(5) == 0 else 3
+    for tier in (first, 7 - first):
+        pool = [k for k in POOL[tier] if k not in s['owned']]
+        if pool:
+            return secrets.choice(pool)
+    raise samguk.GameError('보유하지 않은 3성 이상 장수가 없어요. 영웅패는 그대로 남아요.')
+
+
+def obtain(s, ticket, item=None):
     if ticket is not None:
         require(ticket in POOL[1]+POOL[2] and ticket not in s['owned'] and s['stamps'] >= 5)
         s['stamps'] -= 5
         code = ticket
+    elif item == 'hero':
+        require(s.get('heroes', 0) >= 1)
+        code = hero_pick(s)
+        s['heroes'] -= 1
+        if code == s['target']:
+            s['count'] = 0
     else:
-        require(s['points'] >= 100)
-        s['points'] -= 100
+        if item == 'scroll':
+            require(s.get('scrolls', 0) >= 1)
+            s['scrolls'] -= 1
+        else:
+            require(s['points'] >= 100)
+            s['points'] -= 100
         if s['first']:
             code = 'luzhi'
             s['first'] = False
@@ -152,6 +176,36 @@ def obtain(s, ticket):
     s['recruits'][code] = s['recruits'].get(code, int(dup))+1
     s['history'] = [code, *s['history'][:19]]
     return dict(code=code, dup=dup)
+
+
+def welcome(s):
+    """하루 한 번(자정 기준), 일곱 번까지. 며칠 비워도 남은 보상은 그대로 이어져요."""
+    w = s.get('welcome')
+    today = timezone.localdate().isoformat()
+    require(w is not None and w['claimed'] < WELCOME_DAYS and (w['last'] or '') < today)
+    w['claimed'] += 1
+    w['last'] = today
+    if w['claimed'] == WELCOME_DAYS:
+        s['heroes'] = s.get('heroes', 0) + 1
+        return dict(day=w['claimed'], heroes=1)
+    s['scrolls'] = s.get('scrolls', 0) + WELCOME_SCROLLS
+    return dict(day=w['claimed'], scrolls=WELCOME_SCROLLS)
+
+
+@transaction.atomic
+def grant(user, scrolls=0, heroes=0, reason=''):
+    """운영 이벤트 지급. 캠페인을 시작하지 않은 계정은 건너뛰어요(False)."""
+    row = SamgukCampaign.objects.select_for_update().filter(user=user).first()
+    if row is None:
+        return False
+    s = row.state
+    s['scrolls'] = s.get('scrolls', 0) + scrolls
+    s['heroes'] = s.get('heroes', 0) + heroes
+    row.revision += 1
+    row.save(update_fields=['state', 'revision', 'updated_at'])
+    row.entries.create(revision=row.revision, action='grant', balance=s['points'], delta=0,
+                       result=dict(scrolls=scrolls, heroes=heroes, reason=reason))
+    return True
 
 
 def friends(user):
@@ -434,9 +488,16 @@ def command(s, op, value, ready, now, user):
         return dict(season=s['season'],army=s['army'],reward=100)
     if op == 'fight':
         return deploy(s,user)
-    if op in ('draw','redeem'):
-        require(op == 'draw' or isinstance(value, str))
-        return obtain(s, None if op == 'draw' else value)
+    if op == 'redeem':
+        require(isinstance(value, str))
+        return obtain(s, value)
+    if op == 'draw':
+        require(value in (None, 'scroll'))
+        return obtain(s, None, value)
+    if op == 'hero':
+        return obtain(s, None, 'hero')
+    if op == 'welcome':
+        return welcome(s)
     if op == 'claim':
         require(type(value) is int and value in range(4) and ready[value] and value not in s['claimed'])
         s['claimed'].append(value)
@@ -525,7 +586,7 @@ def execute(user, data):
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
     grow(s['estate'], now)
     result = {}
-    if world and op in ('sync', 'world', 'draw', 'redeem', 'upgrade', 'breakthrough', 'legend'):
+    if world and op in ('sync', 'world', 'draw', 'redeem', 'hero', 'upgrade', 'breakthrough', 'legend'):
         fort = world.ensure(row)
     if op == 'sync':
         previous = (len(s['owned']), 'legends' in s, s['stage'])
@@ -561,7 +622,7 @@ def execute(user, data):
                 s.setdefault('finals', {})[str(s['stage']//10+1)] = entry.pk
                 row.save(update_fields=['state'])
                 result.pop('replay')
-    if world and op in ('sync','draw','redeem','upgrade','breakthrough','legend'):
+    if world and op in ('sync','draw','redeem','hero','upgrade','breakthrough','legend'):
         world.refresh(fort, s)
         result['fort'] = world.summary(fort, s)
     if op in ('sync','join','raid','prize'):
