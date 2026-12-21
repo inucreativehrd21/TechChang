@@ -29,7 +29,7 @@ function perspective(a){
    hits:f.hits.map(h=>({...h,src:index(h.src),dst:index(h.dst)}))}))}
 }
 
-export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
+export function createWorld({soundEnabled,unlockAudio,account,app,pop,d,G,T,v8,v9,roleOf,formation,image,modal,toast,render,stop,start,navigate}){
  const headcount=(k,ranks)=>v8?(G[k].fortHp+40*(ranks?.[k]||0)).toLocaleString('ko-KR'):'1,200'
  let data,shown=false,busy=false,zoom=1,edit,picked,mode,focus,story,style,drag,pan
  let openRequested=false,arenaData,arenaMode=0,back=false,foe,prizeNote
@@ -325,8 +325,8 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
   return send(mode,v,()=>{showMap(me());toast('수비대를 등록했어요.')})
  }
  async function duel(result){
-  const {showdown}=await import('./showdown.js?v=1')
-  showdown(app.closest('#campaign-root'),result,{G,image,rankWar:arenaData.rankWar,onClose:()=>send('arena',{},arena)})
+  const {showdown}=await import('./showdown.js?v=2')
+  showdown(app.closest('#campaign-root'),result,{G,sound:soundEnabled(),rankWar:arenaData.rankWar,onClose:()=>send('arena',{},arena)})
  }
  const md=s=>+s.slice(5,7)+'월 '+(+s.slice(8))+'일'
  const starred=(team,ranks={})=>team.map(k=>G[k].name+(ranks[k]?'★'+ranks[k]:'')).join(' · ')
@@ -440,6 +440,7 @@ export function createWorld({account,app,pop,d,G,T,v8,v9,roleOf,formation,image,
  document.addEventListener('click',e=>{
   const el=e.target.closest('[data-w]')
   if(!el||busy||!el.closest('#campaign-root'))return
+  if(['arenaWatch','duelCommit'].includes(el.dataset.w)&&soundEnabled())unlockAudio()
   act(el.dataset.w,+el.dataset.id)
  })
  return {open,draw,update,checkMail,active:()=>shown}

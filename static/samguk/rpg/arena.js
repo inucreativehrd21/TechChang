@@ -1,5 +1,5 @@
-import {battalion,strength} from './soldiers.js?v=10'
-import {officer,detail,verticalOfficer} from './officers.js?v=12'
+import {battalion,strength} from './soldiers.js?v=11'
+import {officer,detail,verticalOfficer} from './officers.js?v=13'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -151,7 +151,7 @@ export function silence(){
  active.clear()
 }
 let lastCue=-1
-function sample(id,level,rate=1,delay=0){
+export function sample(id,level,rate=1,delay=0){
  if(!audio||!bank.has(id))return
  const s=audio.createBufferSource(),g=audio.createGain()
  s.buffer=bank.get(id);s.playbackRate.value=rate;g.gain.value=level
@@ -615,16 +615,31 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
  const tangent=(contact-169)/2-hy
  const ax=Math.cos(angle),ay=Math.sin(angle)
  const tx=round(hx+length*ax-tangent*ay),ty=round(hy+tangent*ax+length*ay)
- if(!disarmed)duelProp(role,hx,hy,tx,ty)
+ if(!disarmed)duelProp(role,hx,hy,tx,ty,g.code)
  rect(hx-2,hy-1,4,4,ink);rect(hx-1,hy,3,2,'#ffca80')
  ctx=target
  ctx.drawImage(riderTile,-54,-90,124,104)
  ctx.restore()
 }
-function duelProp(role,hx,hy,tx,ty){
+function duelProp(role,hx,hy,tx,ty,code){
  ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
  const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
- if(role==='궁병'){
+ if(code==='guanyu'||code==='lubu'){
+  const tip=round(reach)+5
+  line(-20,0,tip,0,ink,3);line(-19,0,tip,0,'#9a5736',1.6)
+  for(const x of [-19,-7,5,tip-17])rect(x,-1,2,3,gold)
+  if(code==='guanyu'){
+   mass([[tip-17,-2],[tip-11,-5],[tip-7,-4],[tip,-8],[tip-2,-1],[tip-8,3],[tip-17,2]],ink)
+   mass([[tip-16,-1],[tip-11,-4],[tip-7,-3],[tip-1,-6],[tip-5,0],[tip-12,2]],'#529995')
+   line(tip-13,2,tip-6,0,'#e7fff0',1.3);line(tip-6,0,tip-1,-6,'#e7fff0',1)
+  }else{
+   for(const d of [-1,1]){
+    line(tip-13,0,tip-11,5*d,gold,1.4)
+    mass([[tip-16,7*d],[tip-10,4*d],[tip-6,7*d],[tip-10,6*d]],'#eefaff')
+   }
+   mass([[tip-10,-2],[tip,0],[tip-10,2]],'#f8fffb')
+  }
+ }else if(role==='궁병'){
   // 기마 일기토에서는 활을 내려놓고 환두도를 뽑아요.
   const tip=round(reach)+2
   rect(-7,-2,12,4,ink);rect(-6,-1,10,2,'#af4133')
@@ -785,4 +800,63 @@ export function duel(host,a,G,phase,sound,cues=[]){
   else if(tags.length)line.textContent=(i+1)+'합 · '+tags.join(' · ')
  }
  return settled
+}
+
+// 결투장 전용 캔버스. 캠페인의 기마 장수와 성벽을 같은 좌표계로 그려요.
+export function ride(canvas, pair, time, action, reduced){
+ const old=ctx
+ ctx=canvas.getContext('2d')
+ const h=Math.max(196,round(W*canvas.clientHeight/Math.max(1,canvas.clientWidth)))
+ const scale=Math.max(1,Math.min(3,Math.ceil(devicePixelRatio*canvas.clientWidth/W)))
+ if(canvas.width!==W*scale||canvas.height!==h*scale){
+  canvas.width=W*scale;canvas.height=h*scale
+ }
+ ctx.setTransform(scale,0,0,scale,0,0)
+ backdrop(ctx,W,h,time,'duel')
+ const {src,at,shot,down,heavy,guard}=action
+ const age=time-at
+ const hit=age>=0&&age<.38&&src!==undefined
+ const run=reduced?0:1-smooth(time/.85)
+ const reach=reduced||shot||down!==undefined?0:smooth((age+.18)/.18)*(1-smooth((age-.08)/.38))
+ const contact=shot?76:68+round(8*sin(at*7))
+ ctx.save()
+ const zoom=Math.min(1.16,h/294)
+ ctx.translate(192,h*.51)
+ ctx.scale(zoom,zoom)
+ ctx.translate(-192, -98)
+ if(hit&&!reduced)ctx.translate(round((heavy?5:2)*sin(age*103)*(1-age/.38)),0)
+ for(const side of [0,1]){
+  const g=pair[side], dir=side?-1:1, attacker=src===side
+  const retreat=down===side&&!reduced?smooth(age/.95):0
+  const recoil=!reduced&&hit&&!attacker?sin(age/.38*Math.PI)*(guard?.35:1):0
+  const x=192-dir*(100+run*105-reach*(attacker?28:21)+recoil*19+retreat*180)
+  const speed=Math.max(run,retreat,reach)
+  if(speed)trail(x,dir,time,speed)
+  const role=g.skill==='archery'||g.code==='liubei'?'궁병':'창병'
+  const angle=down!==undefined?-.72:shot?-.38: -.49*(1-reach)+(attacker?-.33:0)*sin(reach*Math.PI)
+  mounted(x,retreat>.28?-dir:dir,g,role,side,time,speed,attacker?reach:0,recoil,contact,angle,
+          1-.8*sin(retreat*Math.PI),down===side)
+ }
+ if(down!==undefined&&!reduced)fallenProp('창병',down,age)
+ if(shot&&age<0){
+  const d=src?-1:1,x=192+d*(104+age*1040)
+  line(x-d*25,contact,x,contact,ink,2);line(x-d*18,contact,x,contact,gold,1)
+ }
+ if(hit){
+  const d=src?-1:1,x=shot?192+d*100:192
+  const t=age/.38,k=heavy?1.45:1
+  const tint=guard?'#95e7ff':'#ffbc42'
+  for(let j=0;j<22;j++){
+   const a=j*2.4,r=(5+t*(32+j%5*11))*k
+   const u=Math.cos(a),v=sin(a),len=(1-t)*(4+j%4*4)
+   line(x+u*r,contact+v*r,x+u*(r+len),contact+v*(r+len),j%2?tint:'#fff8cb',1+j%2)
+  }
+  if(!shot&&!guard)for(let j=0;j<56;j++){
+   const a=-2.3+j*.047+t*1.4
+   const size=Math.ceil(sin(j/56*Math.PI)*6*(1-t))
+   rect(x+d*(Math.cos(a)*52-42),contact+sin(a)*55,size,size,j<28?tint:'#fff5bd')
+  }
+ }
+ ctx.restore()
+ ctx=old
 }

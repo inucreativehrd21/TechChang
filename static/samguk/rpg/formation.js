@@ -1,4 +1,4 @@
-import {strength} from './soldiers.js?v=10'
+import {strength} from './soldiers.js?v=11'
 
 // Round the displayed troops on either side of each hit, never the damage itself.
 // Keep the saved report untouched so a replay can start or seek at any round.
