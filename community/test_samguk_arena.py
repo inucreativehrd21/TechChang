@@ -69,7 +69,8 @@ class ArenaTests(TestCase):
         view = self.cmd(self.a, 'arena')
         self.assertEqual(view['season']['key'], 'pre')
         rivals = view['modes'][1]['rivals']
-        self.assertEqual(len(rivals), 1)
+        self.assertEqual(len(rivals), 5)
+        self.assertEqual(sum(r['id'] > 0 for r in rivals), 1)
         self.assertEqual((rivals[0]['gain'], rivals[0]['risk'], rivals[0]['ranks']['liaohua']), (16, -16, 1))
         result = self.attack(1)
         battle = result['battle']
@@ -88,6 +89,52 @@ class ArenaTests(TestCase):
         watched = self.cmd(self.b, 'arenaWatch', id=SamgukArenaMatch.objects.get().pk)['battle']
         self.assertTrue(watched['defending'])
         self.assertEqual(watched['delta'], -change)
+
+    def cpu_attack(self, mode, bot, nonce='computer-attack-01'):
+        return self.cmd(self.a, 'arenaAttack', mode=mode, target=bot['id'], version=bot['version'],
+                        nonce=nonce, plan=plan() if mode == 0 else campaign.START.copy())
+
+    def test_cpu_pool_and_history_in_both_modes(self):
+        SamgukArena.objects.filter(fort__campaign__user=self.b).update(defense=None)
+        for mode in (0, 1):
+            board = self.cmd(self.a, 'arena')['modes'][mode]
+            self.assertEqual(len(board['top']), 1)
+            self.assertEqual(len({r['id'] for r in board['rivals']}), 5)
+            self.assertTrue(all(r['name'].startswith('[컴퓨터]') for r in board['rivals']))
+            bot = board['rivals'][0]
+            result = self.cpu_attack(mode, bot)
+            updated = result['modes'][mode]
+            self.assertEqual(updated['left'], 4)
+            self.assertEqual(updated['log'][0]['name'], bot['name'])
+            self.assertEqual([r['id'] for r in updated['rivals'] if r['done']], [bot['id']])
+            self.assertEqual(self.cpu_attack(mode, bot)['battle'], result['battle'])
+            watched = self.cmd(self.a, 'arenaWatch', id=updated['log'][0]['id'])['battle']
+            self.assertEqual(watched['cpuName'], bot['name'])
+            with self.assertRaises(samguk.GameError):
+                self.cpu_attack(mode, bot, 'computer-attack-02')
+            for i, other in enumerate(board['rivals'][1:]):
+                result = self.cpu_attack(mode, other, f'computer-next-{i}')
+            self.assertEqual(result['modes'][mode]['left'], 0)
+        self.assertEqual(SamgukArena.objects.count(), 4)
+        self.assertEqual(SamgukArenaMatch.objects.filter(defender=None).count(), 10)
+        self.clock.return_value = at(date(2026, 12, 23))
+        with self.assertRaises(samguk.GameError):
+            self.cpu_attack(1, bot, 'computer-stale-day')
+        self.assertEqual(self.cmd(self.a, 'arena')['modes'][1]['left'], 5)
+
+    def test_cpu_cap_and_invalid_targets(self):
+        SamgukArena.objects.filter(fort__campaign__user=self.a).update(rating=1099)
+        bot = next(r for r in self.cmd(self.a, 'arena')['modes'][1]['rivals'] if r['id'] < 0)
+        self.assertEqual(bot['gain'], 1)
+        with self.assertRaises(samguk.GameError):
+            self.cpu_attack(1, dict(bot, id=-999))
+        with patch.object(arena, 'bouts', return_value={'win': True}):
+            board = self.cpu_attack(1, bot)['modes'][1]
+        self.assertEqual(board['rating'], 1100)
+        self.assertEqual(len(board['rivals']), 1)
+        self.assertGreater(board['rivals'][0]['id'], 0)
+        with self.assertRaises(samguk.GameError):
+            self.cpu_attack(1, bot, 'computer-over-cap')
 
     def test_battle_mode_and_guards(self):
         battle = self.attack(0)['battle']
@@ -109,6 +156,17 @@ class ArenaTests(TestCase):
         SamgukArenaMatch.objects.bulk_create(
             SamgukArenaMatch(attacker=me, defender=rival, day=day, created=at(day), nonce=f'old-{day:%m%d}-{n:04d}',
                              win=True, delta=1, battle={}) for n in range(count))
+
+    @override_settings(SAMGUK_SKILLS_V9=True)
+    def test_cpu_win_or_loss_counts_towards_monthly_reward_once(self):
+        self.clock.return_value = at(date(2027, 1, 10))
+        self.fill(date(2027, 1, 2), 49)
+        bot = next(r for r in self.cmd(self.a, 'arena')['modes'][0]['rivals'] if r['id'] < 0)
+        result = self.cpu_attack(0, bot)
+        self.assertEqual(result['battle']['version'], 9)
+        self.assertEqual(result['season']['games'], 50)
+        self.assertEqual(result['battle']['prize'], dict(heroes=1, scrolls=10, season='2027-01'))
+        self.assertNotIn('prize', self.cpu_attack(0, bot)['battle'])
 
     def test_new_season_resets_ratings_and_pays_once_at_fifty(self):
         SamgukArena.objects.update(rating=1200, wins=7)

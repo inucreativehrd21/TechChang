@@ -338,40 +338,164 @@ function silkOfficer(c,g,view,foe,time=0,walk=0,step=0,mount=false){
 }
 
 const layers=new Map()
-function armor(g,foe,palette){
- const key=[foe,g.spec,g.code].join('/')
+// One 204×156 suit per view. Keep the grip at (-52 y) for the animated weapon.
+function suit(g,view){
+ const key=g.code+'/'+view
  if(layers.has(key))return layers.get(key)
- const tile=document.createElement('canvas');tile.width=116;tile.height=144
- const c=tile.getContext('2d');c.translate(58,141)
- const {block:b,stroke:l,shape:p}=brush(c)
- const [shadow,mid,base,hi]=palette
- // Tunic, overlapping lamellar rows, belt, brass buckle and shoulder scales.
- p(ink,-20,-67,17,-67,25,-56,22,-40,27,-19,4,-16,-3,-22,-27,-17,-23,-44)
- p(mid,-18,-64,16,-64,22,-54,18,-40,23,-22,7,-20,-2,-28,-23,-21,-19,-39)
- p(shadow,-15,-62,17,-60,17,-43,4,-37,-19,-44)
- for(let row=0;row<3;row++)for(let col=0;col<4;col++){
-  const x=-12+col*8,y=-60+row*7
-  b(x,y,7,6,ink);b(x,y,6,5,col>1?base:mid);b(x,y,6,1,col>1?hi:base);b(x+2,y+2,2,2,gold)
+ const tile=document.createElement('canvas');tile.width=204;tile.height=156
+ const c=tile.getContext('2d');c.translate(102,141)
+ const pen=brush(c),{block:b,stroke:l,shape:p}=pen
+ const r=regalia(g),[lo,m,h]=r.metal,[wine,sash,edge]=r.sash
+ const side=view==='side',back=view==='back'
+ const silk=['court','tower','fan','wrap'].includes(r.hat)
+ const big=['wild','full','river'].includes(r.beard)||r.hat==='pheasant'
+ const steel='#434155',light='#888697'
+ c.save();c.scale(big?1.08:silk?.89:1,1)
+ // Split brocade coat, two suspended hip guards.
+ p(ink,-17,-83,14,-84,24,-73,17,-53,29,-20,7,-16,1,-22,-7,-16,-30,-21,-19,-56,-25,-74)
+ p(lo,-15,-80,15,-80,19,-71,14,-52,25,-23,9,-20,1,-29,-9,-20,-26,-23,-16,-55)
+ for(const d of [-1,1]){
+  c.save();c.scale(d,1)
+  p(m,3,-49,14,-51,22,-25,8,-23)
+  p(lo,10,-45,16,-26,12,-25)
+  l(5,-48,9,-23,gold,2);l(9,-23,24,-26,gold,2)
+  if(!silk)for(let row=0;row<4;row++){
+   const y=-46+row*5
+   for(let j=0;j<3;j++){
+    const x=5+j*4+row
+    b(x,y,4,5,ink);b(x,y,3,4,j===1?steel:lo);b(x,y,3,1,j===1?light:m)
+   }
+  }
+  c.restore()
  }
- for(let i=-2;i<3;i++){
-  const x=i*9
-  b(x-3,-30,7,7,shadow);b(x-3,-30,7,2,base);b(x-2,-27,2,2,gold)
+ if(!silk)for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+  const x=-16+i*5,y=-75+j*5+Math.floor(3-Math.abs(i-2.5))
+  b(x,y,5,5,ink);b(x,y,4,4,i<2?lo:steel);b(x,y,4,1,i<2?m:light)
+  b(x+1,y+2,1,1,gold)
  }
- b(-20,-40,42,9,ink);b(-18,-38,39,5,bronze);b(-16,-38,36,1,gold)
- b(4,-40,12,10,ink);b(5,-39,10,8,gold);b(6,-39,8,2,shine);b(8,-37,4,4,mid)
- p(ink,-34,-55,-27,-67,-10,-68,1,-60,-4,-48,-14,-42,-34,-45)
- p(mid,-31,-55,-25,-64,-11,-65,-3,-59,-7,-50,-15,-46,-30,-48)
- p(base,-29,-56,-23,-63,-12,-63,-5,-58,-10,-55,-21,-53)
- l(-27,-59,-19,-63,hi,2);l(-19,-63,-10,-62,hi,2)
- l(-31,-51,-16,-48,gold,2);l(-16,-48,-6,-53,gold,2)
- b(-20,-57,4,4,gold);b(-19,-57,2,2,shine)
- p(ink,-31,-46,-13,-43,-11,-33,-17,-29,-27,-31)
- p(mid,-28,-44,-16,-42,-15,-34,-24,-34)
- l(-26,-39,-15,-37,gold,2)
- maleHead(c,regalia(g))
- badge(brush(c),regalia(g),-26,-62,3)
+ l(-14,-83,10,-58,ink,6);l(-14,-83,10,-58,m,4);l(-13,-83,11,-59,h,1)
+ l(12,-81,-10,-60,ink,7);l(12,-81,-10,-60,sash,4);l(12,-81,-10,-60,gold,2)
+ b(-19,-56,38,10,ink);b(-17,-54,34,6,wine);b(-17,-54,34,2,sash)
+ const x=side?9:0
+ for(let i=-16;i<17;i+=6)b(i,-52,3,3,gold)
+ p(ink,x-8,-51,x,-59,x+8,-51,x,-43)
+ p(gold,x-6,-51,x,-57,x+6,-51,x,-45)
+ b(x-2,-53,5,5,lo);b(x-1,-53,2,2,shine)
+ if(!side){
+  p(ink,-10,-47,10,-47,12,-16,0,-10,-12,-16)
+  p(m,-8,-46,8,-46,9,-18,0,-13,-9,-18)
+  l(-7,-45,-7,-20,h,1);l(-7,-19,0,-15,gold,2);l(7,-19,0,-15,gold,2)
+ }
+ // Rounded gilded pauldrons above laced arm plates, then gauntlets.
+ for(const d of side?[1]:[1,-1]){
+  c.save();c.scale(d,1)
+  p(ink,-30,-76,-14,-70,-20,-52,-14,-42,-25,-37,-35,-52)
+  for(let i=0;i<3;i++){
+   const y=-66+i*5
+   l(-33,y,-19,y+4,ink,6);l(-31,y,-21,y+3,lo,4);l(-30,y,-21,y+3,i===2?gold:m,2)
+  }
+  l(-30,-51,-24,-43,bronze,7);l(-29,-51,-24,-44,gold,3)
+  b(-25,-44,11,10,ink);b(-23,-43,7,6,tan);b(-22,-42,6,3,lit)
+  p(ink,-38,-68,-31,-81,-19,-86,-9,-81,-6,-70,-17,-62,-32,-65)
+  p(bronze,-35,-69,-29,-79,-19,-83,-11,-79,-9,-71,-18,-65)
+  p(gold,-35,-70,-29,-79,-19,-83,-12,-79,-10,-72,-20,-68)
+  p(lo,-31,-71,-26,-78,-19,-80,-13,-77,-12,-72,-20,-69)
+  p(m,-29,-74,-23,-79,-16,-77,-19,-73)
+  l(-30,-78,-20,-82,shine,2);l(-32,-69,-20,-66,shine,1)
+  if(big){p(ink,-37,-70,-41,-84,-29,-78);p(gold,-36,-75,-39,-81,-31,-78)}
+  b(-23,-76,6,6,bronze);b(-22,-76,4,4,gold);b(-21,-76,2,2,shine)
+  c.restore()
+ }
+ if(back){
+  p(ink,-18,-78,18,-78,22,-45,34,-15,0,-8,-34,-15,-23,-45)
+  p(wine,-15,-76,15,-76,19,-43,30,-17,0,-11,-30,-17,-20,-44)
+  p(sash,-15,-75,11,-74,20,-29,9,-48,13,-17,0,-15,-5,-51,-20,-22)
+  l(-28,-20,0,-15,gold,2);l(0,-15,28,-20,gold,2)
+  badge(pen,r,-8,-63,3)
+ }
+ c.restore()
+ // The gorget overlaps the jaw even at the top of the breathing cycle.
+ p(ink,-15,-91,13,-93,18,-80,5,-72,-18,-81)
+ p(lo,-13,-90,11,-90,15,-81,5,-75,-14,-82)
+ l(-15,-85,4,-78,m,4);l(4,-78,14,-84,h,2)
+ l(-15,-82,4,-75,gold,1)
+ if(r.hat==='pheasant'){
+  for(const n of [0,1]){
+   const x=side?-1:n?1:-1
+   c.save();c.scale(x,1)
+   for(let i=0;i<44;i++){
+    const u=i+4,v=-119-round(sin(i/44*Math.PI)*(n&&side?13:20))+round(i*i/47)
+    b(u,v,3,9,ink);b(u,v+2,2,5,i%8===2?gold:sash);b(u,v+2,2,1,edge)
+   }
+   c.restore()
+  }
+ }
+ c.save();c.translate(side?3:0,-41);c.scale(.66,.66)
+ if(side)maleHead(c,r)
+ else{
+  p(ink,-30,-99,-19,-114,18,-114,30,-99,26,-72,11,-61,-11,-61,-27,-73)
+  if(!back){
+   const red=r.beard==='river'
+   p(red?'#d85a33':skin,-21,-96,21,-96,18,-74,9,-65,-9,-65,-18,-74)
+   b(-15,-92,30,16,red?'#ff945a':lit)
+   for(const d of [-1,1]){
+    c.save();c.scale(d,1)
+    b(4,-85,12,5,'#fff4da');b(5,-86,6,6,ink);b(6,-85,2,2,'white')
+    l(2,-88,15,-92,ink,3);c.restore()
+   }
+   b(-3,-77,6,2,tan);b(-5,-71,10,2,deep)
+   whiskers(pen,r,true)
+  }
+  headpiece(c,pen,r,false,back)
+ }
+ c.restore()
+ if(!back&&['river','elder','long','wild'].includes(r.beard)){
+  const end={river:-42,elder:-51,long:-50,wild:-63}[r.beard]
+  const grey=r.beard==='elder',hair=grey?'#d3c6bc':'#191322'
+  c.save();c.translate(side?10:0,0)
+  p(hair,-11,-91,0,-88,11,-91,10,-72,4,end-4,2,end-15,-2,end,-5,end-10,-9,-72)
+  for(const j of [-6,0,6])l(j,-83,j/2,end-13,grey?'#fff2d9':'#483547',1)
+  c.restore()
+ }
  layers.set(key,tile)
  return tile
+}
+
+function mantle(c,g,time,walk,mount){
+ const {shape:p,stroke:l}=brush(c)
+ const r=regalia(g)
+ const [lo,m,h]=r.beard==='river'?r.metal:r.sash
+ const tip=-69-round(14*walk),y=(mount?-48:-24)-round(9*walk+4*sin(time*6))
+ p(ink,-11,-80,-31,-76,tip+17,y-15,tip,y-7,tip+16,y-6,tip+8,y+1,-32,y+5,-12,-44)
+ p(lo,-15,-77,-29,-73,tip+19,y-13,tip+8,y-9,tip+22,y-8,tip+15,y,-34,y+2,-15,-46)
+ p(m,-19,-73,-31,-67,tip+17,y-10,tip+31,y-10,tip+19,y-2,-39,y-6,-20,-46)
+ l(-25,-66,tip+24,y-12,h,2);l(tip+20,y,-34,y+1,gold,1)
+}
+
+function polearm(c,code,x,y,angle){
+ if(code!=='guanyu'&&code!=='lubu')return false
+ const {block:b,stroke:l,shape:p}=brush(c)
+ c.save();c.translate(x,y);c.rotate(angle)
+ if(code==='guanyu'){
+  p(ink,-5,5,-10,-9,-7,-19,0,-25,4,-39,10,-29,12,-17,7,0,3,6)
+  p('#357071',-3,3,-7,-9,-4,-18,2,-24,5,-33,10,-19,4,1)
+  p('#ddfffa',4,-33,10,-22,9,-13,4,-1,6,-17)
+  l(-3,-13,2,-20,'#93d6cc',3)
+  l(-6,-6,1,-3,gold,3)
+ }else{
+  p(ink,-4,2,-5,-22,0,-37,5,-22,4,2)
+  p('#eefbff',-2,0,-3,-20,0,-32,2,-20,2,0)
+  for(const d of [-1,1]){
+   c.save();c.scale(d,1)
+   l(1,-9,10,-12,ink,5);l(1,-9,10,-12,gold,3)
+   p(ink,12,-25,16,-16,15,-6,10,1,8,-9)
+   p('#c6dfed',12,-21,14,-12,11,-5,10,-11)
+   c.restore()
+  }
+ }
+ b(-6,0,13,8,ink);b(-5,1,11,5,gold);b(-4,1,7,2,shine)
+ c.restore()
+ return true
 }
 
 function maleHead(c,r){
@@ -420,50 +544,19 @@ function warBow(c,x,y,hand){
 }
 
 export function verticalOfficer(c,g,foe,role){
- const [shadow,mid,base,hi]=colors[foe?3:g.spec]
+ const [,mid,base]=colors[foe?3:g.spec]
  const {block:b,stroke:l,shape:p}=brush(c)
- const trim=foe?gold:hi
  c.save()
  c.setTransform(1,0,0,1,102,141)
  p('#37223766',-47,0,-25,-8,27,-8,47,0,27,8,-27,8)
  if(!g.female)for(const side of [-1,1]){
   c.save();c.scale(side,1)
-  b(4,-30,21,30,ink);b(7,-23,15,14,mid);b(7,-17,15,3,gold)
+  b(4,-30,21,30,ink);b(7,-23,15,14,regalia(g).metal[0]);b(7,-17,15,3,gold)
   b(5,-9,foe?25:21,9,ink);b(9,-7,foe?18:14,3,dark)
   c.restore()
  }
- if(g.female){
-  silkOfficer(c,g,foe?'front':'back',foe)
- }else{
- p(ink,-25,-68,25,-68,32,-20,5,-16,0,-21,-5,-16,-32,-20)
- p(mid,-22,-65,22,-65,28,-23,6,-20,0,-26,-6,-20,-28,-23)
- for(let y=-57;y<=-25;y+=8){
-  b(-23,y,46,3,shadow)
-  for(let x=-21;x<22;x+=9)b(x,y-4,6,3,base)
- }
- b(-26,-42,52,9,ink);b(-25,-40,50,4,bronze);b(-6,-42,12,8,gold)
- for(const side of [-1,1]){
-  c.save();c.scale(side,1)
-  b(23,-59,20,29,ink);b(26,-53,14,18,mid);b(26,-44,14,4,gold)
-  p(ink,12,-62,26,-71,39,-66,46,-49,24,-45)
-  p(base,16,-61,26,-67,36,-63,42,-52,25,-49)
-  l(22,-62,30,-65,trim,3);l(26,-54,40,-57,gold,3)
-  c.restore()
- }
- if(!foe){
-  // Folded mantle and embroidered rank badge, seen from behind.
-  p(ink,-20,-66,18,-66,22,-43,36,-16,0,-10,-35,-17,-24,-42)
-  p(shadow,-17,-62,15,-62,19,-39,30,-19,0,-14,-30,-19,-21,-41)
-  p(mid,-16,-61,12,-61,21,-20,2,-17,-10,-37,-14,-20,-24,-21)
-  p(base,-16,-61,-5,-57,-14,-28,-14,-41,-21,-25)
-  const [,edge,glint]=regalia(g).sash
-  l(-28,-26,0,-21,edge,5);l(0,-21,26,-26,edge,5)
-  l(-28,-22,0,-17,glint,2);l(0,-17,28,-22,glint,2)
-  badge(brush(c),regalia(g),-10,-54,4)
- }else{
-  l(-17,-65,3,-49,ink,6);l(15,-65,-4,-49,shine,4)
- }
- }
+ if(g.female)silkOfficer(c,g,foe?'front':'back',foe)
+ else c.drawImage(suit(g,foe?'front':'back'),-102,-141)
  // The weapon stays outside the silhouette in both views.
  c.save()
  if(foe)c.scale(-1,1)
@@ -475,10 +568,12 @@ export function verticalOfficer(c,g,foe,role){
  }
  if(role==='창병'){
   l(34,-10,53,-105,ink,7);l(36,-10,55,-105,bronze,3);l(36,-10,55,-105,shine)
-  p(ink,55,-99,48,-111,55,-123,62,-139,64,-117,62,-106)
-  p('#7496bc',56,-102,51,-111,61,-132,61,-110)
-  p('#edfaff',51,-111,61,-132,55,-109,56,-103)
-  l(56,-110,60,-125,'#bfe9ff',2)
+  if(!polearm(c,g.code,55,-103,.19)){
+   p(ink,55,-99,48,-111,55,-123,62,-139,64,-117,62,-106)
+   p('#7496bc',56,-102,51,-111,61,-132,61,-110)
+   p('#edfaff',51,-111,61,-132,55,-109,56,-103)
+   l(56,-110,60,-125,'#bfe9ff',2)
+  }
   p(ink,51,-101,59,-100,75,-87,64,-89,69,-79,56,-86,48,-76)
   p('#cb3534',53,-99,58,-98,69,-90,60,-93,65,-83,56,-90,51,-83)
   l(54,-96,60,-89,'#ff9351',2)
@@ -500,25 +595,12 @@ export function verticalOfficer(c,g,foe,role){
   b(33,-54,17,15,ink);b(36,-51,11,9,tan);b(36,-51,11,5,lit)
  }
  c.restore()
- if(g.female){c.restore();return}
- p(ink,-30,-99,-19,-114,18,-114,30,-99,26,-72,11,-61,-11,-61,-27,-73)
- if(foe){
-  p(skin,-21,-96,21,-96,18,-74,9,-65,-9,-65,-18,-74)
-  b(-15,-92,30,16,lit)
-  for(const side of [-1,1]){
-   c.save();c.scale(side,1)
-   b(4,-85,12,6,'#fff4da');b(5,-86,6,7,ink);b(6,-85,2,2,'white')
-   l(2,-88,15,-92,ink,3);c.restore()
-  }
-  b(-3,-77,6,2,tan);b(-5,-71,10,2,deep)
-  whiskers(brush(c),regalia(g),true)
- }
- headpiece(c,brush(c),regalia(g),false,!foe)
+
  c.restore()
 }
 
 export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
- const palette=colors[foe?3:g.spec], [shadow,mid,base,hi]=palette
+ const [shadow,mid,base]=colors[foe?3:g.spec]
  const {block:b,stroke:l,shape:p}=brush(c)
  c.save()
  c.translate(x,y);c.scale((foe&&!mount?-1:1)/detail,1/detail)
@@ -532,25 +614,19 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
  const ranged=role==='궁병'
  const strike=ranged?0:round(attack*13)
  if(!mount&&!g.female)for(const sign of [-1,1]){
-  const x=sign*(12+step)
-  b(x-9,-28,17,27,ink);b(x-6,-21,12,13,sign<0?shadow:mid)
-  b(x-5,-17,10,2,base);b(x-6,-12,13,3,gold)
+  const x=sign*(14+step)
+  b(x-9,-30,17,29,ink);b(x-6,-23,12,15,sign<0?dark:regalia(g).metal[0])
+  b(x-5,-17,10,2,regalia(g).metal[1]);b(x-6,-12,13,3,gold)
   b(x-8,-8,23,8,ink);b(x+7,-7,6,3,'#856052')
  }
  c.translate(strike-round(stun*11),bob)
  if(g.female)silkOfficer(c,g,'side',foe,time,walk,step,mount)
- else{
-  const [,base,hi]=regalia(g).sash
-  const tail=round(5*sin(time*7))
-  p(ink,-13,-64,-36,-66,-56,-63+tail,-41,-57+tail,-49,-50+tail,-32,-52,-15,-48)
-  p(base,-16,-61,-36,-63,-50,-62+tail,-37,-58+tail,-44,-53+tail,-31,-55,-14,-53)
-  l(-39,-60+tail,-22,-60,hi,2)
- }
+ else mantle(c,g,time,walk,mount)
  const silk=g.female&&(ladies[g.code]||ladies.zhenji)
  b(14,-61,20+strike,15,ink)
- b(17,-59,16+strike,10,silk?silk[4]:mid);b(21,-58,12+strike,4,silk?silk[5]:base)
+ b(17,-59,16+strike,10,silk?silk[4]:regalia(g).metal[0]);b(21,-58,12+strike,4,silk?silk[5]:regalia(g).metal[1])
  b(26+strike,-60,4,12,gold)
- if(!g.female)c.drawImage(armor(g,foe,palette),-58,-141)
+ if(!g.female)c.drawImage(suit(g,'side'),-102,-141)
  if(mount){c.restore();return}
  const hand=ranged?round(38-27*attack):34+strike
  if(ranged){
@@ -560,18 +636,21 @@ export function officer(c,x,y,g,foe,time,walk,attack,stun,down,role,mount){
   const backX=hand-round((x-hand)*.9),backY=-56-round((y+56)*.9)
   l(backX,backY,x,y,ink,7);l(backX+2,backY+1,x+2,y+1,bronze,4)
   l(backX+3,backY+1,x+2,y+1,shine,1)
-  c.save();c.translate(x,y);c.rotate(Math.atan2(y+56,x-hand))
-  p(ink,-4,2,7,-6,18,-4,34,2,14,10,5,9)
-  p('#7797bc',0,2,8,-3,28,2,12,7,6,6)
-  p('#effbff',0,2,8,-3,28,2,9,1)
-  l(4,2,25,2,'#c3eaff',2)
-  p(ink,-7,3,1,3,-6,18,-9,13,-19,20,-14,9)
-  p('#e53d31',-6,4,-2,4,-6,13,-9,9,-15,16,-11,9)
-  l(-6,5,-12,11,'#ffb451',2)
-  for(const i of [-14,-6,-2]){
-   b(i,-3,4,11,ink);b(i+1,-2,2,9,gold);b(i+1,-2,2,3,shine)
+  const angle=Math.atan2(y+56,x-hand)
+  if(!polearm(c,g.code,x,y,angle+Math.PI/2)){
+   c.save();c.translate(x,y);c.rotate(angle)
+   p(ink,-4,2,7,-6,18,-4,34,2,14,10,5,9)
+   p('#7797bc',0,2,8,-3,28,2,12,7,6,6)
+   p('#effbff',0,2,8,-3,28,2,9,1)
+   l(4,2,25,2,'#c3eaff',2)
+   p(ink,-7,3,1,3,-6,18,-9,13,-19,20,-14,9)
+   p('#e53d31',-6,4,-2,4,-6,13,-9,9,-15,16,-11,9)
+   l(-6,5,-12,11,'#ffb451',2)
+   for(const i of [-14,-6,-2]){
+    b(i,-3,4,11,ink);b(i+1,-2,2,9,gold);b(i+1,-2,2,3,shine)
   }
   c.restore()
+  }
  }
  b(hand-4,-57,13,12,ink);b(hand-2,-55,9,8,tan);b(hand-2,-55,8,5,skin);b(hand,-55,5,2,lit)
  if(role==='방패병'){

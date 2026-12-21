@@ -10,6 +10,23 @@ from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
 class SamgukArtTests(SimpleTestCase):
+    def test_mounted_sprites_cover_the_male_roster(self):
+        from PIL import Image
+        from community.samguk_campaign_battle import OFFICERS
+
+        folder = Path(settings.BASE_DIR) / 'static/samguk/rpg'
+        base = {'guanyu', 'lubu', 'liubei', 'caocao', 'zhangfei', 'zhaoyun'}
+        expected = {k for k, g in OFFICERS.items() if not g['female']} - base
+        profiles = (folder / 'men.js').read_text(encoding='utf8')
+        keys = re.findall(r"^ (\w+):\[\d+,\d+,'#[0-9a-f]{6}','(?:axe|glaive|spear|sword)'\],$", profiles, re.M)
+        self.assertCountEqual(keys, expected)
+        self.assertEqual({p.stem for p in (folder / 'men').glob('*.webp')}, expected)
+        for key in keys:
+            with self.subTest(code=key), Image.open(folder / 'men' / f'{key}.webp') as sprite:
+                self.assertEqual(sprite.mode, 'RGBA')
+                self.assertGreaterEqual(min(sprite.size), 180)
+                self.assertIsNotNone(sprite.getbbox())
+
     def test_hidden_women_have_their_own_silk_tiles(self):
         source = (Path(settings.BASE_DIR) / 'static/samguk/rpg/officers.js').read_text(encoding='utf8')
         styles = dict(re.findall(r"(\w+):\['(\w+)','#", source))

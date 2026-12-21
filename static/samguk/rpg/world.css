@@ -92,8 +92,7 @@
 .sr .duel-order small{display:block;color:#6b6577}
 /* 대장전 연출 */
 .sr dialog.sd{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;color:var(--paper);font-variant-numeric:tabular-nums;
- background:radial-gradient(ellipse 55% 30% at 50% 60%,#c4703f66,transparent 70%),linear-gradient(#17111f,#2d2032 59%,#4a3125 59.4%,#2a1c1c 100%)}
-.sr dialog.sd:before{content:"";position:absolute;left:0;right:0;top:59%;height:2px;background:linear-gradient(90deg,transparent,#ffdb8966,transparent)}
+ background:#242239}
 .sr dialog.sd::backdrop{background:#15101d}
 .sr .sd-hud{position:absolute;z-index:2;top:max(14px,env(safe-area-inset-top));left:14px;right:14px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:start}
 .sr .sd-side.sd-1{grid-column:3;grid-row:1;text-align:right}
@@ -112,22 +111,14 @@
 .sr .sd-wins i{width:13px;height:13px;border-radius:50%;border:2px solid #ffdb89}
 .sr .sd-wins i.on{background:#ffdb89;box-shadow:0 0 8px #ffdb89}
 .sr .sd-gear{display:block;font-size:12px;color:#f9d392;margin-top:2px}
-.sr .sd-ring{position:absolute;inset:15% 9% 17%;display:flex;justify-content:space-between;align-items:flex-end}
-.sr .sd-f{position:relative;margin:0;width:min(32vw,46vh,340px);aspect-ratio:3/4;transition:transform .3s,filter .4s}
-.sr .sd-f:after{content:"";position:absolute;z-index:-1;left:4%;right:4%;bottom:-7%;height:12%;background:radial-gradient(closest-side,#000b,transparent)}
-.sr .sd-f img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:14px;border:3px solid #9fb4ff;box-shadow:0 10px 0 #0006}
-.sr .sd-f.sd-1 img{transform:scaleX(-1);border-color:#ff9f86}
-.sr .sd-f.lunge{animation:sd-lunge .26s ease-out}
-.sr .sd-f.sd-1.lunge{animation-name:sd-lunge-r}
-.sr .sd-f.hit{animation:sd-shake .26s}
-.sr .sd-f.hit img{filter:brightness(2.2) saturate(.3)}
-.sr .sd-f.guard img{filter:brightness(1.3) hue-rotate(170deg)}
-.sr .sd-f.down{transform:rotate(-7deg) translateY(10%);filter:grayscale(1) brightness(.55)}
-.sr .sd-f.sd-1.down{transform:rotate(7deg) translateY(10%)}
-.sr .sd-f.win img{box-shadow:0 0 0 4px #ffdb89,0 0 30px #ffdb89aa}
+.sr .sd-field{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.sr .sd-ring{position:absolute;inset:0;pointer-events:none}
+.sr .sd-f{position:absolute;top:clamp(100px,51% - 26vmin,38%);left:26%;margin:0}
+.sr .sd-f.sd-1{left:74%}
+.sr .sd-hud{color:#fff5de;text-shadow:0 2px 2px #201526,0 0 5px #201526}
 .sr .sd-pop{position:absolute;left:50%;top:20%;translate:-50% 0;font-weight:900;font-size:clamp(24px,4.5vmin,44px);color:#fff;text-shadow:0 3px 0 #7a1d10,0 0 3px #000;white-space:nowrap;pointer-events:none;animation:sd-rise .9s ease-out forwards}
 .sr .sd-pop.big{color:#ffdb89;font-size:clamp(32px,6.5vmin,60px)}
-.sr .sd-pop.skill{top:-6%;font-size:clamp(14px,2.4vmin,20px);color:#242239;background:#ffdb89;padding:3px 10px;border-radius:6px;text-shadow:none}
+.sr .sd-pop.skill{top:-12px;max-width:43vw;white-space:normal;text-align:center;font-size:clamp(14px,2.4vmin,20px);color:#242239;background:#ffdb89;padding:3px 10px;border-radius:6px;text-shadow:none}
 .sr .sd-call{position:absolute;z-index:3;left:0;right:0;top:40%;text-align:center;font-size:clamp(34px,9vmin,96px);font-weight:900;color:var(--paper);text-shadow:0 5px 0 #843c29,0 0 24px #000;opacity:0;pointer-events:none}
 .sr .sd-call.show{opacity:1;animation:sd-call .35s ease-out}
 .sr .sd-call.go,.sr .sd-call.end{color:#ffdb89}
@@ -139,13 +130,12 @@
 .sr .sd-result strong{display:block;font-size:22px;color:#ff9f86}
 .sr .sd-result.won strong{color:#ffdb89}
 .sr dialog.sd.quake{animation:sd-quake .3s}
-@keyframes sd-lunge{50%{transform:translateX(30%) scale(1.06)}}
-@keyframes sd-lunge-r{50%{transform:translateX(-30%) scale(1.06)}}
-@keyframes sd-shake{25%{transform:translateX(-6%)}50%{transform:translateX(5%)}75%{transform:translateX(-3%)}}
 @keyframes sd-quake{25%{translate:5px 3px}50%{translate:-5px -2px}75%{translate:3px -3px}}
 @keyframes sd-rise{from{opacity:0;transform:translateY(20px) scale(.7)}20%{opacity:1;transform:none}to{opacity:0;transform:translateY(-42px)}}
 @keyframes sd-call{from{opacity:0;transform:scale(1.8)}}
 @keyframes sd-blink{50%{filter:brightness(1.5)}}
+.sr .sd-fast .sd-pop{display:none}
+@media(max-height:520px){.sr .sd-f{top:28%}.sr .sd-log{bottom:12px;font-size:12px;max-width:58%}.sr .sd-foot{justify-content:flex-end;right:10px;left:auto}.sr .sd-bar{height:14px}.sr .sd-gear{display:none}.sr .sd:has(.sd-result) .sd-log{display:none}}
 .sr .sd-fast *,.sr .sd-fast{transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:reduce){.sr dialog.sd,.sr .sd *{transition:none!important;animation:none!important}}
-@media(max-width:520px){.sr .sd-ring{inset:24% 3% 24%;align-items:center}.sr .sd-f{width:45vw}.sr .sd-meta{font-size:13px}.sr .sd-bar{height:18px}.sr .sd-hud{gap:8px;left:8px;right:8px}}
+@media(max-width:520px){.sr .sd-meta{font-size:13px}.sr .sd-bar{height:18px}.sr .sd-hud{gap:8px;left:8px;right:8px}}

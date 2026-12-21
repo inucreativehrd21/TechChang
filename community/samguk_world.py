@@ -31,11 +31,16 @@ def integer(v, high=2**31):
     return v
 
 
+def arena_cpu(payload):
+    target = payload.get('target')
+    return payload.get('action') == 'arenaAttack' and type(target) is int and target < 0
+
+
 def lock_pair(user, payload):
     """Every pair locks both campaign rows in PK order, before either fort is read for update."""
     op = payload.get('action')
     require(isinstance(op, str))
-    if op not in PAIR:
+    if op not in PAIR or arena_cpu(payload):
         return None
     target = integer(payload.get('target'))
     if not target and op in ('read', 'watch', 'hide', 'retry'):
@@ -385,7 +390,7 @@ def command(row, me, other, data, now):
     zone = integer(v.get('zone',region(me)))
     battle = None
     blocked = other is None or social.blocked_between(user,other.campaign.user_id)
-    if op in PAIR and op not in ('read','hide','watch','retry','unblock','report'):
+    if op in PAIR and not arena_cpu(v) and op not in ('read','hide','watch','retry','unblock','report'):
         check(not blocked,'교류할 수 없는 상대예요.')
     if op in ARENA:
         from . import samguk_arena as arena

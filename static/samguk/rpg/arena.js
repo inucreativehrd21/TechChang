@@ -1,5 +1,9 @@
-import {battalion,strength} from './soldiers.js?v=10'
-import {officer,detail,verticalOfficer} from './officers.js?v=12'
+import {men} from './men.js?v=1'
+import {pose,articulated} from './duel-rig.js?v=2'
+import {champion,horseman,championsReady,illustration,prepareOfficer} from './champions.js?v=2'
+export {championsReady,prepareOfficer}
+import {battalion,strength} from './soldiers.js?v=11'
+import {officer,detail,verticalOfficer} from './officers.js?v=13'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
 import {valueNoise} from './pc/engine/core/rng.js'
@@ -151,7 +155,7 @@ export function silence(){
  active.clear()
 }
 let lastCue=-1
-function sample(id,level,rate=1,delay=0){
+export function sample(id,level,rate=1,delay=0){
  if(!audio||!bank.has(id))return
  const s=audio.createBufferSource(),g=audio.createGain()
  s.buffer=bank.get(id);s.playbackRate.value=rate;g.gain.value=level
@@ -238,10 +242,16 @@ export function map(canvas){
  canvas.width=round(w/ratio);canvas.height=round(h/ratio)
  backdrop(canvas.getContext('2d'),canvas.width,canvas.height,0,'board')
 }
+const portraits=new WeakMap()
 export function portrait(canvas,g,enemy,role){
+ portraits.set(canvas,g.code)
+ prepareOfficer(g.code)?.then(ok=>{
+  if(ok&&portraits.get(canvas)===g.code&&canvas.isConnected)portrait(canvas,g,enemy,role)
+ })
  const old=ctx;ctx=canvas.getContext('2d')
  ctx.setTransform(detail,0,0,detail,0,0)
  ctx.clearRect(0,0,68,52)
+ if(champion(ctx,g.code,enemy)){ctx=old;return}
  if(matchMedia('(max-aspect-ratio: 1/1)').matches)verticalOfficer(ctx,g,enemy,role)
  else general(34,47,g,enemy,.5,0,0,0,false,role)
  ctx=old
@@ -541,7 +551,9 @@ function mass(points,color){
 }
 function steed(foe,time,run,bob,flinch){
  const [deep,base,light,mane]=foe?['#562f36','#9c4934','#d58046','#3f2330']:['#736179','#c6bcc0','#fff1d1','#46415d']
- const cloth=foe?'#a72c2b':'#324c95'
+ const cloth=foe?'#84232a':'#203964'
+ const trim=foe?'#d94a32':'#426db2'
+ const brass='#ad682c', glint='#fff0ac'
  const phase=round(time*24)/24*17
  // Separate near and far legs. Hooves sweep forward through the airborne half.
  for(const far of [true,false]){
@@ -570,15 +582,22 @@ function steed(foe,time,run,bob,flinch){
  oval(13,-28,10,11,ink);oval(13,-28,9,10,base)
  oval(17,-28,3,6,light)
  // Saddle cloth, woven border, and breast band
- rect(-13,-35,22,15,cloth);rect(-13,-22,22,2,gold);rect(-14,-36,24,4,ink)
+ mass([[-15,-35],[11,-35],[9,-19],[-3,-17],[-15,-20]],ink)
+ rect(-14,-35,23,15,cloth);rect(-14,-22,23,2,brass);rect(-14,-36,24,4,ink)
+ line(-14,-22,8,-22,gold,.7)
+ for(let i=-13;i<9;i+=3){
+  rect(i,-20,1,2,trim);rect(i,-20,1,.7,glint)
+ }
  for(let i=-11;i<=7;i+=4){
   line(i,-25,i+1,-27,gold);line(i+1,-27,i+2,-25,gold)
   line(i+2,-25,i+1,-23,gold);line(i+1,-23,i,-25,gold)
  }
- line(-12,-31,7,-31,foe?'#de6344':'#598cd3')
+ line(-12,-31,7,-31,trim)
  line(-12,-30,-12,-23,gold)
  line(10,-34,20,-25,ink,3);line(10,-34,20,-25,gold)
- rect(17,-29,3,3,gold)
+ oval(18,-28,3,3,ink);oval(18,-28,2,2,brass)
+ rect(17,-30,2,1,glint);rect(18,-29,1,2,gold)
+ line(18,-26,17,-22,cloth,1.5);rect(17,-25,1,1,gold)
  ctx.translate(-round(flinch*2),round(sin(time*5)-flinch*2))
  mass([[4,-33],[9,-43],[17,-51],[24,-51],[24,-41],[19,-28],[11,-25]],mane)
  for(let i=0;i<6;i++)line(17-i,-49+2*i,10-2*i,-47+2*i+sin(time*7+i),mane,2)
@@ -591,9 +610,14 @@ function steed(foe,time,run,bob,flinch){
  rect(30,-40,2,2,ink)
  line(22,-49,22,-42,cloth,2);line(27,-37,32,-42,cloth,2)
  line(28,-38,12,-34,ink);line(12,-34,3,-40,ink);rect(26,-39,3,2,gold)
+ line(21,-48,27,-39,brass,.9)
+ line(23,-50,28,-46,ink,1.6);line(23,-50,28,-46,gold,.7)
+ oval(22,-45,2,2,brass);rect(21,-46,2,1,glint)
+ line(28,-38,15,-32,brass,.7);line(15,-32,4,-36,brass,.7)
+ rect(27,-39,1,1,glint)
  ctx.restore()
 }
-function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disarmed){
+function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disarmed,motion){
  const foe=side===1
  const bob=round(run*sin(time*34)*1.5+(1-run)*sin(time*5+side))
  ctx.save();ctx.translate(round(x),169)
@@ -605,26 +629,79 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
  steed(foe,time,run,bob,recoil)
  // The same officer portrait and coat as in the formation, seated in the saddle.
  const cx=round(lean*4-recoil*3),cy=-25+bob
- general(cx,cy,g,foe,time,0,0,0,false,role,true)
+ if(!motion&&men[g.code]){
+  prepareOfficer(g.code)
+  motion={lean:lean*.3-recoil*.45,reach:lean*4,raise:-angle*4,blade:angle,
+          hit:lean,drop:0,hurt:recoil,charge:0,follow:0,sword:men[g.code][3]==='sword'}
+ }
+ const sprite=motion&&illustration(g.code)
+ let grip
+ if(sprite){
+  const target=[Math.min(50,Math.abs(W/2-x)/2),(contact-169)/2]
+  articulated(ctx,sprite,g.code,cy,time,run,motion,target,disarmed,
+   ([hx,hy],[tx,ty])=>duelProp(role,hx,hy,tx,ty,g.code))
+ }else{
+  grip=horseman(ctx,g.code,cx,cy)
+  if(!grip)general(cx,cy,g,foe,time,0,0,0,false,role,true)
+ }
  line(cx-3,cy-8,4,cy-4,ink,5);line(4,cy-4,1,cy+4,ink,4)
  rect(0,cy+4,7,3,ink);rect(1,cy+7,5,1,gold)
- rect(3,cy-3,3,4,foe?'#dc753a':'#648ad9')
- const hx=cx+11,hy=cy-19
- const reach=Math.min(40,Math.abs(W/2-x)/2)
- const length=reach-hx
- const tangent=(contact-169)/2-hy
- const ax=Math.cos(angle),ay=Math.sin(angle)
- const tx=round(hx+length*ax-tangent*ay),ty=round(hy+tangent*ax+length*ay)
- if(!disarmed)duelProp(role,hx,hy,tx,ty)
- rect(hx-2,hy-1,4,4,ink);rect(hx-1,hy,3,2,'#ffca80')
+ line(cx-2,cy-8,4,cy-4,'#60433a',2)
+ line(4,cy-3,2,cy+3,'#3e2a32',2)
+ for(let j=0;j<3;j++)line(3-j,cy-3+j*2,6-j,cy-2+j*2,j===0?gold:'#ab753b',.8)
+ line(0,cy+6,6,cy+6,'#af7952',.8)
+ if(!sprite){
+  const [hx,hy]=grip||[cx+11,cy-19]
+  const reach=Math.min(40,Math.abs(W/2-x)/2)
+  const length=reach-hx
+  const tangent=(contact-169)/2-hy
+  const ax=Math.cos(angle),ay=Math.sin(angle)
+  const tx=round(hx+length*ax-tangent*ay),ty=round(hy+tangent*ax+length*ay)
+  if(!disarmed)duelProp(role,hx,hy,tx,ty,g.code)
+  oval(hx,hy,2,2,ink);oval(hx,hy,1.6,1.5,'#c27848')
+  rect(hx-1,hy-1,2,1,'#ffda98')
+ }
  ctx=target
  ctx.drawImage(riderTile,-54,-90,124,104)
  ctx.restore()
 }
-function duelProp(role,hx,hy,tx,ty){
+function duelProp(role,hx,hy,tx,ty,code){
  ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
  const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
- if(role==='궁병'){
+ const kind=men[code]?.[3]
+ if(kind==='axe'){
+  const tip=round(reach)+1
+  line(-13,0,tip,0,ink,3);line(-12,0,tip,0,'#b17739',1.6)
+  for(const d of [-1,1]){
+   mass([[tip-13,d*10],[tip-10,d*2],[tip-6,0],[tip,9*d],[tip-5,d*11]],ink)
+   mass([[tip-12,d*9],[tip-9,d*3],[tip-6,d*2],[tip-2,8*d],[tip-6,d*10]],'#879cab')
+   line(tip-11,8*d,tip-5,9*d,'#e5ffff',1)
+  }
+  rect(tip-10,-2,5,5,gold)
+ }else if(code==='zhangfei'){
+  const tip=round(reach)+5
+  line(-18,0,tip-14,0,ink,3);line(-17,0,tip-14,0,'#b45d34',1)
+  rect(tip-17,-2,4,5,gold)
+  for(let i=0;i<15;i++){
+   const y=round(1.5*sin(i*.57))
+   rect(tip-14+i,y-2,2,4,ink);rect(tip-14+i,y-1,1,2,'#dae9f3')
+  }
+ }else if(code==='guanyu'||code==='lubu'||kind==='glaive'){
+  const tip=round(reach)+5
+  line(-20,0,tip,0,ink,3);line(-19,0,tip,0,'#9a5736',1.6)
+  for(const x of [-19,-7,5,tip-17])rect(x,-1,2,3,gold)
+  if(code==='guanyu'||kind==='glaive'){
+   mass([[tip-17,-2],[tip-11,-5],[tip-7,-4],[tip,-8],[tip-2,-1],[tip-8,3],[tip-17,2]],ink)
+   mass([[tip-16,-1],[tip-11,-4],[tip-7,-3],[tip-1,-6],[tip-5,0],[tip-12,2]],'#529995')
+   line(tip-13,2,tip-6,0,'#e7fff0',1.3);line(tip-6,0,tip-1,-6,'#e7fff0',1)
+  }else{
+   for(const d of [-1,1]){
+    line(tip-13,0,tip-11,5*d,gold,1.4)
+    mass([[tip-16,7*d],[tip-10,4*d],[tip-6,7*d],[tip-10,6*d]],'#eefaff')
+   }
+   mass([[tip-10,-2],[tip,0],[tip-10,2]],'#f8fffb')
+  }
+ }else if(kind==='sword'||(!kind&&role==='궁병')||code==='caocao'||code==='liubei'){
   // 기마 일기토에서는 활을 내려놓고 환두도를 뽑아요.
   const tip=round(reach)+2
   rect(-7,-2,12,4,ink);rect(-6,-1,10,2,'#af4133')
@@ -633,7 +710,7 @@ function duelProp(role,hx,hy,tx,ty){
   mass([[4,-2],[tip-6,-2],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#8ba9c0')
   mass([[4,0],[tip-7,0],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#f6ffff')
   rect(2,-5,4,10,ink);rect(3,-4,2,8,gold);rect(3,-2,1,4,'#fff0b8')
- }else if(role==='방패병'){
+ }else if(!kind&&role==='방패병'){
   mass([[0,-9],[8,-10],[13,-7],[13,6],[8,10],[0,7]],ink)
   mass([[1,-7],[8,-8],[11,-6],[11,5],[8,8],[1,6]],gold)
   mass([[3,-6],[8,-7],[10,-5],[10,4],[7,6],[3,5]],'#6d4e59')
@@ -646,7 +723,7 @@ function duelProp(role,hx,hy,tx,ty){
  }
  ctx.restore()
 }
-function fallenProp(role,side,age){
+function fallenProp(role,side,age,code){
  const flight=clamp01(age/.69)
  const bounce=clamp01((age-.69)/.23)
  const dir=side?-1:1
@@ -656,7 +733,7 @@ function fallenProp(role,side,age){
  const dx=round(13*Math.cos(tilt)),dy=round(13*Math.sin(tilt))
  ctx.save();ctx.translate(x,y);ctx.scale(dir*2,2)
  oval(0,round((169-y)/2),round(7+10*flight),1,'#522a3499')
- duelProp(role,-dx,-dy,dx,dy)
+ duelProp(role,-dx,-dy,dx,dy,code)
  ctx.restore()
  const dust=(age-.69)/.42
  if(dust>=0&&dust<=1&&!pixelStrike(ctx,'heavy-landing',x,168,side===1,dust,1.02)){
@@ -739,7 +816,7 @@ export function duel(host,a,G,phase,sound,cues=[]){
    impacts.add(cue);strikeSound(cue.style)
   }
  }
- if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge)
+ if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge,a.ids[pair[loser]])
  let flash=[0,0,0]
  if(age>=0&&age<.45){
   const skill=cues.some(c=>Math.abs(c.contact-(1560+1350*i))<1)
@@ -785,4 +862,64 @@ export function duel(host,a,G,phase,sound,cues=[]){
   else if(tags.length)line.textContent=(i+1)+'합 · '+tags.join(' · ')
  }
  return settled
+}
+
+// 결투장 전용 캔버스. 캠페인의 기마 장수와 성벽을 같은 좌표계로 그려요.
+export function ride(canvas, pair, time, action, reduced){
+ const old=ctx
+ ctx=canvas.getContext('2d')
+ const h=Math.max(196,round(W*canvas.clientHeight/Math.max(1,canvas.clientWidth)))
+ const scale=Math.max(1,Math.min(3,Math.ceil(devicePixelRatio*canvas.clientWidth/W)))
+ if(canvas.width!==W*scale||canvas.height!==h*scale){
+  canvas.width=W*scale;canvas.height=h*scale
+ }
+ ctx.setTransform(scale,0,0,scale,0,0)
+ backdrop(ctx,W,h,time,'duel')
+ const {src,at,shot,down,heavy,guard}=action
+ const age=time-at
+ const hit=age>=0&&age<.38&&src!==undefined
+ const run=reduced?0:1-smooth(time/.85)
+ const reach=reduced||shot||down!==undefined?0:smooth((age+.24)/.24)*(1-smooth((age-.095)/.39))
+ const contact=shot?76:75+round(6*sin(at*7))
+ ctx.save()
+ const zoom=Math.min(1.16,h/294)
+ ctx.translate(192,h*.51)
+ ctx.scale(zoom,zoom)
+ ctx.translate(-192, -98)
+ if(hit&&!reduced)ctx.translate(round((heavy?5:2)*sin(age*103)*(1-age/.38)),0)
+ for(const side of [0,1]){
+  const g=pair[side], dir=side?-1:1, attacker=src===side
+  const retreat=down===side&&!reduced?smooth(age/.95):0
+  const recoil=!reduced&&hit&&!attacker?smooth((age-.045)/.12)*(1-smooth((age-.17)/.21))*(guard?.35:1):0
+  const x=192-dir*(100+run*105-reach*(attacker?28:21)+recoil*19+retreat*180)
+  const speed=Math.max(run,retreat,reach)
+  if(speed)trail(x,dir,time,speed)
+  const role=g.skill==='archery'||g.code==='liubei'?'궁병':'창병'
+  const angle=down!==undefined?-.72:shot?-.38: -.49*(1-reach)+(attacker?-.33:0)*sin(reach*Math.PI)
+  const motion=pose(g.code,time,age,attacker,reduced?{}:action,speed)
+  mounted(x,retreat>.28?-dir:dir,g,role,side,time,speed,attacker?reach:0,recoil,contact,angle,
+          1-.8*sin(retreat*Math.PI),down===side,motion)
+ }
+ if(down!==undefined&&!reduced)fallenProp('창병',down,age,pair[down].code)
+ if(shot&&age<0){
+  const d=src?-1:1,x=192+d*(104+age*1040)
+  line(x-d*25,contact,x,contact,ink,2);line(x-d*18,contact,x,contact,gold,1)
+ }
+ if(hit){
+  const d=src?-1:1,x=shot?192+d*100:192
+  const t=age/.38,k=heavy?1.45:1
+  const tint=guard?'#95e7ff':'#ffbc42'
+  for(let j=0;j<22;j++){
+   const a=j*2.4,r=(5+t*(32+j%5*11))*k
+   const u=Math.cos(a),v=sin(a),len=(1-t)*(4+j%4*4)
+   line(x+u*r,contact+v*r,x+u*(r+len),contact+v*(r+len),j%2?tint:'#fff8cb',1+j%2)
+  }
+  if(!shot&&!guard)for(let j=0;j<56;j++){
+   const a=-2.3+j*.047+t*1.4
+   const size=Math.ceil(sin(j/56*Math.PI)*6*(1-t))
+   rect(x+d*(Math.cos(a)*52-42),contact+sin(a)*55,size,size,j<28?tint:'#fff5bd')
+  }
+ }
+ ctx.restore()
+ ctx=old
 }
