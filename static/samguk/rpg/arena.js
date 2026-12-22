@@ -1,12 +1,13 @@
+import {prepareMounts,mount,ridingBoot,weaponArt,fanUser} from './mounts.js?v=1'
 import {standing} from './standing.js?v=1'
 import {fighters} from './fighters.js?v=1'
-import {pose,articulated} from './duel-rig.js?v=3'
+import {pose,articulated} from './duel-rig.js?v=4'
 import {champion,horseman,championsReady,illustration,prepareOfficer} from './champions.js?v=3'
 export {championsReady,prepareOfficer}
 const spriteCode=g=>g.code.startsWith('npc_')?g.art:g.code
 export const battleSprite=g=>illustration(spriteCode(g))
-export function prepareBattle(roster){
- return Promise.all([championsReady,...roster.map(g=>prepareOfficer(spriteCode(g)))])
+export function prepareBattle(roster,mounted=true){
+ return Promise.all([mounted&&prepareMounts(),championsReady,...roster.map(g=>prepareOfficer(spriteCode(g)))])
 }
 import {battalion,strength} from './soldiers.js?v=13'
 import {officer,detail,verticalOfficer} from './officers.js?v=13'
@@ -662,13 +663,14 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
  const target=ctx
  ctx=rider
  ctx.clearRect(-54,-90,124,104)
- steed(foe,time,run,bob,recoil)
+ const seat=mount(ctx,spriteCode(g),time,run,bob,recoil)
+ if(seat===null)steed(foe,time,run,bob,recoil)
  // The same officer portrait and coat as in the formation, seated in the saddle.
- const cx=round(lean*4-recoil*3),cy=-25+bob
+ const cx=round(lean*4-recoil*3),cy=seat===null?-25+bob:seat+5
  const code=spriteCode(g),sprite=illustration(code)
  if(!motion&&sprite){
   motion={lean:lean*.3-recoil*.45,reach:lean*4,raise:-angle*4,blade:angle,
-          hit:lean,drop:0,hurt:recoil,charge:0,follow:0,sword:fighters[code]?.[3]==='sword'||code==='liubei'||code==='caocao'}
+          hit:lean,drop:0,hurt:recoil,charge:0,follow:0,sword:fanUser(code)||fighters[code]?.[3]==='sword'||code==='liubei'||code==='caocao'}
  }
  let grip
  if(sprite){
@@ -679,12 +681,7 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
   grip=horseman(ctx,code,cx,cy)
   if(!grip)general(cx,cy,g,foe,time,0,0,0,false,role,true)
  }
- line(cx-3,cy-8,4,cy-4,ink,5);line(4,cy-4,1,cy+4,ink,4)
- rect(0,cy+4,7,3,ink);rect(1,cy+7,5,1,gold)
- line(cx-2,cy-8,4,cy-4,'#60433a',2)
- line(4,cy-3,2,cy+3,'#3e2a32',2)
- for(let j=0;j<3;j++)line(3-j,cy-3+j*2,6-j,cy-2+j*2,j===0?gold:'#ab753b',.8)
- line(0,cy+6,6,cy+6,'#af7952',.8)
+ ridingBoot(ctx,seat??cy-5,cx,time,run)
  if(!sprite){
   const [hx,hy]=grip||[cx+11,cy-19]
   const reach=Math.min(40,Math.abs(W/2-x)/2)
@@ -705,6 +702,7 @@ function duelProp(role,hx,hy,tx,ty,code){
  ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
  const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
  const kind=fighters[code]?.[3]
+ if(weaponArt(ctx,code,kind,reach)){ctx.restore();return}
  const sword=kind==='sword'||code==='caocao'||code==='liubei'
  const steel='#829cb1',edge='#edffff',bronze='#ac622b',light='#fff2af'
  // A lacquered shaft, gilt ferrules and split horsehair tassel. The

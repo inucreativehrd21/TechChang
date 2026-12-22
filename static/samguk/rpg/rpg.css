@@ -686,3 +686,28 @@ body:has(#campaign-root){overflow:hidden}
 .sr .factions{flex-wrap:wrap}
 .sr .officer-card.locked img{filter:brightness(0)}
 .sr .officer-card.locked small{white-space:normal;word-break:keep-all}
+.sr .bench.tier-3{background:linear-gradient(115deg,#812533,#541420);border-color:#e77e78}
+.sr .bench.tier-4{background:linear-gradient(115deg,#ffe997,#ffc63e);border-color:#fff0a6;color:#392309}
+.sr .bench.tier-4 small,.sr .bench.tier-4 .plan-abilities{color:#55300a}
+.sr .bench i{font:800 11px system-ui}
+.sr .bench.tier-3.marked,.sr .bench.tier-4.marked{outline:3px solid white;box-shadow:inset 0 0 0 5px #432739}
+.sr .preset{padding:12px 0;border-top:1px solid var(--line)}
+.sr .preset .rowline{gap:6px;justify-content:start}
+.sr .preset .rowline small{margin-right:auto}
+.sr .preset .rowline button{font-size:13px;padding:8px;min-height:40px}
+.sr .preset .rowline .primary{color:#fff;margin-bottom:0}
+.sr .preset-team{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.sr .preset-team span{display:grid;justify-items:center;background:#e9decd70;border-radius:9px;padding:6px 2px;font-size:14px;font-weight:750}
+.sr .preset-team img,.sr .recent-officer img{width:46px;height:46px;object-fit:cover;object-position:top;border-radius:7px}
+.sr .preset-team small{font-weight:500;color:#65503a}
+.sr .recent-officer{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;text-align:left;border-bottom:1px solid var(--line)}
+.sr .recent-officer span{display:grid}
+.sr .recent-officer small{color:#915419}
+.sr .recent-officer time{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:480px){
+ .sr .quick .glass:not(.ico){padding:7px;font-size:12px}
+ .sr .top .title{min-width:0}
+ .sr .preset .rowline button{font-size:12px;padding:6px}
+ .sr .preset .rowline small{font-size:11px}
+ .sr .recent-officer time{font-size:12px}
+}

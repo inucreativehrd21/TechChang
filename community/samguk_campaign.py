@@ -462,7 +462,29 @@ def raid(s):
     return dict(army=s['army'],season=s['season'],damage=damage)
 
 
+def recent_recruits(row):
+    """Read existing transactions in reverse draw order, including free recruits."""
+    entries = row.entries.filter(action__in=('draw', 'drawTen', 'passUse', 'hero', 'redeem'))
+    items = []
+    for stamp, result in entries.order_by('-revision').values_list('created_at', 'result')[:20]:
+        cards = result.get('cards', [result])
+        if result.get('bonus'):
+            cards = [result['bonus'], *cards]
+        for card in reversed(cards):
+            items.append(dict(code=card['code'], at=int(stamp.timestamp()*1000)))
+            if len(items) == 20:
+                return items
+    return items
+
+
 def command(s, op, value, ready, now, user):
+    if op == 'savePreset':
+        require(type(value) is int and value in range(3))
+        # remember_plan has validated the current team and every slot.
+        s.setdefault('presets', {})[str(value)] = {
+            key: s[key] for key in ('team', 'pos', 'aim', 'captain')
+        }
+        return dict(tactic=value)
     e = s['estate']
     if op in ('duelRoll','duelEquip'):
         require(engine()==9)
@@ -613,6 +635,8 @@ def execute(user, data):
         result = dict(replay=row.entries.get(pk=s['finals'][key], action='fight').result['replay'])
     elif op == 'world':
         result = world.command(row, fort, other, data, stamp)
+    elif op == 'recent':
+        result = dict(items=recent_recruits(row))
     elif op not in ('sync', 'events'):
         if type(data.get('revision')) is not int or data['revision'] != row.revision:
             raise Conflict

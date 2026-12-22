@@ -1,7 +1,7 @@
 {% extends shell %}{% load static %}
 {% block title %}테크창 삼국지 · 영지와 전역{% endblock %}
 {% block extra_css %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'samguk/rpg/rpg.css' %}?v=22">
+<link rel="stylesheet" href="{% static 'samguk/rpg/rpg.css' %}?v=23">
 {% if data.world %}<link rel="stylesheet" href="{% static 'samguk/rpg/world.css' %}?v=5">{% endif %}
 <link rel="stylesheet" href="{% static 'samguk/rpg/campaign.css' %}?v={{ STATIC_VERSION }}">
 <link rel="stylesheet" href="{% static 'samguk/rpg/rally.css' %}?v=1">
@@ -15,5 +15,5 @@
 </div>
 {% endblock %}
 {% block script %}{{ block.super }}
-<script src="{% static 'samguk/rpg/rpg.js' %}?v=43" defer></script>
+<script src="{% static 'samguk/rpg/rpg.js' %}?v=44" defer></script>
 {% endblock %}

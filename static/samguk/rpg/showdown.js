@@ -1,5 +1,5 @@
 import {signature} from './skill-show.js?v=1'
-import {ride,strikeSound,sample,silence,prepareBattle} from './arena.js?v=39'
+import {ride,strikeSound,sample,silence,prepareBattle} from './arena.js?v=40'
 // 대장전 연출. 서버가 정한 일기토 기록(합·타격·피해)을 격투 게임처럼 체력바로 재생만 해요.
 const ORDER=['선봉','중견','대장']
 
