@@ -600,6 +600,7 @@ body:has(#campaign-root){overflow:hidden}
 .sr dialog .pull small{font-size:13px;font-weight:700;opacity:.85}
 .sr dialog .pull.scroll{background:linear-gradient(#fff6df,#f0dcb2);border-color:#fff8e8;border-bottom-color:#9c7a48}
 .sr dialog .pull.hero{background:linear-gradient(#94352d,#6e221d);color:#fff3d9;border-color:#ffda87;border-bottom-color:#3f1210;margin:8px 12px 0;width:calc(100% - 24px)}
+.sr dialog .gacha>.wide{margin:8px 12px 0;width:calc(100% - 24px)}
 .sr dialog .pull:active{translate:0 2px;border-bottom-width:1px;margin-top:2px}
 .sr dialog>.pull,.sr dialog>.pull.hero{width:100%;margin:0 0 8px}
 .sr .gacha .odds{margin:10px 14px 0;font-size:13px;color:#e6d8bd;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
