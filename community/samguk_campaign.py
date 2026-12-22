@@ -18,7 +18,7 @@ from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukC
 from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight as simulate
 from .samguk_story import RAID_STAGE, MISSIONS, LAST, EPISODES
 from .samguk_strategy import ORDERS, permits, preset
-from . import samguk_duel as duels
+from . import samguk_duel as duels, samguk_rally as rally
 
 REWARDS = (20, 100)
 
@@ -43,9 +43,6 @@ def support_power(guest):
 def fight(*args, **kwargs):
     return simulate(*args, engine=engine(), **kwargs)
 
-
-WELCOME_DAYS = 7          # 1~6일차 현인초빙서, 7일차 영웅패
-WELCOME_SCROLLS = 5
 
 KINDS = ('창병', '방패병', '궁병')
 CREDITS = (('checkin', 1, 60), ('column', 1, 40), ('column', 2, 40), ('comment', 1, 20))
@@ -77,7 +74,7 @@ def fresh(user, now):
     return dict(team=START.copy(), owned=list(roster), seen=seen, recruits=roster, scenes=[],
                 level=0, stage=0, pos=[0, 2, 4], aim=[-1]*3, t=2, captain=None,
                 points=0, logs=[], first=True, count=0, target='guanyu', stamps=0, history=[], boss=None,
-                scrolls=0, heroes=0, welcome=dict(claimed=0, last=None),  # 환영 보상은 새로 시작한 계정만
+                scrolls=0, heroes=0, welcome=dict(claimed=0, last=None),
                 estate=dict(level=[1]*5, stock=[36, 36, 36, 30], clock=[now]*4, grain=120, plots=list(range(5))))
 
 
@@ -151,6 +148,12 @@ def obtain(s, ticket, item=None):
         s['heroes'] -= 1
         if code == s['target']:
             s['count'] = 0
+    elif s['first']:
+        # 노식은 초빙서, 영입점, 지정 횟수를 소모하지 않아요.
+        code = 'luzhi'
+        s['first'] = False
+        if s['stage'] == 0 and s['level'] == 1:
+            s['stage'] = 1
     else:
         if item == 'scroll':
             require(s.get('scrolls', 0) >= 1)
@@ -158,16 +161,14 @@ def obtain(s, ticket, item=None):
         else:
             require(s['points'] >= 100)
             s['points'] -= 100
-        if s['first']:
-            code = 'luzhi'
-            s['first'] = False
-            if s['stage'] == 0 and s['level'] == 1:
-                s['stage'] = 1
-        else:
-            roll = secrets.randbelow(100)
-            tier = 1 + (roll >= 50) + (roll >= 85) + (roll >= 97)
-            code = s['target'] if s['count'] >= 29 else secrets.choice(POOL[tier])
-            s['count'] = 0 if code == s['target'] else s['count'] + 1
+        roll = secrets.randbelow(100)
+        tier = 1 + (roll >= 50) + (roll >= 85) + (roll >= 97)
+        code = s['target'] if s['count'] >= 29 else secrets.choice(POOL[tier])
+        s['count'] = 0 if code == s['target'] else s['count'] + 1
+    return recruit(s, code)
+
+
+def recruit(s, code):
     dup = code in s['owned']
     if dup:
         s['stamps'] += 1
@@ -178,18 +179,28 @@ def obtain(s, ticket, item=None):
     return dict(code=code, dup=dup)
 
 
-def welcome(s):
-    """하루 한 번(자정 기준), 일곱 번까지. 며칠 비워도 남은 보상은 그대로 이어져요."""
-    w = s.get('welcome')
-    today = timezone.localdate().isoformat()
-    require(w is not None and w['claimed'] < WELCOME_DAYS and (w['last'] or '') < today)
-    w['claimed'] += 1
-    w['last'] = today
-    if w['claimed'] == WELCOME_DAYS:
-        s['heroes'] = s.get('heroes', 0) + 1
-        return dict(day=w['claimed'], heroes=1)
-    s['scrolls'] = s.get('scrolls', 0) + WELCOME_SCROLLS
-    return dict(day=w['claimed'], scrolls=WELCOME_SCROLLS)
+def draw_ten(s, item):
+    require(item in (None, 'scroll'))
+    require(s.get('scrolls', 0) >= 10 if item == 'scroll' else s['points'] >= 1000)
+    bonus = obtain(s, None) if s['first'] else None
+    return dict(cards=[obtain(s, None, item) for _ in range(10)], bonus=bonus, item=item)
+
+
+def use_pass(s, value, stamp):
+    require(isinstance(value, list) and len(value) == 2)
+    kind, code = value
+    require(kind in ('selectors', 'unseen', 'brothers') and s.get(kind, 0) > 0)
+    if kind == 'unseen':
+        pool = [k for k in POOL[4] if k not in s['owned']]
+        require(code is None and pool)
+        code = secrets.choice(pool)
+    elif kind == 'brothers':
+        require(stamp >= rally.LAUNCH and code in rally.BROTHERS and not s.get('rally', {}).get('brother'))
+        s.setdefault('rally', {})['brother'] = code
+    else:
+        require(code in POOL[4])
+    s[kind] -= 1
+    return dict(recruit(s, code), item=kind)
 
 
 @transaction.atomic
@@ -492,12 +503,13 @@ def command(s, op, value, ready, now, user):
         require(isinstance(value, str))
         return obtain(s, value)
     if op == 'draw':
-        require(value in (None, 'scroll'))
+        require(value in (None, 'scroll') and not (s['first'] and value == 'scroll'))
         return obtain(s, None, value)
+    if op == 'drawTen':
+        return draw_ten(s, value)
     if op == 'hero':
         return obtain(s, None, 'hero')
-    if op == 'welcome':
-        return welcome(s)
+
     if op == 'claim':
         require(type(value) is int and value in range(4) and ready[value] and value not in s['claimed'])
         s['claimed'].append(value)
@@ -586,7 +598,8 @@ def execute(user, data):
         s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
     grow(s['estate'], now)
     result = {}
-    if world and op in ('sync', 'world', 'draw', 'redeem', 'hero', 'upgrade', 'breakthrough', 'legend'):
+    refresh_fort = op in ('sync', 'draw', 'drawTen', 'passUse', 'redeem', 'hero', 'upgrade', 'breakthrough', 'legend')
+    if world and (refresh_fort or op == 'world'):
         fort = world.ensure(row)
     if op == 'sync':
         previous = (len(s['owned']), 'legends' in s, s['stage'])
@@ -600,14 +613,24 @@ def execute(user, data):
         result = dict(replay=row.entries.get(pk=s['finals'][key], action='fight').result['replay'])
     elif op == 'world':
         result = world.command(row, fort, other, data, stamp)
-    elif op != 'sync':
+    elif op not in ('sync', 'events'):
         if type(data.get('revision')) is not int or data['revision'] != row.revision:
             raise Conflict
         remember_plan(s, data.get('plan'))
         if 'legends' not in s:
             quests.sync(s,user)
         before = s['points']
-        result = command(s, op, data.get('value'), ready, now, user)
+        if op == 'eventClaim':
+            result = rally.claim(s, user, stamp, data.get('value'))
+        elif op == 'welcome':
+            require('welcome' in s)
+            result = rally.welcome(s, stamp)
+        elif op == 'passUse':
+            result = use_pass(s, data.get('value'), stamp)
+        else:
+            result = command(s, op, data.get('value'), ready, now, user)
+        if op == 'fight':
+            rally.record_battle(s, stamp)
         if op != 'plan':
             quests.advance(s)
         row.revision += 1
@@ -622,12 +645,14 @@ def execute(user, data):
                 s.setdefault('finals', {})[str(s['stage']//10+1)] = entry.pk
                 row.save(update_fields=['state'])
                 result.pop('replay')
-    if world and op in ('sync','draw','redeem','hero','upgrade','breakthrough','legend'):
+    if world and refresh_fort:
         world.refresh(fort, s)
         result['fort'] = world.summary(fort, s)
     if op in ('sync','join','raid','prize'):
         result['total'] = season_status(s)
     if op in ('sync','envoy','invite'):
         result['cities'] = visits(user)
+    if op in ('events', 'eventClaim'):
+        result['events'] = rally.board(s, user, stamp)
     # A drag already updated the board. Don't send twenty complete replays with each move.
     return dict(state=None if op == 'plan' else s, revision=row.revision, now=now, ready=ready, result=result)

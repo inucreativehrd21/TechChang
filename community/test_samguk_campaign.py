@@ -150,7 +150,9 @@ class CampaignTests(TestCase):
         self.assertEqual(self.post()['state']['points'], 160)
         self.assertEqual(SamgukCampaign.objects.get().entries.count(), 4)
         self.assertEqual(self.post('draw', 4)['result']['code'], 'luzhi')
-        self.post('draw', 5, status=400)
+        self.assertEqual(self.post()['state']['points'], 160)
+        self.post('draw', 5)
+        self.post('draw', 6, status=400)
         self.assertEqual(self.post()['state']['points'], 60)
 
     def test_invalid_commands(self):
@@ -196,8 +198,8 @@ class CampaignTests(TestCase):
         self.assertTrue(campaign.grant(self.staff, scrolls=1, heroes=1, reason='test'))
         self.assertFalse(campaign.grant(self.other, scrolls=1))
         self.post('draw', 0, 'scroll', 409)
-        s = self.post('draw', 1, 'scroll')['state']
-        self.assertEqual((s['scrolls'], s['points'], s['owned'][-1]), (0, 0, 'luzhi'))
+        s = self.post('draw', 1)['state']
+        self.assertEqual((s['scrolls'], s['points'], s['owned'][-1]), (1, 0, 'luzhi'))
         self.post('draw', 2, 'gold', 400)
         hero = self.post('hero', 2)
         self.assertGreaterEqual(campaign.OFFICERS[hero['result']['code']]['tier'], 3)
@@ -228,7 +230,7 @@ class CampaignTests(TestCase):
             return patch('django.utils.timezone.now', return_value=timezone.make_aware(datetime(2026, 12, day, hour, minute)))
         with at(22, 23, 50):
             self.assertEqual(self.post()['state']['welcome'], {'claimed': 0, 'last': None})
-            self.assertEqual(self.post('welcome', 0)['state']['scrolls'], 5)
+            self.assertEqual(self.post('welcome', 0)['state']['scrolls'], 10)
             self.post('welcome', 1, status=400)
         with at(23, 0, 1):
             self.post('welcome', 1)
@@ -241,7 +243,8 @@ class CampaignTests(TestCase):
             self.post('welcome', rev, status=400)
         with patch('django.utils.timezone.now', return_value=timezone.make_aware(datetime(2027, 1, 1))):
             s = self.post('welcome', rev)['state']
-            self.assertEqual((s['welcome']['claimed'], s['scrolls'], s['heroes']), (7, 30, 1))
+            self.assertEqual((s['welcome']['claimed'], s['scrolls'], s['heroes']), (7, 40, 1))
+            self.assertEqual((s['lessons'], s['unseen']), (5, 1))
             self.post('welcome', rev + 1, status=400)
         campaign.execute(self.other, {'op': 'sync'})
         row = SamgukCampaign.objects.get(user=self.other)
@@ -249,6 +252,127 @@ class CampaignTests(TestCase):
         row.save()
         with self.assertRaises(samguk.GameError):
             campaign.execute(self.other, dict(op='welcome', revision=0, plan=self.plan))
+
+    def test_ten_draws_are_one_transaction_with_free_tutorial_and_pity(self):
+        self.post()
+        row = SamgukCampaign.objects.get(user=self.staff)
+        row.state.update(scrolls=9, points=999, count=28)
+        row.save()
+        self.post('drawTen', 0, 'scroll', 400)
+        self.post('drawTen', 0, status=400)
+        row.refresh_from_db()
+        self.assertTrue(row.state['first'])
+        row.state.update(scrolls=10, points=1000)
+        row.save()
+        with patch.object(campaign.secrets, 'randbelow', return_value=0), patch.object(
+                campaign.secrets, 'choice', return_value=campaign.POOL[1][0]):
+            batch = self.post('drawTen', 0, 'scroll')
+            self.assertEqual(batch['result']['bonus']['code'], 'luzhi')
+            self.assertEqual(len(batch['result']['cards']), 10)
+            self.assertEqual(batch['result']['cards'][1]['code'], 'guanyu')
+            self.assertTrue(batch['result']['cards'][2]['dup'])
+            self.assertEqual(batch['state']['count'], 8)
+            self.assertEqual(batch['state']['scrolls'], 0)
+            self.post('drawTen', 0, 'scroll', 409)
+            self.assertEqual(self.post('drawTen', 1)['state']['points'], 0)
+            self.assertEqual(row.entries.filter(action='drawTen').count(), 2)
+
+    def test_rally_full_budget_and_report(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from .models import SamgukArena, SamgukArenaMatch, SamgukFort
+        jan = campaign.rally.LAUNCH
+        self.post()
+        row = SamgukCampaign.objects.get(user=self.staff)
+        fort, _ = SamgukFort.objects.get_or_create(campaign=row)
+        arena, _ = SamgukArena.objects.get_or_create(fort=fort, mode=0)
+        SamgukArenaMatch.objects.create(attacker=arena, created=jan, day=jan.date(),
+                                         nonce='one', win=False, delta=0, battle={})
+        s = row.state
+        s.update(level=20, owned=list(dict.fromkeys([*s['team'], *campaign.OFFICERS]))[:20], ranks={'luzhi': 1},
+                 duelBook={'luzhi': ['a', 'b', 'c']})
+        for n in range(7, 0, -1):
+            campaign.rally.claim(s, self.staff, jan-timedelta(days=n), 'all')
+        self.assertEqual(s['scrolls'], 60)
+        row.save()
+        with patch('django.utils.timezone.now', return_value=jan):
+            data = self.post('eventClaim', 0, 'all')
+            self.assertEqual(data['result']['events']['total'], 100)
+            self.assertEqual(data['state']['scrolls'], 110)  # 축제 10장은 별도
+            self.post('passUse', 1, ['brothers', 'guanyu'])
+            self.post('eventClaim', 2, 'daily', 400)
+        with patch('django.utils.timezone.now', return_value=jan+timedelta(days=1)):
+            self.post('drawTen', 2, 'scroll')
+        with patch('django.utils.timezone.now', return_value=jan+timedelta(days=8)):
+            output = StringIO()
+            call_command('samguk_event_report', '--since', '2027-01-01', '--until', '2027-01-01', stdout=output)
+            self.assertEqual(output.getvalue().splitlines()[1], '2027-01-01,1,1,0,0,0,0,1,0,1,0,0,0,0,0,1,0')
+
+    def test_rally_launch_and_legacy_credit(self):
+        jan = campaign.rally.LAUNCH
+        self.post()
+        row = SamgukCampaign.objects.get(user=self.staff)
+        row.state.update(scrolls=0, level=10, welcome=dict(claimed=7, last='2026-12-29'))
+        row.save()
+        with patch('django.utils.timezone.now', return_value=jan-timedelta(seconds=1)):
+            self.post('eventClaim', 0, 'meet', 400)
+            data = self.post('eventClaim', 0, 'all')
+            self.assertEqual(data['result']['events']['total'], 60)
+            self.assertEqual(data['state']['scrolls'], 30)
+            self.assertEqual(data['state']['heroes'], 1)
+            self.assertEqual(data['state']['unseen'], 1)
+            self.post('eventClaim', 1, 'all', 400)
+            self.post('passUse', 1, ['selectors', 'zhurong'], 400)
+            self.post('passUse', 1, ['selectors', 'guanyu'])
+            self.post('passUse', 2, ['selectors', 'guanyu'], 400)
+        with patch('django.utils.timezone.now', return_value=jan):
+            data = self.post('eventClaim', 2, 'all')
+            self.assertEqual(data['state']['scrolls'], 50)
+            self.assertEqual(data['state']['brothers'], 1)
+            self.post('eventClaim', 2, 'all', 409)
+            self.post('passUse', 3, ['brothers', 'lubu'], 400)
+            self.post('passUse', 3, ['brothers', 'liubei'])
+            self.post('passUse', 4, ['unseen', 'lubu'], 400)
+            self.assertFalse(self.post('passUse', 4, ['unseen', None])['result']['dup'])
+            self.post('eventClaim', 5, 'newYear', 400)
+        with patch('django.utils.timezone.now', return_value=campaign.rally.END):
+            self.client.force_login(self.staff)
+            rows = self.post('events')['result']['events']['rows']
+            self.assertNotIn('festival', {row['group'] for row in rows})
+            self.assertIn('oath', {row['group'] for row in rows})
+
+    @override_settings(SAMGUK_SKILLS_V9=True)
+    def test_rally_battle_week_and_lesson(self):
+        jan = campaign.rally.LAUNCH
+        self.post()
+        row = SamgukCampaign.objects.get(user=self.staff)
+        s = row.state
+        s.update(lessons=1, rally=dict(brother='liubei'))
+        row.save()
+        with patch('django.utils.timezone.now', return_value=jan):
+            data = self.post('duelRoll', 0, [s['team'][0], 0])
+            self.assertEqual(data['state']['lessons'], 0)
+            self.assertEqual(data['state']['points'], 0)
+            for i in range(3):
+                SamgukActivity.objects.create(user=self.staff, day=jan.date(), source='column', ref=str(i))
+            self.post('eventClaim', 1, 'read')
+            self.post('eventClaim', 2, 'read', 400)
+        with patch('django.utils.timezone.now', return_value=jan+timedelta(days=7)):
+            self.client.force_login(self.staff)
+            self.post('eventClaim', 2, 'read', 400)
+            for i in range(3):
+                SamgukActivity.objects.create(user=self.staff, day=jan.date()+timedelta(days=7), source='column', ref=str(i))
+            self.assertEqual(self.post('eventClaim', 2, 'read')['state']['scrolls'], 4)
+        s['logs'] = [dict(report=dict(practice=True), ids=list(campaign.rally.BROTHERS),
+                          win=True, duel=dict(winner=0))]
+        campaign.rally.record_battle(s, jan)
+        self.assertNotIn('march', s['rally'])
+        s['logs'][0]['report']['practice'] = False
+        campaign.rally.record_battle(s, jan-timedelta(seconds=1))
+        self.assertNotIn('duels', s['rally'])
+        campaign.rally.record_battle(s, jan)
+        self.assertTrue(s['rally']['oathWin'])
+        self.assertEqual(s['rally']['duels'], 1)
 
     def test_production(self):
         estate = campaign.fresh(self.staff, 0)['estate']
@@ -296,7 +420,7 @@ class CampaignTests(TestCase):
         self.post('bond',1,0,400)
         self.post('fight',1)
         self.post('draw',2)
-        self.assertEqual(self.post('bond',3,0)['state']['points'],40)
+        self.assertEqual(self.post('bond',3,0)['state']['points'],140)
         self.post('bond',4,0,400)
 
     def test_friend_consent_aid_and_revocation(self):

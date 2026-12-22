@@ -34,10 +34,14 @@ def train(state, op, value):
     known = state.get('duelBook',{}).get(code,[])
     if op=='duelRoll':
         pool = [k for k in NAMES if k not in known]
-        if choice!=len(known) or type(choice)!=int or not pool or state['points']<COST:
+        free = state.get('lessons', 0) > 0
+        if choice!=len(known) or type(choice)!=int or not pool or (not free and state['points']<COST):
             raise GameError('영입점과 남은 수련 횟수를 확인해 주세요.')
         chosen = secrets.choice(pool)
-        state['points']-=COST
+        if free:
+            state['lessons'] -= 1
+        else:
+            state['points'] -= COST
         state.setdefault('duelBook',{})[code]=[*known,chosen]
         if code not in state.get('duelGear',{}):
             state.setdefault('duelGear',{})[code]=chosen
