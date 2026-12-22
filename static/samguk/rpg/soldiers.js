@@ -48,7 +48,7 @@ function tile(role,red,step,swing){
 export function foot(c,x,y,role,red,step=0,swing=0){
  c.drawImage(tile(role,red,step,swing),x-9,y-20,28,22)
 }
-export function battalion(c,g,enemy,role,count,time,actor,sprite){
+export function battalion(c,g,enemy,role,count,time,actor,sprite,live){
  if(!count)return
  const sign=enemy?-1:1
  c.save();c.scale(sign,1)
@@ -69,7 +69,8 @@ export function battalion(c,g,enemy,role,count,time,actor,sprite){
   c.rotate(actor.stunned?-.18:actor.attack*.14)
   c.imageSmoothingEnabled=true
   c.imageSmoothingQuality='high'
-  c.drawImage(sprite,-16,-31,32,32)
+  if(live)c.drawImage(sprite,-18,-33,36,36)
+  else c.drawImage(sprite,-16,-31,32,32)
  }else{
   c.scale(.53*sign,.53)
   officer(c,0,0,g,enemy,time,actor.walk,actor.attack,actor.stunned,false,role,false)

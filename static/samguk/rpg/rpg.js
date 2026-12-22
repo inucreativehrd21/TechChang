@@ -221,7 +221,12 @@ function redraw(){
  const sky=$('.scenery')
  if(!sky||!scene)return
  scene.map(sky)
- for(const c of app.querySelectorAll('canvas[data-person]'))scene.portrait(c,G[c.dataset.person],c.parentNode.classList.contains('rival'),c.dataset.role)
+ dispose?.()
+ const units=Array.from(app.querySelectorAll('canvas[data-person]'),canvas=>({
+  canvas,g:G[canvas.dataset.person],enemy:canvas.parentNode.classList.contains('rival')
+ }))
+ for(const {canvas,g,enemy} of units)scene.portrait(canvas,g,enemy,canvas.dataset.role)
+ dispose=scene.animateFormation(units)
  arrows()
 }
 const chapterName=i=>cfg.chapters[Math.floor(i/10)]
@@ -908,10 +913,11 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=38')
+const arenaReady=import('./arena.js?v=39')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;m.championsReady.then(ok=>{if(ok&&!battle)redraw()});if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+reduce.addEventListener('change',redraw)
 async function submit(op,value,destination){
  if(waiting)return
  waiting=true
@@ -1473,7 +1479,7 @@ pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClien
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
  fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=11'),
  cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=15'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
+ cfg.world?import('./world.js?v=16'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
  v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
  skillText=skills?.skillText
  questView=quests.requests
