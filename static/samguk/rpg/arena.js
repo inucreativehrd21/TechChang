@@ -1,3 +1,4 @@
+import {standing} from './standing.js?v=1'
 import {fighters} from './fighters.js?v=1'
 import {pose,articulated} from './duel-rig.js?v=3'
 import {champion,horseman,championsReady,illustration,prepareOfficer} from './champions.js?v=3'
@@ -7,7 +8,7 @@ export const battleSprite=g=>illustration(spriteCode(g))
 export function prepareBattle(roster){
  return Promise.all([championsReady,...roster.map(g=>prepareOfficer(spriteCode(g)))])
 }
-import {battalion,strength} from './soldiers.js?v=12'
+import {battalion,strength} from './soldiers.js?v=13'
 import {officer,detail,verticalOfficer} from './officers.js?v=13'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
@@ -261,6 +262,34 @@ export function portrait(canvas,g,enemy,role){
  else general(34,47,g,enemy,.5,0,0,0,false,role)
  ctx=old
 }
+const still=matchMedia('(prefers-reduced-motion: reduce)')
+export function animateFormation(units){
+ let frame,last=-1
+ function draw(now){
+  const tick=Math.floor(now*.015)
+  if(last!==tick&&!document.hidden&&!document.querySelector('dialog[open]')){
+   last=tick
+   for(const unit of units){
+    const {canvas,g,enemy}=unit
+    const source=unit.source??=battleSprite(g)
+    if(!source)continue
+    const active=canvas.parentNode.matches('.selected,:hover,:focus-visible')
+    if(active&&!unit.active)unit.since=now
+    unit.active=active
+    const pose=active ? .48+.52*Math.sin(Math.min(1,(now-unit.since)/660)*Math.PI) : 0
+    unit.ready=(unit.ready||0)*.52+pose*.48
+    const c=canvas.getContext('2d')
+    c.setTransform(enemy?-1:1,0,0,1,102,144)
+    c.clearRect(-102,-144,204,156)
+    c.fillStyle='#29182e50';c.beginPath();c.ellipse(0,-3,45,6,0,0,Math.PI*2);c.fill()
+    c.drawImage(standing(source,spriteCode(g),now/1000,unit.ready),-83,-154)
+   }
+  }
+  if(!still.matches&&units[0]?.canvas.isConnected)frame=requestAnimationFrame(draw)
+ }
+ if(!still.matches&&units.length)frame=requestAnimationFrame(draw)
+ return ()=>cancelAnimationFrame(frame)
+}
 let density=1
 function camera(host,mode,time){
  const h=Math.min(920,Math.max(196,round(W*host.clientHeight/Math.max(1,host.clientWidth))))
@@ -395,7 +424,9 @@ export function show(host,a,G,n,phase,sound){
   ctx.save();ctx.translate(round(o.x),round(o.y));ctx.scale(fieldScale,fieldScale)
   const count=strength(hp[o.i],a.frames[0].hp[o.i])
   const type=roles[o.i]
-  battalion(ctx,G[o.k],o.i>=3,type,count,time,o,battleSprite(G[o.k]))
+  const g=G[o.k],source=battleSprite(g)
+  const live=source&&!still.matches?standing(source,spriteCode(g),time):null
+  battalion(ctx,g,o.i>=3,type,count,time,o,live||source,!!live)
   ctx.restore()
   const x=o.x,y=o.y
   const label=host.querySelector('[data-label="'+o.i+'"]')
