@@ -17,7 +17,7 @@ export function createRally({enterInn,G,d,btn,modal,pop,image,scene,submit,reduc
  async function animate(){
   const sprites=[...pop.querySelectorAll('[data-live]')]
   const engine=await scene
-  await engine.prepareBattle(sprites.map(el=>G[el.dataset.live]))
+  await engine.prepareBattle(sprites.map(el=>G[el.dataset.live]),false)
   const start=performance.now()
   function frame(){
    if(!pop.open||!sprites[0]?.isConnected)return

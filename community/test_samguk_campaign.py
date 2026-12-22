@@ -155,6 +155,35 @@ class CampaignTests(TestCase):
         self.post('draw', 6, status=400)
         self.assertEqual(self.post()['state']['points'], 60)
 
+    def test_saved_formations_are_independent_and_validated(self):
+        self.post()
+        for i in range(3):
+            self.plan.update(pos=[i, 3, 5], aim=[-1, 0, 2], captain=self.plan['team'][i])
+            self.post('savePreset', i, i)
+        self.post('savePreset', 3, 3, 400)
+        self.post('savePreset', 3, True, 400)
+        self.post('savePreset', 3, 0, 400, plan=dict(self.plan, pos=[1, 1, 2]))
+        saved = self.post()['state']['presets']
+        for i in range(3):
+            self.assertEqual(saved[str(i)], dict(team=self.plan['team'], pos=[i, 3, 5],
+                                                aim=[-1, 0, 2], captain=self.plan['team'][i]))
+
+    def test_recent_recruits_from_entries(self):
+        self.post()
+        campaign.grant(self.staff, scrolls=20)
+        now = timezone.now()
+        with patch('django.utils.timezone.now', return_value=now):
+            first = self.post('drawTen', 1, 'scroll')
+        recent = self.post('recent')
+        self.assertEqual(recent['revision'], 2)
+        items = recent['result']['items']
+        self.assertEqual([item['code'] for item in items], first['state']['history'])
+        self.assertEqual(items[-1], dict(code='luzhi', at=int(now.timestamp()*1000)))
+        second = self.post('drawTen', 2, 'scroll')
+        items = self.post('recent')['result']['items']
+        self.assertEqual(len(items), 20)
+        self.assertEqual([item['code'] for item in items], second['state']['history'])
+
     def test_invalid_commands(self):
         self.post('fight', status=400, points=500, win=True)
         for field, value in [('pos',[1,1,2]), ('aim',[0,0,False]), ('stage',20),

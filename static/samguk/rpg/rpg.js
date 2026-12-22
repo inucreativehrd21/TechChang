@@ -158,7 +158,7 @@ function roster(){
  <div class="cards">${available.map(k=>{
  const i=d.team.indexOf(k)
  const role=i<0?'대기 · '+(d.pos[selected]<3?'앞줄 ':'후열 ')+roleOf(k,d.pos[selected]):roleOf(k,d.pos[i])
- return `<button class="bench ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span>${G[k].name}<small>${T[G[k].spec]} · ${role}</small>${formation.abilityLine(G[k])}</span></button>`
+ return `<button class="bench tier-${G[k].tier} ${pending===k?'marked':''}" data-unit="${k}" data-a="reserve" data-v="${k}" aria-pressed="${pending===k}">${image(k)}<span><b>${G[k].name} ${G[k].tier>=3?'<i>★'+G[k].tier+'</i>':''}</b><small>${T[G[k].spec]} · ${role}</small>${formation.abilityLine(G[k])}</span></button>`
  }).join('')||'<small>해당 특화의 보유 장수가 없어요.</small>'}</div></div>`
 }
 function place(k,p){
@@ -688,7 +688,7 @@ function render(){
  <canvas class="scenery" aria-hidden="true"></canvas>
  <div class="top">
  ${btn(raidSetup?'league':'stages','<small>'+(raidSetup?'연합 토벌':chapterName(n)+'　'+stageNo(n))+'</small><strong>'+name+' ﹀</strong>','','glass title')}
- <div class="quick">${account?btn('recommend','추천 배치 <small data-recommend-count>'+recommendationsLeft()+'/3</small>','','glass'):btn('earn','영입점 '+d.points+' ＋','','glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div>
+ <div class="quick">${btn('presets','프리셋','','glass')}${account?btn('recommend','추천 배치 <small data-recommend-count>'+recommendationsLeft()+'/3</small>','','glass'):btn('earn','영입점 '+d.points+' ＋','','glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div>
  </div>
  <div class="side"><b>아군　${tactic(t)}<small class="supply"></small></b>
  ${btn('strategy',target+'<small>'+(briefing()?(briefing().ready?'✓ 작전 준비 완료':'작전 조건 확인 ›'):benefit)+'</small>','','goal-strip glass')}<b>적군　${tactic(e)}</b></div>
@@ -775,6 +775,40 @@ let questView
 function requests(){
  questView({quests:cfg.quests,d,btn,modal,stageNo})
 }
+const presetDefaults=[[0,1,2],[0,4,5],[0,2,4]]
+function presets(){
+ modal('전술 프리셋','<p class="sub">장수 3명과 위치, 공격 방향, 대표 장수를 전술별로 저장해요.</p>'+
+  [2,1,0].map(i=>{
+   const plan=d.presets?.[i]
+   const team=plan?.team||d.team,pos=plan?.pos||presetDefaults[i]
+   const faces=team.map((k,n)=>'<span>'+image(k)+(plan?.captain===k?'♛ ':'')+G[k].name+'<small>'+labels[pos[n]]+'</small></span>').join('')
+   return '<section class="preset"><div class="rowline"><b>'+T[i]+'</b><small>'+(plan?'저장한 배치':'기본 배치')+'</small>'+
+    btn('savePreset',plan?'덮어쓰기':'현재 배치 저장',i,'soft')+btn('loadPreset','불러오기',i,'primary')+
+    '</div><div class="preset-team">'+faces+'</div></section>'
+  }).join(''))
+}
+function loadPreset(i){
+ const plan=d.presets?.[i]||{team:d.team,pos:presetDefaults[i],aim:[-1,-1,-1],captain:d.captain}
+ remember()
+ Object.assign(d,{team:plan.team.slice(),pos:plan.pos.slice(),aim:plan.aim.slice(),captain:plan.captain,t:i})
+ selected=0;pending=''
+ pop.close();render();toast(T[i]+' 배치를 불러왔어요.')
+}
+function savePreset(i){
+ if(account)return submit('savePreset',i)
+ const {team,pos,aim,captain}=snapshot()
+ d.presets??={}
+ d.presets[i]={team,pos,aim,captain}
+ save();presets()
+}
+const dateLabel=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+function recent(items){
+ const rows=d.history.map((k,i)=>{
+  const stamp=items[i]?.code===k&&items[i].at
+  return btn('detail',image(k)+'<span><b>'+G[k].name+'</b><small>'+('★'.repeat(G[k].tier))+'</small></span><time>'+(stamp?dateLabel.format(stamp):'시각 기록 없음')+'</time>',k,'recent-officer')
+ })
+ modal('최근 영입','<p class="sub">최근 20명 · 한국 시간 기준이에요.</p>'+rows.join('')+btn('tab','객잔으로','객잔','wide soft'))
+}
 function inn(){
  const guaranteed=d.first||d.count>=29,who=d.first?'luzhi':d.target
  const recruit=d.points>=100,bonus=ui.activityBonus(account,d)
@@ -795,6 +829,7 @@ function inn(){
  </section>
  ${account?btn('events','천하영웅 대집결 · 초빙서 받기','','wide soft'):''}
  ${cardCount()>0?btn('cardPicker','전역 보상 · 돌파 카드 선택 '+cardCount()+'장','','wide primary'):''}
+ ${d.history.length?btn('recent','최근 영입 · '+d.history.length+'명　›','','wide soft'):''}
  <div class="recruit-grid"><div>
  <label class="appoint">4성 지정 장수<select id="target">${all.filter(k=>!G[k].hidden&&G[k].tier===4).map(k=>'<option value="'+k+'" '+(k===d.target?'selected':'')+'>'+G[k].name+'</option>').join('')}</select></label>
  <p class="sub">확정까지 최대 ${30-d.count}회 · 장수를 바꿔도 횟수는 유지돼요.</p>
@@ -806,7 +841,7 @@ function inn(){
  ${d.owned.filter(k=>growth(k).ready).map(k=>btn('detail',G[k].name+' · 돌파 가능',k,'wide soft')).join('')}
  <h3>교환 도장　${d.stamps} / 5</h3><p>중복 영입마다 도장을 하나 받아요. 5개로 미보유 1·2성 장수 한 명을 골라요.</p>
  ${d.stamps>=5?btn('exchange','교환할 장수 선택','','wide soft'):'<progress aria-label="교환 도장" value="'+d.stamps+'" max="5"></progress>'}
- <h3>최근 영입</h3>${d.history.map(k=>btn('detail',card(k),k,'person')).join('')||'<p class="sub">영입한 장수를 여기서 바로 편성할 수 있어요.</p>'}</div></div>`)
+ </div></div>`)
  pop.classList.add('tavern')
 }
 // 환영 보상: 서버가 자정(한국 시각) 기준으로 판정하고, 화면은 같은 기준으로 표시만 해요.
@@ -838,6 +873,7 @@ function obtain(k){
  const dup=d.owned.includes(k)
  if(dup)d.stamps++
  else d.owned.push(k)
+ d.historyTimes=[{code:k,at:clock()},...(d.historyTimes||[])].slice(0,20)
  d.history=[k,...d.history].slice(0,20)
  render()
  reveal(k,dup,'draw')
@@ -917,7 +953,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=39')
+const arenaReady=import('./arena.js?v=40')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;m.championsReady.then(ok=>{if(ok&&!battle)redraw()});if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -930,7 +966,11 @@ async function submit(op,value,destination){
   const before=op==='recommend'?{...snapshot(),cast:d.cast||2,leader:d.leader??-1,policy:d.policy||'now'}:null
   const managed=inOfficerPanel()
   const result=await account.issue(op,value)
-  if(op==='events'||op==='eventClaim'){
+  if(op==='savePreset'){
+   presets();toast(T[value]+' 프리셋에 저장했어요.')
+  }else if(op==='recent'){
+   recent(result.items)
+  }else if(op==='events'||op==='eventClaim'){
    if(op==='eventClaim')render()
    rally.page(result.events,result.rewards)
   }else if(op==='drawTen'){
@@ -1298,6 +1338,11 @@ document.addEventListener('click',e=>{
   if(!muted&&['draw','drawTen','confirmPass','hero'].includes(a))scene?.unlock()
   if(rally.action(a,v))return
  }
+ if(a==='presets')return presets()
+ if(a==='loadPreset')return loadPreset(i)
+ if(a==='savePreset'&&d.presets?.[i])return modal(T[i]+' 프리셋 변경','<p>기존 배치를 현재 장수와 위치로 교체할까요?</p>'+btn('confirmPreset','현재 배치로 저장',i,'primary wide')+btn('presets','취소','','soft wide'))
+ if(a==='savePreset'||a==='confirmPreset')return savePreset(i)
+ if(a==='recent')return account?submit('recent'):recent(d.historyTimes||[])
  if(a==='officers')return officers()
  if(a==='officerBack')return officers(true)
  if(a==='manageOfficer'&&d.owned.includes(v)){
@@ -1489,8 +1534,8 @@ pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClien
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
  fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=11'),
  cfg.account?import('./account.js?v=9').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=16'):null,import('./guide.js?v=5'),import('./requests.js?v=1'),
- v9?import('./skill-text.js?v=2'):null,import('./rally.js?v=1')]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills,events])=>{
+ cfg.world?import('./world.js?v=17'):null,import('./guide.js?v=5'),import('./requests.js?v=1'),
+ v9?import('./skill-text.js?v=2'):null,import('./rally.js?v=2')]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills,events])=>{
  skillText=skills?.skillText
  questView=quests.requests
  ui=guide

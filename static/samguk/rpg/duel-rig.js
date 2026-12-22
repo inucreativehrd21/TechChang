@@ -1,10 +1,11 @@
+import {fanUser} from './mounts.js?v=1'
 import {fighters,women} from './fighters.js?v=1'
 // Cut in 384-unit illustration coordinates. Each piece pivots around its own
 // joint. The reins, fingers and the weapon are rendered separately.
 const anatomy={
  guanyu:{
   waist:[200,181],neck:[197,101],shoulder:[149,133],elbow:[127,184],hand:[140,224],
-  head:[0,0,243,0,222,98,238,123,207,116,186,101,152,97,59,141,0,143],
+  head:[0,0,253,0,243,98,238,123,207,116,186,101,152,97,59,141,0,143],
   chest:[144,106,202,95,229,100,257,121,259,150,249,178,275,230,236,265,157,260,147,201,168,154,146,142],
   cape:[145,141,121,167,48,199,0,238,0,337,93,339,152,268,158,248,115,251,100,193],
   upper:[150,93,182,113,173,144,151,189,121,208,99,191,91,151,136,94],
@@ -14,7 +15,7 @@ const anatomy={
  },
  lubu:{
   waist:[212,182],neck:[199,105],shoulder:[151,133],elbow:[132,179],hand:[146,227],
-  head:[0,0,254,0,233,98,217,114,178,102,169,88,103,66,60,191,0,196],
+  head:[0,0,261,0,245,108,217,114,178,102,169,88,103,66,60,191,0,196],
   chest:[136,112,178,98,216,109,243,104,266,124,248,163,255,208,281,247,197,269,152,208,174,163],
   cape:[156,121,86,169,0,216,0,340,86,334,125,255,116,218,96,176],
   upper:[113,116,144,96,170,91,188,105,181,128,157,167,161,194,114,200,100,167],
@@ -32,7 +33,7 @@ const anatomy={
  },
  zhaoyun:{
   waist:[212,181],neck:[202,106],shoulder:[157,131],elbow:[135,181],hand:[143,226],
-  head:[24,0,241,0,232,91,220,112,184,101,177,94,135,88,66,135,18,121],
+  head:[24,0,265,0,257,105,224,116,184,101,177,94,135,88,66,135,18,121],
   chest:[153,112,200,97,248,117,253,145,242,175,276,235,220,257,165,228,173,162,150,147],
   cape:[140,110,90,140,0,147,0,337,114,269,119,222,101,172,191,119],
   upper:[128,97,187,107,181,143,161,190,119,198,108,179,118,137],
@@ -41,7 +42,7 @@ const anatomy={
  },
  liubei:{
   waist:[204,180],neck:[190,104],shoulder:[150,131],elbow:[141,182],hand:[143,224],
-  head:[143,19,226,19,222,103,204,115,168,101,139,89],
+  head:[143,19,250,19,242,107,204,115,168,101,139,89],
   chest:[144,113,183,97,229,110,247,136,235,173,267,233,229,253,161,216,180,148],
   cape:[154,109,98,147,0,147,0,328,100,320,113,249,107,208,137,168],
   upper:[116,135,144,99,188,108,171,154,171,190,144,205,106,188],
@@ -50,7 +51,7 @@ const anatomy={
  },
  caocao:{
   waist:[212,181],neck:[199,108],shoulder:[155,135],elbow:[147,192],hand:[164,238],
-  head:[144,0,236,0,237,114,223,124,184,104,173,98,138,99],
+  head:[144,0,260,0,252,114,223,124,184,104,173,98,138,99],
   chest:[133,111,178,92,218,107,263,126,252,144,261,211,241,223,202,249,161,214,166,167],
   cape:[136,138,97,167,0,159,0,333,100,290,99,204],
   upper:[104,145,123,104,186,116,175,147,171,201,126,222,108,190],
@@ -70,7 +71,7 @@ function joints(code){
  const a={
   waist:point(2,96),neck:point(0,0),shoulder:point(-49,36),
   elbow:point(-66,86),hand:point(-57,137),shade,edge:'#daa765',
-  head:shape(-139,-133,57,-133,43,-52,30,-31,37,6,13,16,-19,3,-37,-10,-82,-15,-157,18),
+  head:shape(-139,-133,82,-133,73,-52,68,-31,66,6,23,20,-19,3,-37,-10,-82,-15,-157,18),
   chest:shape(-52,16,-21,-8,24,0,46,15,49,49,37,76,46,139,15,160,-35,143,-26,103,-32,66),
   cape:shape(-69,31,-109,66,-242,119,-255,223,-129,219,-112,167,-112,74),
   upper:shape(-88,31,-69,9,-40,0,-23,20,-33,57,-47,94,-88,99,-97,67),
@@ -81,7 +82,7 @@ function joints(code){
   a.shoulder=point(-42,39)
   a.elbow=point(-54,83)
   a.hand=point(-49,133)
-  a.head=shape(-168,-124,63,-124,57,-23,38,17,7,25,-19,15,-46,1,-149,42)
+  a.head=shape(-168,-124,79,-124,72,-23,61,17,7,25,-19,15,-46,1,-149,42)
   a.upper=shape(-66,32,-41,6,-19,22,-23,61,-36,90,-71,95,-80,72)
   a.sleeve=shape(-83,70,-41,72,-30,131,-55,149,-89,135)
   a.cape=shape(-62,17,-87,44,-183,62,-190,210,-120,221,-90,158,-80,85)
@@ -97,9 +98,9 @@ function part(code,source,name){
  if(cache.has(key))return cache.get(key)
  const outline=joints(code)[name]
  const c=document.createElement('canvas')
- c.width=c.height=192
+ c.width=c.height=384
  const pen=c.getContext('2d')
- pen.scale(.5,.5)
+
  pen.beginPath()
  for(let i=0;i<outline.length;i+=2)pen.lineTo(outline[i],outline[i+1])
  pen.closePath();pen.clip()
@@ -135,7 +136,7 @@ function arm(s,target,a,b){
 export function pose(code,time,age,attack,action,run){
  const {heavy,guard,shot,down,src,variant=0}=action
  const spear=code==='zhaoyun'||code==='zhangfei'||fighters[code]?.[3]==='spear'
- const sword=code==='caocao'||code==='liubei'||fighters[code]?.[3]==='sword'
+ const sword=fanUser(code)||code==='caocao'||code==='liubei'||fighters[code]?.[3]==='sword'
  const thrust=spear?variant%3!==2:sword&&variant%3===1
  const active=src!==undefined
  const charge=active?ease((age+.34)/.18)*(1-ease((age+.16)/.16)):0
@@ -144,7 +145,8 @@ export function pose(code,time,age,attack,action,run){
  const lift=active?ease((age+.31)/.22)*(1-ease((age-.08)/.32)):0
  const hurt=active&&!attack?ease((age-.025)/.1)*(1-ease((age-.13)/.32)):0
  const breath=Math.sin(time*4+.8)
- let lean=.025*breath+.11*run,reach=0,raise=0,blade=-.61+.045*breath,drop=0
+ let lean=.025*breath+.11*run,reach=0,raise=0,blade=-.79+.045*breath,drop=0
+ if(fanUser(code))blade+=.16
  if(down!==undefined){
   lean+=.43*run
   blade=-1.17
@@ -174,7 +176,7 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
  const at=p=>add(hip,rotate(local(p,a.waist),lean))
  const s=at(a.shoulder), neck=at(a.neck)
  const len1=length(local(a.elbow,a.shoulder)),len2=length(local(a.hand,a.elbow))
- const aim=[s[0]+9+reach,s[1]+8-raise]
+ const aim=[s[0]+(fanUser(code)?14:9)+reach,s[1]+6-raise]
  const {elbow,hand}=arm(s,aim,len1,len2)
  const dir=mix(blade,angle(sub(contact,hand)),hit)
  const front=add(hand,polar(dir,8.5))
@@ -189,7 +191,8 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
  }
  const outline='#201621',gold='#e4a649'
  c.save()
- c.imageSmoothingEnabled=false
+ c.imageSmoothingEnabled=true
+ c.imageSmoothingQuality='high'
  // The inside fold connects the trailing edge with the moving shoulder.
  const capeAngle=Math.max(-.22,lean*.46)+.24*run+.09*Math.sin(time*8)-.09*follow
  if(code!=='zhangfei'){
@@ -241,7 +244,7 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
  piece('head',a.neck,neck,nod)
  if(a.beard)piece('beard',a.neck,neck,nod*.36+.15*run+.06*Math.sin(time*7))
  if(!disarmed){
-  const span=mix(sword?25:33,Math.max(sword?16:24,length(sub(contact,hand))),hit)
+  const span=mix(sword?26:39,Math.max(sword?16:24,length(sub(contact,hand))),hit)
   const start=sword?hand:front
   if(motion.attack&&hit>.08){
    c.save()
@@ -262,7 +265,7 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
  }
  function fist([x,y]){
   c.fillStyle=outline;c.beginPath();c.arc(x,y,2.2,0,Math.PI*2);c.fill()
-  c.fillStyle='#c38453';c.fillRect(x-1.5,y-1.45,3,2.9)
+  c.fillStyle='#ae6b42';c.beginPath();c.arc(x,y,1.85,0,Math.PI*2);c.fill()
   c.fillStyle='#ffdda5';c.fillRect(x-1.3,y-1.4,2.5,1)
  }
  fist(farHand)
