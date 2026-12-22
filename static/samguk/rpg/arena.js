@@ -1,8 +1,13 @@
-import {men} from './men.js?v=1'
-import {pose,articulated} from './duel-rig.js?v=2'
-import {champion,horseman,championsReady,illustration,prepareOfficer} from './champions.js?v=2'
+import {fighters} from './fighters.js?v=1'
+import {pose,articulated} from './duel-rig.js?v=3'
+import {champion,horseman,championsReady,illustration,prepareOfficer} from './champions.js?v=3'
 export {championsReady,prepareOfficer}
-import {battalion,strength} from './soldiers.js?v=11'
+const spriteCode=g=>g.code.startsWith('npc_')?g.art:g.code
+export const battleSprite=g=>illustration(spriteCode(g))
+export function prepareBattle(roster){
+ return Promise.all([championsReady,...roster.map(g=>prepareOfficer(spriteCode(g)))])
+}
+import {battalion,strength} from './soldiers.js?v=12'
 import {officer,detail,verticalOfficer} from './officers.js?v=13'
 import {createContext,createProgram,drawFullscreen} from './pc/engine/gfx/gl.js'
 import {rampFrom} from './pc/engine/gfx/palette.js'
@@ -176,7 +181,7 @@ export function sweep(cue){
  lastSweep=cue
  sample('sweep',.3,.84+(cue.style.seed%31)/65)
 }
-function strikeSound(style){
+export function strikeSound(style){
  if(!audio)return
  const {type,seed,key}=style
  const [clip,start,end]=voices[type]
@@ -245,13 +250,13 @@ export function map(canvas){
 const portraits=new WeakMap()
 export function portrait(canvas,g,enemy,role){
  portraits.set(canvas,g.code)
- prepareOfficer(g.code)?.then(ok=>{
+ prepareOfficer(spriteCode(g))?.then(ok=>{
   if(ok&&portraits.get(canvas)===g.code&&canvas.isConnected)portrait(canvas,g,enemy,role)
  })
  const old=ctx;ctx=canvas.getContext('2d')
  ctx.setTransform(detail,0,0,detail,0,0)
  ctx.clearRect(0,0,68,52)
- if(champion(ctx,g.code,enemy)){ctx=old;return}
+ if(champion(ctx,spriteCode(g),enemy)){ctx=old;return}
  if(matchMedia('(max-aspect-ratio: 1/1)').matches)verticalOfficer(ctx,g,enemy,role)
  else general(34,47,g,enemy,.5,0,0,0,false,role)
  ctx=old
@@ -390,7 +395,7 @@ export function show(host,a,G,n,phase,sound){
   ctx.save();ctx.translate(round(o.x),round(o.y));ctx.scale(fieldScale,fieldScale)
   const count=strength(hp[o.i],a.frames[0].hp[o.i])
   const type=roles[o.i]
-  battalion(ctx,G[o.k],o.i>=3,type,count,time,o)
+  battalion(ctx,G[o.k],o.i>=3,type,count,time,o,battleSprite(G[o.k]))
   ctx.restore()
   const x=o.x,y=o.y
   const label=host.querySelector('[data-label="'+o.i+'"]')
@@ -629,19 +634,18 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
  steed(foe,time,run,bob,recoil)
  // The same officer portrait and coat as in the formation, seated in the saddle.
  const cx=round(lean*4-recoil*3),cy=-25+bob
- if(!motion&&men[g.code]){
-  prepareOfficer(g.code)
+ const code=spriteCode(g),sprite=illustration(code)
+ if(!motion&&sprite){
   motion={lean:lean*.3-recoil*.45,reach:lean*4,raise:-angle*4,blade:angle,
-          hit:lean,drop:0,hurt:recoil,charge:0,follow:0,sword:men[g.code][3]==='sword'}
+          hit:lean,drop:0,hurt:recoil,charge:0,follow:0,sword:fighters[code]?.[3]==='sword'||code==='liubei'||code==='caocao'}
  }
- const sprite=motion&&illustration(g.code)
  let grip
  if(sprite){
   const target=[Math.min(50,Math.abs(W/2-x)/2),(contact-169)/2]
-  articulated(ctx,sprite,g.code,cy,time,run,motion,target,disarmed,
-   ([hx,hy],[tx,ty])=>duelProp(role,hx,hy,tx,ty,g.code))
+  articulated(ctx,sprite,code,cy,time,run,motion,target,disarmed,
+   ([hx,hy],[tx,ty])=>duelProp(role,hx,hy,tx,ty,code))
  }else{
-  grip=horseman(ctx,g.code,cx,cy)
+  grip=horseman(ctx,code,cx,cy)
   if(!grip)general(cx,cy,g,foe,time,0,0,0,false,role,true)
  }
  line(cx-3,cy-8,4,cy-4,ink,5);line(4,cy-4,1,cy+4,ink,4)
@@ -657,69 +661,101 @@ function mounted(x,dir,g,role,side,time,run,lean,recoil,contact,angle,turn,disar
   const tangent=(contact-169)/2-hy
   const ax=Math.cos(angle),ay=Math.sin(angle)
   const tx=round(hx+length*ax-tangent*ay),ty=round(hy+tangent*ax+length*ay)
-  if(!disarmed)duelProp(role,hx,hy,tx,ty,g.code)
+  if(!disarmed)duelProp(role,hx,hy,tx,ty,code)
   oval(hx,hy,2,2,ink);oval(hx,hy,1.6,1.5,'#c27848')
   rect(hx-1,hy-1,2,1,'#ffda98')
  }
  ctx=target
+ ctx.imageSmoothingEnabled=false
  ctx.drawImage(riderTile,-54,-90,124,104)
  ctx.restore()
 }
 function duelProp(role,hx,hy,tx,ty,code){
  ctx.save();ctx.translate(hx,hy);ctx.rotate(Math.atan2(ty-hy,tx-hx))
  const reach=Math.max(8,Math.hypot(tx-hx,ty-hy))
- const kind=men[code]?.[3]
+ const kind=fighters[code]?.[3]
+ const sword=kind==='sword'||code==='caocao'||code==='liubei'
+ const steel='#829cb1',edge='#edffff',bronze='#ac622b',light='#fff2af'
+ // A lacquered shaft, gilt ferrules and split horsehair tassel. The
+ // socket follows the blade when a thrust shortens the visible pole.
+ if(!sword){
+  const collar=round(reach)-(kind==='axe'?11:code==='lubu'?15:13)
+  const lacquer=code==='guanyu'?'#126051':code==='lubu'?'#a42d36':'#374462'
+  rect(-18,-2,collar+21,4,ink)
+  rect(-17,-1,collar+20,2,lacquer)
+  rect(-17,-1,collar+19,1,steel)
+  mass([[-23,0],[-17,-2],[-17,2]],edge)
+  for(let x=-14;x<Math.min(collar-3,3);x+=3)line(x,-1,x+1,1,bronze,.8)
+  for(const x of [-18,-10,collar-2,collar]){
+   rect(x,-2,2,4,bronze);rect(x,-2,1,3,gold);rect(x,-2,1,1,light)
+  }
+  mass([[collar,1],[collar-6,6],[collar-15,5],[collar-10,3],[collar-12,2],[collar-5,2]],'#821d34')
+  mass([[collar-1,1],[collar-6,5],[collar-11,4],[collar-7,3]],'#ef4932')
+  line(collar-2,1,collar-7,3,'#ff9551',.7)
+ }
  if(kind==='axe'){
   const tip=round(reach)+1
-  line(-13,0,tip,0,ink,3);line(-12,0,tip,0,'#b17739',1.6)
   for(const d of [-1,1]){
    mass([[tip-13,d*10],[tip-10,d*2],[tip-6,0],[tip,9*d],[tip-5,d*11]],ink)
    mass([[tip-12,d*9],[tip-9,d*3],[tip-6,d*2],[tip-2,8*d],[tip-6,d*10]],'#879cab')
    line(tip-11,8*d,tip-5,9*d,'#e5ffff',1)
   }
-  rect(tip-10,-2,5,5,gold)
+  mass([[tip-11,0],[tip-5,-3],[tip+3,0],[tip-5,3]],ink)
+  mass([[tip-10,0],[tip-5,-2],[tip+2,0],[tip-5,2]],gold)
+  rect(tip-7,-1,3,2,'#a92e34')
  }else if(code==='zhangfei'){
   const tip=round(reach)+5
-  line(-18,0,tip-14,0,ink,3);line(-17,0,tip-14,0,'#b45d34',1)
-  rect(tip-17,-2,4,5,gold)
-  for(let i=0;i<15;i++){
-   const y=round(1.5*sin(i*.57))
-   rect(tip-14+i,y-2,2,4,ink);rect(tip-14+i,y-1,1,2,'#dae9f3')
+  for(let i=0;i<19;i++){
+   const y=round(2*sin(i*.58)),w=i>15?1:3
+   rect(tip-18+i,y-w,2,w*2,ink)
+   rect(tip-18+i,y-w+1,1,w,steel)
+   rect(tip-18+i,y,1,1,edge)
   }
  }else if(code==='guanyu'||code==='lubu'||kind==='glaive'){
   const tip=round(reach)+5
-  line(-20,0,tip,0,ink,3);line(-19,0,tip,0,'#9a5736',1.6)
-  for(const x of [-19,-7,5,tip-17])rect(x,-1,2,3,gold)
-  if(code==='guanyu'||kind==='glaive'){
-   mass([[tip-17,-2],[tip-11,-5],[tip-7,-4],[tip,-8],[tip-2,-1],[tip-8,3],[tip-17,2]],ink)
-   mass([[tip-16,-1],[tip-11,-4],[tip-7,-3],[tip-1,-6],[tip-5,0],[tip-12,2]],'#529995')
-   line(tip-13,2,tip-6,0,'#e7fff0',1.3);line(tip-6,0,tip-1,-6,'#e7fff0',1)
-  }else{
+  if(code==='lubu'){
    for(const d of [-1,1]){
-    line(tip-13,0,tip-11,5*d,gold,1.4)
-    mass([[tip-16,7*d],[tip-10,4*d],[tip-6,7*d],[tip-10,6*d]],'#eefaff')
+    const wing=(pts,color)=>mass(pts.map(([x,y])=>[tip+x,d*y]),color)
+    wing([[-18,0],[-16,7],[-13,7],[-15,0]],gold)
+    wing([[-23,5],[-15,8],[-5,4],[-10,10],[-16,11],[-21,9]],ink)
+    wing([[-22,6],[-15,8],[-6,5],[-11,9],[-16,10],[-20,8]],edge)
+    wing([[-20,7],[-15,8],[-9,7],[-15,9]],steel)
    }
-   mass([[tip-10,-2],[tip,0],[tip-10,2]],'#f8fffb')
+   mass([[tip-20,-2],[tip-12,-3],[tip,0],[tip-12,3],[tip-20,2]],ink)
+   mass([[tip-19,0],[tip-12,-2],[tip,0],[tip-12,2]],steel)
+   mass([[tip-19,0],[tip-12,-2],[tip,0]],edge)
+   rect(tip-18,-2,3,4,gold);rect(tip-17,-1,2,2,'#cb262e')
+  }else{
+   const jade=code==='guanyu'?'#24796c':steel
+   mass([[tip-19,-2],[tip-14,-7],[tip-12,-5],[tip-6,-6],[tip+1,-11],[tip-1,-2],[tip-8,5],[tip-16,5],[tip-20,2]],ink)
+   mass([[tip-18,-1],[tip-14,-5],[tip-12,-3],[tip-5,-5],[tip,-9],[tip-2,-2],[tip-8,4],[tip-16,4]],jade)
+   mass([[tip-18,2],[tip-10,2],[tip-4,-2],[tip,-9],[tip-2,-2],[tip-8,4],[tip-16,4]],edge)
+   line(tip-18,0,tip-12,-2,gold);line(tip-12,-2,tip-10,0,gold)
+   rect(tip-15,-1,2,2,light);rect(tip-19,-3,2,6,gold)
   }
- }else if(kind==='sword'||(!kind&&role==='궁병')||code==='caocao'||code==='liubei'){
+ }else if(sword){
   // 기마 일기토에서는 활을 내려놓고 환두도를 뽑아요.
   const tip=round(reach)+2
   rect(-7,-2,12,4,ink);rect(-6,-1,10,2,'#af4133')
-  rect(-9,-2,4,4,gold);rect(-8,-1,2,2,ink)
+  rect(-10,-3,6,6,gold);rect(-9,-2,4,4,ink)
+  for(let x=-5;x<=1;x+=2)line(x,-1,x+1,1,gold,.7)
+  mass([[-9,2],[-12,6],[-18,7],[-14,4]],'#d94131')
   mass([[3,-3],[tip-6,-3],[tip+1,-4],[tip-3,1],[tip-8,3],[3,3]],ink)
   mass([[4,-2],[tip-6,-2],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#8ba9c0')
   mass([[4,0],[tip-7,0],[tip-1,-3],[tip-4,0],[tip-8,2],[4,2]],'#f6ffff')
   rect(2,-5,4,10,ink);rect(3,-4,2,8,gold);rect(3,-2,1,4,'#fff0b8')
- }else if(!kind&&role==='방패병'){
+ }else if(!kind&&role==='방패병'&&code!=='zhaoyun'){
   mass([[0,-9],[8,-10],[13,-7],[13,6],[8,10],[0,7]],ink)
   mass([[1,-7],[8,-8],[11,-6],[11,5],[8,8],[1,6]],gold)
   mass([[3,-6],[8,-7],[10,-5],[10,4],[7,6],[3,5]],'#6d4e59')
   rect(6,-1,3,3,'#f9d99d')
  }else{
-  line(-10,0,reach,0,ink,2.5);line(-9,0,reach,0,gold,1)
-  mass([[reach-8,-2],[reach,-4],[reach+7,0],[reach,4],[reach-8,2]],ink)
-  mass([[reach-7,0],[reach,-3],[reach+6,0],[reach,2]],'#a6c4d6')
-  line(reach-5,0,reach+5,0,'#fbfffa',.9)
+  const tip=round(reach)+5
+  mass([[tip-19,0],[tip-13,-5],[tip-6,-2],[tip+1,0],[tip-13,5]],ink)
+  mass([[tip-18,0],[tip-13,-4],[tip,0],[tip-13,4]],steel)
+  mass([[tip-18,0],[tip-13,-4],[tip,0]],edge)
+  line(tip-17,0,tip-6,0,'#38628b',.8)
+  rect(tip-19,-2,2,4,gold);rect(tip-18,-1,3,2,light)
  }
  ctx.restore()
 }
@@ -816,7 +852,7 @@ export function duel(host,a,G,phase,sound,cues=[]){
    impacts.add(cue);strikeSound(cue.style)
   }
  }
- if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge,a.ids[pair[loser]])
+ if(loser!==null&&fallAge>=0)fallenProp(roles[pair[loser]],loser,fallAge,spriteCode(G[a.ids[pair[loser]]]))
  let flash=[0,0,0]
  if(age>=0&&age<.45){
   const skill=cues.some(c=>Math.abs(c.contact-(1560+1350*i))<1)
@@ -869,17 +905,19 @@ export function ride(canvas, pair, time, action, reduced){
  const old=ctx
  ctx=canvas.getContext('2d')
  const h=Math.max(196,round(W*canvas.clientHeight/Math.max(1,canvas.clientWidth)))
- const scale=Math.max(1,Math.min(3,Math.ceil(devicePixelRatio*canvas.clientWidth/W)))
+ const scale=Math.min(6,Math.max(2,Math.ceil(devicePixelRatio*canvas.clientWidth/W)),
+  Math.max(1,Math.floor(Math.sqrt(3200000/(W*h)))))
  if(canvas.width!==W*scale||canvas.height!==h*scale){
   canvas.width=W*scale;canvas.height=h*scale
  }
  ctx.setTransform(scale,0,0,scale,0,0)
  backdrop(ctx,W,h,time,'duel')
- const {src,at,shot,down,heavy,guard}=action
+ const {src,at,shot,down,heavy,guard,skills=[]}=action
+ const positions=[]
  const age=time-at
  const hit=age>=0&&age<.38&&src!==undefined
  const run=reduced?0:1-smooth(time/.85)
- const reach=reduced||shot||down!==undefined?0:smooth((age+.24)/.24)*(1-smooth((age-.095)/.39))
+ const reach=reduced||shot||src===undefined?0:smooth((age+.24)/.24)*(1-smooth((age-.095)/.39))
  const contact=shot?76:75+round(6*sin(at*7))
  ctx.save()
  const zoom=Math.min(1.16,h/294)
@@ -892,6 +930,7 @@ export function ride(canvas, pair, time, action, reduced){
   const retreat=down===side&&!reduced?smooth(age/.95):0
   const recoil=!reduced&&hit&&!attacker?smooth((age-.045)/.12)*(1-smooth((age-.17)/.21))*(guard?.35:1):0
   const x=192-dir*(100+run*105-reach*(attacker?28:21)+recoil*19+retreat*180)
+  positions.push([x,79])
   const speed=Math.max(run,retreat,reach)
   if(speed)trail(x,dir,time,speed)
   const role=g.skill==='archery'||g.code==='liubei'?'궁병':'창병'
@@ -901,11 +940,11 @@ export function ride(canvas, pair, time, action, reduced){
           1-.8*sin(retreat*Math.PI),down===side,motion)
  }
  if(down!==undefined&&!reduced)fallenProp('창병',down,age,pair[down].code)
- if(shot&&age<0){
+ if(shot&&!skills.length&&age<0){
   const d=src?-1:1,x=192+d*(104+age*1040)
   line(x-d*25,contact,x,contact,ink,2);line(x-d*18,contact,x,contact,gold,1)
  }
- if(hit){
+ if(hit&&!skills.length){
   const d=src?-1:1,x=shot?192+d*100:192
   const t=age/.38,k=heavy?1.45:1
   const tint=guard?'#95e7ff':'#ffbc42'
@@ -919,6 +958,12 @@ export function ride(canvas, pair, time, action, reduced){
    const size=Math.ceil(sin(j/56*Math.PI)*6*(1-t))
    rect(x+d*(Math.cos(a)*52-42),contact+sin(a)*55,size,size,j<28?tint:'#fff5bd')
   }
+ }
+ if(!reduced&&Math.abs(age)<.34)for(const {side,style,defense} of skills){
+  const t=.5+age/.68,g=pair[side],from=positions[side]
+  const to=defense?from:positions[1-side]
+  warFx(ctx,style,g,from,to,t,1.35,{dir:(defense?1-side:side)?-1:1,ground:164-to[1]})
+  seal(ctx,pick(style,g).seal,from[0]+(side?28:-45),42,t)
  }
  ctx.restore()
  ctx=old

@@ -24,6 +24,18 @@ class RuleTests(TestCase):
         self.assertEqual(arena.season_days(date(2027, 12, 15)), (date(2027, 12, 1), date(2028, 1, 1)))
         self.assertEqual(arena.season_days(date(2026, 12, 30))[1], date(2027, 1, 1))
 
+    @override_settings(SAMGUK_SKILLS_V9=True)
+    def test_bout_records_equipped_skills_for_replay(self):
+        team = ['zhenji', 'wangyi', 'zhurong']
+        attack = arena.lineup(team, dict(owned=team, duelGear={'zhenji': '봉황술'}))
+        defense = arena.lineup(team, dict(owned=team, duelGear={'zhenji': '기원궁'}))
+        with patch.object(arena.secrets, 'randbits', return_value=2):
+            bout = arena.bouts(attack, defense)['bouts'][0]
+        self.assertEqual(bout['gear'], ['봉황술', '기원궁'])
+        self.assertTrue(bout['opening'][0][1].startswith('봉황술'))
+        self.assertIn([1, '기원궁'], bout['opening'])
+        self.assertEqual(bout['shots'], [[1, .08, False]])
+
     def test_breakthrough_raises_war_and_health(self):
         g, hp, level = arena.fighter('liaohua', dict(ranks={'liaohua': 2}))
         self.assertEqual((g['war'] - campaign.OFFICERS['liaohua']['war'], hp, level), (6, 116, 2))

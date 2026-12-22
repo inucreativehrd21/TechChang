@@ -1,12 +1,14 @@
-import {ride,sample,silence,prepareOfficer} from './arena.js?v=37'
+import {signature} from './skill-show.js?v=1'
+import {ride,strikeSound,sample,silence,prepareBattle} from './arena.js?v=38'
 // 대장전 연출. 서버가 정한 일기토 기록(합·타격·피해)을 격투 게임처럼 체력바로 재생만 해요.
 const ORDER=['선봉','중견','대장']
 
 export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
- const assets=Promise.all(battle.bouts.flatMap(b=>b.codes.map(prepareOfficer)))
+ const assets=prepareBattle(battle.bouts.flatMap(b=>b.codes.map(code=>G[code])))
  const flip=!!battle.defending
  const view=s=>flip?1-s:s
- let fast=false,closing=false
+ let fast=false,closing=false,skip
+ const skipped=new Promise(resolve=>{skip=resolve})
  const box=document.createElement('dialog')
  box.className='sd'
  box.setAttribute('aria-label','대장전')
@@ -21,7 +23,7 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
  root.append(box)
  box.showModal()
  const $=(s,i)=>box.querySelector(i===undefined?s:'.sd-'+i+' '+s)
- const wait=ms=>fast?Promise.resolve():new Promise(r=>setTimeout(r,ms))
+ const wait=ms=>fast?Promise.resolve():Promise.race([skipped,new Promise(r=>setTimeout(r,ms))])
  const playSound=(clip,delay=0)=>{if(sound&&!fast)sample(clip,.38,1,delay)}
  const hp=[100,100],max=[100,100]
  function bar(i){
@@ -53,6 +55,16 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
  function move(src,delay,props={}){
   action={src,at:clock()+delay,...props}
  }
+ function skill(side,name,defense=false){
+  return {side,name,defense,style:signature('',name)}
+ }
+ function trigger(skills){
+  if(fast)return
+  for(const cue of skills){
+   pop(cue.side,cue.name,'skill')
+   if(sound)strikeSound(cue.style)
+  }
+ }
  async function bout(b,n,wins){
   const codes=flip?[...b.codes].reverse():b.codes
   pair=codes.map(code=>G[code])
@@ -75,33 +87,42 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
   $('.sd-round').textContent=ORDER[n]
   await call((n+1)+'번째 판 · '+ORDER[n],900)
   await call('결투!',600,'go')
+  const sealed=new Set()
   for(const [s,label] of b.opening){
-   say(G[codes[view(s)]].name+' · '+label)
-   pop(view(s),label.split(' · ')[0],'skill')
-   await wait(700)
-  }
-  for(const [s,ratio] of b.shots){
-   const t=view(1-s)
-   const cut=Math.min(hp[t]-1,Math.round(max[t]*ratio))
-   playSound('loose')
-   move(view(s),.2,{shot:true})
-   await wait(200)
-   hp[t]-=cut;bar(t);pop(t,'-'+cut)
-   await wait(500)
+   const a=view(s),t=1-a,name=label.split(' ')[0]
+   if(name==='폐월참')sealed.add(t)
+   const shot=b.shots.find(row=>row[0]===s)
+   const skills=[skill(a,name)]
+   say(G[codes[a]].name+' · '+label)
+   move(shot?a:undefined,.34,{shot:!!shot,skills})
+   await wait(340)
+   trigger(skills)
+   if(shot){
+    const cut=Math.min(hp[t]-1,Math.round(max[t]*shot[1]))
+    hp[t]-=cut;bar(t);pop(t,'-'+cut)
+   }
+   await wait(510)
   }
   let variant=0
   for(const e of b.exchanges){
    say(e.title+(e.strikes.some(h=>h.tags.length)?' · '+e.strikes.flatMap(h=>h.tags).join(' · '):''))
    for(const h of e.strikes){
     const a=view(h.src),t=1-a
+    const skills=h.tags.map(name=>{
+     const defense=name==='방호술'||name==='경기공'
+     return skill(defense?t:a,name,defense)
+    })
+    if(hp[t]>0&&h.damage>=hp[t]&&!h.fall&&gear[t]==='강시대법'&&!sealed.has(t)){
+     skills.push(skill(t,'강시대법',true))
+    }
     playSound('sweep')
-    move(a,.34,{variant:variant++,guard:!h.damage,heavy:h.damage>=45})
+    move(a,.34,{skills,variant:variant++,guard:!h.damage,heavy:h.damage>=45})
     await wait(340)
     playSound(!h.damage?'clash0':h.damage>=45?'impact2':'clash1')
     hp[t]=Math.max(0,hp[t]-h.damage)
     bar(t)
     pop(t,h.damage?'-'+h.damage:'막음',h.damage>=45?'dmg big':'dmg')
-    if(h.tags.length)pop(a,h.tags.join(' · '),'skill')
+    trigger(skills)
     if(h.damage>=45&&!fast&&!reduced){box.classList.add('quake');setTimeout(()=>box.classList.remove('quake'),300)}
     await wait(h.fall?590:510)
    }
@@ -137,15 +158,15 @@ export function showdown(root,battle,{G,sound=false,rankWar=0,onClose}){
  }
  box.addEventListener('click',e=>{
   const a=e.target.closest('[data-sd]')?.dataset.sd
-  if(a==='skip'){fast=true;if(sound)silence();box.classList.add('sd-fast');e.target.disabled=true}
+  if(a==='skip'){fast=true;skip();if(sound)silence();box.classList.add('sd-fast');e.target.disabled=true}
   if(a==='close')close()
  })
  box.addEventListener('cancel',e=>{
   e.preventDefault()
   if(box.querySelector('[data-sd=close]'))close()
-  else{fast=true;if(sound)silence();box.classList.add('sd-fast')}
+  else{fast=true;skip();if(sound)silence();box.classList.add('sd-fast')}
  })
  box.querySelector('[data-sd=skip]').focus()
- play()
- if(reduced)assets.then(()=>{if(!closing&&pair)draw()})
+ // A slow image request must never trap the skip button.
+ Promise.race([assets,skipped]).then(play)
 }
