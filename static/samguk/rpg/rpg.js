@@ -10,7 +10,7 @@ const rivalAt=team=>team[cfg.duelists[formationStage()]]??strongest(team)
 const contest=()=>cfg.contests[cfg.styles[formationStage()]]
 const $=q=>document.querySelector(q), app=$('#app'), pop=$('#pop')
 let slots=[],book,afterBattle=false,skillText
-let account,formation,world,ui
+let account,formation,world,ui,rally
 const assetBase=new URL('.',document.currentScript.src)
 const profile=cfg.account?0:Number(localStorage.getItem('sr-profile'))||0
 const key='tc-samguk-preview-1'+(profile?'-'+profile:'')
@@ -123,8 +123,8 @@ function officers(restore=false){
 function duelTraining(k,notice='',managed=false){
  const known=d.duelBook?.[k]||[],equipped=d.duelGear?.[k],cost=cfg.duelCost
  const pool=Object.keys(cfg.duelSkills).filter(name=>!known.includes(name))
- const action=!pool.length?'<p>모든 스킬을 배웠어요.</p>':d.points<cost?'<p>영입점이 '+(cost-d.points)+'점 부족해요.</p>':
-  btn('duelRoll','새 스킬 리롤 · '+cost+'점 사용',k,'wide primary')
+ const action=!pool.length?'<p>모든 스킬을 배웠어요.</p>':!d.lessons&&d.points<cost?'<p>영입점이 '+(cost-d.points)+'점 부족해요.</p>':
+  btn('duelRoll',d.lessons?'무료 수련권 1장 사용 · '+d.lessons+'장 보유':'새 스킬 리롤 · '+cost+'점 사용',k,'wide primary')
  const profile=managed?btn('officerBack','‹ 장수 목록','','soft')+
   '<div class="person officer-summary">'+image(k)+'<span><b>'+rankLabel(k)+'</b><br>'+T[G[k].spec]+' 특화 · '+(d.team.includes(k)?'출전 중':'대기 중')+'</span></div>'+
   '<div class="tip">'+skillText(cfg.kits[k],G[k].artName)+'</div><h3>일기토 수련</h3>':''
@@ -467,8 +467,9 @@ function villageHud(){
  const e=d.estate
  return `<section class="game village ${movePlot>=0?'choosing-plot':''}">
  ${d.display&&d.owned.includes(d.display)?btn('catalog',image(d.display)+'<small class="visually-hidden">영지 대표 '+G[d.display].name+' · 도감 열기</small><span>'+G[d.display].name+'<small>'+['','의병','명장','영웅','전설'][G[d.display].tier]+' · 영지 대표</small></span>','','standard glass grade'+G[d.display].tier):''}
+ ${d.honors?.length?'<div class="rally-honors">'+d.honors.map(name=>'<span>'+name+'</span>').join('')+'</div>':''}
  <canvas class="village-map" aria-label="개인 영지"></canvas>
- ${welcomeOpen()?btn('welcome','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 8 7M12 7c2-4 6-3 4 0"/></svg><small>환영 보상'+(welcomeReady()?'<i class="visually-hidden"> · 오늘 받을 수 있어요</i>':'')+'</small>','','glass welcome-gift'+(welcomeReady()?' ready':'')):''}
+ ${account?btn('events','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 8 7M12 7c2-4 6-3 4 0"/></svg><small>이벤트'+(welcomeReady()?'<i class="visually-hidden"> · 오늘 받을 수 있어요</i>':'')+'</small>','','glass welcome-gift'+(welcomeReady()?' ready':'')):''}
  <div class="top">
  ${btn('profiles','<small>'+eco.settlements[e.level[4]-1]+' · '+e.level[4]+'단계</small><strong>'+(account?.fort?.()?.name||homeNames[profile])+' ﹀</strong>','','glass title')}
  <div class="quick">${btn('site','군량 <b data-grain>'+e.grain+'</b>',3,'glass')}${btn('menu','☰<span class="visually-hidden">메뉴</span>','','glass ico')}</div></div>
@@ -482,6 +483,8 @@ function villageHud(){
 function updateCamp(){
  const now=clock(),e=d.estate
  if(!eco||!e)return
+ const gift=$('.welcome-gift')
+ if(gift)gift.classList.toggle('ready',welcomeReady())
  const count=$('[data-recommend-count]')
  if(count)count.textContent=recommendationsLeft()+'/3'
  eco.grow(e,now)
@@ -777,17 +780,20 @@ function inn(){
  const recruit=d.points>=100,bonus=ui.activityBonus(account,d)
  const activity=bonus?'활동 보상 '+bonus+'점 받으러 가기':'활동 보상 확인'
  // 영입 무대: 지정 장수 배너 → 보유 재화 → 영입 버튼. 돌파·도장·기록은 아래 칸으로 내린다.
- const pull=recruit?btn('draw','<b>영입</b><small>영입점 100</small>','','pull')
+ const pull=account&&d.first?btn('draw','<b>노식 영입</b><small>첫 영입 무료</small>','','pull'):recruit?btn('draw','<b>영입</b><small>영입점 100</small>','','pull')
   :!d.level?btn('stage','<b>1-1 첫 승리</b><small>영입점 100 받기</small>',0,'pull')
   :btn('earn','<b>영입점 모으기</b><small>'+(100-d.points)+'점 더 필요</small>','','pull')
  modal('객잔',`<section class="gacha">
- <div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name} <i>${'★'.repeat(G[who].tier)}</i></strong><span>${guaranteed?'영입점 100이나 현인초빙서 1장으로 바로 만나요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span>
+ <div class="inn">${image(who)}<div><small>${guaranteed?'다음 영입 확정':'지정 장수'}</small><strong>${G[who].name} <i>${'★'.repeat(G[who].tier)}</i></strong><span>${account&&d.first?'무료로 합류해요.':guaranteed?'영입점 100이나 현인초빙서 1장으로 바로 만나요.':'최대 '+(30-d.count)+'회 안에 만나요.'}</span>
  ${d.first?'':'<progress aria-label="지정 장수 확정까지" value="'+d.count+'" max="29"></progress>'}</div></div>
  <ul class="purse"><li><small>영입점</small><b>${d.points}</b></li><li><small>현인초빙서</small><b>${d.scrolls||0}</b></li><li><small>영웅패</small><b>${d.heroes||0}</b></li></ul>
- <div class="pulls">${pull}${d.scrolls?btn('draw','<b>초빙서 영입</b><small>현인초빙서 1장</small>','scroll','pull scroll'):''}</div>
+ <div class="pulls">${pull}${d.scrolls&&!d.first?btn('draw','<b>초빙서 영입</b><small>현인초빙서 1장</small>','scroll','pull scroll'):''}</div>
+ ${account?rally.tenButtons()+rally.passButtons():''}
+ ${account&&d.first&&(d.scrolls>=10||d.points>=1000)?'<p class="odds">10회 영입 시 노식은 별도로 합류해요.</p>':''}
  ${d.heroes?btn('hero','<b>영웅패 사용</b><small>아직 없는 3성 이상 장수 확정</small>','','pull hero'):''}
  <p class="odds">${d.first?'첫 영입은 노식으로 확정돼요. 지정 영입 횟수에는 포함되지 않아요.':guaranteed?'이번에는 지정 장수를 확정 영입해요.':'1성 50%　2성 35%　3성 12%　4성 3%'}${btn('rates','장수별 확률','','link')}</p>
  </section>
+ ${account?btn('events','천하영웅 대집결 · 초빙서 받기','','wide soft'):''}
  ${cardCount()>0?btn('cardPicker','전역 보상 · 돌파 카드 선택 '+cardCount()+'장','','wide primary'):''}
  <div class="recruit-grid"><div>
  <label class="appoint">4성 지정 장수<select id="target">${all.filter(k=>!G[k].hidden&&G[k].tier===4).map(k=>'<option value="'+k+'" '+(k===d.target?'selected':'')+'>'+G[k].name+'</option>').join('')}</select></label>
@@ -805,24 +811,18 @@ function inn(){
 }
 // 환영 보상: 서버가 자정(한국 시각) 기준으로 판정하고, 화면은 같은 기준으로 표시만 해요.
 const kstDay=()=>new Date(clock()+9*3600000).toISOString().slice(0,10)
-const welcomeOpen=()=>account&&d.welcome&&d.welcome.claimed<7
-const welcomeReady=()=>welcomeOpen()&&(d.welcome.last||'')<kstDay()
-function welcomePanel(){
- const w=d.welcome,ready=welcomeReady()
- modal('신규 군주 환영 보상','<p class="sub">하루 한 번, 모두 일곱 번 받아요. 받은 다음 날 0시에 다음 보상이 열리고, 며칠 쉬어도 이어서 받을 수 있어요.</p><ol class="welcome-days">'+
-  Array.from({length:7},(_,i)=>'<li class="'+(i<w.claimed?'done':i===w.claimed&&ready?'next':'')+'"><small>'+(i+1)+'일차</small><b>'+(i<6?'현인초빙서 5장':'영웅패 1개')+'</b><span>'+
-   (i<w.claimed?'받음':i===w.claimed?(ready?'오늘 받기':'내일 0시'):'')+'</span></li>').join('')+'</ol>'+
-  '<p class="tip">현인초빙서 1장은 영입점 100점 대신 한 번 영입해요. 영웅패는 아직 없는 3성 이상 장수를 확정으로 데려와요.</p>'+
-  (ready?btn('welcomeClaim',(w.claimed+1)+'일차 보상 받기','','primary wide'):'<p class="sub">오늘 보상을 받았어요. 다음 보상은 내일 0시에 열려요.</p>')+
-  btn('tab','객잔으로','객잔','wide soft'))
- pop.classList.add('welcome')
+function welcomeReady(){
+ const claimed=d.rally?.claimed||[]
+ return !claimed.includes('arrival')||((d.welcome?.claimed||0)<7&&(d.welcome?.last||'')<kstDay())||
+  [1,3,5,10].some(n=>d.level>=n&&!claimed.includes('stage'+n))||
+  (kstDay()>='2027-01-01'&&kstDay()<'2027-01-15'&&!claimed.includes('newYear'))
 }
 function rates(){
  const details=[4,3,2,1].map(rank=>{
   const pool=all.filter(k=>!G[k].hidden&&G[k].tier===rank),pct=[0,50,35,12,3][rank]
   return '<details><summary>'+rank+'성 · '+pool.length+'명 · 총 '+pct+'%</summary><p>각 '+(pct/pool.length).toFixed(4)+'%</p><p>'+pool.map(k=>G[k].name).join(' · ')+'</p></details>'
  }).join('')
- modal('다음 영입 확률',(d.first?'노식 100%':d.count>=29?G[d.target].name+' 100%':details)+btn('tab','객잔으로','객잔','wide soft'))
+ modal('다음 영입 확률',(d.first?(account?'노식 무료 합류 100%<p>이후 일반 영입과 10회 영입의 기본 확률이에요.</p>'+details:'노식 100%'):d.count>=29?G[d.target].name+' 100%':details)+btn('tab','객잔으로','객잔','wide soft'))
 }
 function draw(){
  if(d.points<100)return
@@ -856,9 +856,14 @@ function reveal(k,dup,how){
  if(dup)pop.querySelector('.reveal').insertAdjacentHTML('afterend',training(k))
  if(tier>=3){
   const reveal=pop.querySelector('.reveal')
-  reveal.classList.add('arrival')
+  if(tier===4&&rally)rally.arrival(k)
   reveal.insertAdjacentHTML('beforeend','<strong>'+G[k].artName+'</strong>')
-  if(!reduce.matches){
+  enterInn(reveal,tier)
+ }
+}
+function enterInn(reveal,tier){
+ if(!reduce.matches){
+   reveal.classList.add('arrival')
    const entry=document.createElement('button')
    entry.className='inn-entry'
    entry.innerHTML='<span>'+('★'.repeat(tier))+'</span><b>객잔에 발소리가 들려요</b><small>건너뛰기</small>'
@@ -868,7 +873,6 @@ function reveal(k,dup,how){
    }
    reveal.prepend(entry)
    setTimeout(()=>entry.remove(),1600)
-  }
  }
 }
 function historyView(){
@@ -926,7 +930,14 @@ async function submit(op,value,destination){
   const before=op==='recommend'?{...snapshot(),cast:d.cast||2,leader:d.leader??-1,policy:d.policy||'now'}:null
   const managed=inOfficerPanel()
   const result=await account.issue(op,value)
-  if(op==='recommend'){
+  if(op==='events'||op==='eventClaim'){
+   if(op==='eventClaim')render()
+   rally.page(result.events,result.rewards)
+  }else if(op==='drawTen'){
+   render();rally.results(result)
+  }else if(op==='passUse'){
+   render();reveal(result.code,result.dup,op)
+  }else if(op==='recommend'){
    if(result.changed){undo=before;pending='';selected=0}
    pop.close();render()
    const changes=[]
@@ -943,7 +954,7 @@ async function submit(op,value,destination){
    toast(result.reason||((changes.join(' · ')||'현재 배치 유지')+'　'+(result.free?'무료':'1회 사용')+' · '+result.remaining+'회 남음'))
   }else if(op==='duelRoll'||op==='duelEquip'){
    render()
-   duelTraining(result.code,op==='duelRoll'?result.skill+' 습득 · 영입점 −'+cfg.duelCost:result.equipped?result.equipped+' 장착 완료':'장착을 해제했어요.',managed)
+   duelTraining(result.code,op==='duelRoll'?result.skill+(points===d.points?' 습득 · 무료 수련권 1장 사용':' 습득 · 영입점 −'+cfg.duelCost):result.equipped?result.equipped+' 장착 완료':'장착을 해제했어요.',managed)
   }else if(op==='final'){
    pop.close();start(result.replay,true)
   }else if(op==='legend'||op==='rumor'){
@@ -964,10 +975,6 @@ async function submit(op,value,destination){
    else if(op==='breakthrough'){detail(value,managed);toast(G[value].name+(v8?' 한계돌파 · 병력 +40명':' 한계돌파 · 내구 +6, 공격 +2'))}
    else if(op==='cast'||op==='skill')command()
    else if(op==='draw'||op==='redeem'||op==='hero')reveal(result.code,result.dup,op==='draw'&&value==='scroll'?'scroll':op)
-   else if(op==='welcome'){
-    if(d.welcome.claimed<7){welcomePanel();toast(result.day+'일차 · 현인초빙서 '+result.scrolls+'장을 받았어요.')}
-    else{pop.close();toast('환영 보상을 모두 받았어요. 영웅패는 객잔에서 써요.')}
-   }
    else if(op==='bond')book.relations()
    else if(op==='appoint')buildingPanel(4)
    else if(op==='showcase')pop.close()
@@ -975,7 +982,7 @@ async function submit(op,value,destination){
    if(feedback[op])toast(feedback[op])
    else if(d.points>points)toast('영입점 +'+(d.points-points))
   }
- }catch(error){if(error.side)toast(error.message)}
+ }catch(error){if(error.side||error.rally)toast(error.message)}
  finally{waiting=false}
 }
 function start(a,again){
@@ -1287,6 +1294,10 @@ document.addEventListener('click',e=>{
  if(suppress&&b.closest('.pitch,.subs')&&e.detail)return
  const {a,v}=b.dataset,i=Number(v)
  $('#notice').textContent=''
+ if(account){
+  if(!muted&&['draw','drawTen','confirmPass','hero'].includes(a))scene?.unlock()
+  if(rally.action(a,v))return
+ }
  if(a==='officers')return officers()
  if(a==='officerBack')return officers(true)
  if(a==='manageOfficer'&&d.owned.includes(v)){
@@ -1334,8 +1345,7 @@ document.addEventListener('click',e=>{
   if(a==='claim'||(a==='upgrade'&&d.estate.grain>=eco.cost(d.estate,i)))return submit(a,i)
   if(a==='draw')return submit(a,v||undefined)
   if(a==='harvest'||a==='hero')return submit(a)
-  if(a==='welcome')return welcomePanel()
-  if(a==='welcomeClaim')return submit('welcome')
+  if(a==='events'||a==='eventClaim'||a==='drawTen')return submit(a,v||undefined)
   if(a==='redeem')return submit(a,v)
   if(a==='earn')return submit('sync')
   if(a==='profile')return
@@ -1478,13 +1488,15 @@ pop.addEventListener('close',()=>{
 pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pop.close()}})
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
  fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=11'),
- cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=16'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
- v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
+ cfg.account?import('./account.js?v=9').then(m=>m.connect(cfg.account,d)):null,
+ cfg.world?import('./world.js?v=16'):null,import('./guide.js?v=5'),import('./requests.js?v=1'),
+ v9?import('./skill-text.js?v=2'):null,import('./rally.js?v=1')]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills,events])=>{
  skillText=skills?.skillText
  questView=quests.requests
  ui=guide
  formation=planner;account=remote
+ rally=events.createRally({enterInn,G,d,btn,modal,pop,image,scene:arenaReady,submit,reduce,roleOf,growth,muted:()=>muted,
+  skill:k=>v9?skillText(cfg.kits[k],G[k].artName):G[k].artName})
  book=library.createBook({cfg,G,T,S,d,pop,art,btn,save,roleOf,abilityHelp:formation.abilityHelp,meta,bonds:cfg.bonds,missions:cfg.missions})
  eco=economy;town=map
  d.estate??=eco.found(Date.now())

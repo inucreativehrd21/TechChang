@@ -23,7 +23,7 @@ export function navigation({d,btn,world,S,stageNo,account,bonds,cards=0}){
  const ready=activityBonus(account,d)
  const bond=bonds.some(([,keys],i)=>!d.bonds?.includes(i)&&keys.every(k=>d.owned.includes(k)))
  const recruit=d.points>=100
- const note=cards?'객잔에서 돌파 카드 '+cards+'장 받기':finished?'전역 완료 · 다시 도전':n===0?'첫 승리로 노식 영입 가능':n===2&&world?'승리하면 수비대 등록 가능':'첫 승리 · 영입점 +'+(n%10===9?100:20)
+ const note=cards?'객잔에서 돌파 카드 '+cards+'장 받기':finished?'전역 완료 · 다시 도전':n===0?'첫 승리 · 영입점 +100':n===2&&world?'승리하면 수비대 등록 가능':'첫 승리 · 영입점 +'+(n%10===9?100:20)
  const item=(k,a,text,v='',dot='')=>btn(a,icon(k)+'<span>'+text+'</span>'+(dot?'<i class="ready-mark"><span class="visually-hidden">'+dot+'</span></i>':''),v,'nav-action')
  return '<nav class="village-nav" aria-label="영지 바로가기"><div class="destinations">'+
   item('officer','officers','장수')+
@@ -36,7 +36,7 @@ export function navigation({d,btn,world,S,stageNo,account,bonds,cards=0}){
 export function guide({d,world,btn,stageNo,S}){
  const n=Math.min(d.level,S.length-1)
  const steps=[
-  ['league','전역에서 첫 승리','기본 배치로 1-1에 출전해요. 첫 승리 보상 100점으로 노식을 영입할 수 있어요.','stage','전투 준비',n],
+  ['league','전역에서 첫 승리','기본 배치로 1-1에 출전해요. 첫 승리로 영입점 100점을 받아요.','stage','전투 준비',n],
   ['inn','객잔에서 장수 영입','영입점 100점으로 장수 한 명을 만나요. 중복 영입으로 한계돌파 카드와 교환 도장을 받아요.','tab','객잔','객잔'],
   ['home','군량 수확과 내정','농장을 눌러 군량을 수확하고 병영을 강화해요. 병사는 접속하지 않아도 자동으로 충원돼요.','site','농장',3],
   ['book','도감과 인연','등용한 장수의 능력을 확인하고 인연을 완성하면 영입점을 받아요.','relations','인연',''],
