@@ -1,4 +1,4 @@
-import {men} from './men.js?v=1'
+import {fighters,women} from './fighters.js?v=1'
 // Cut in 384-unit illustration coordinates. Each piece pivots around its own
 // joint. The reins, fingers and the weapon are rendered separately.
 const anatomy={
@@ -63,7 +63,7 @@ const anatomy={
 // weapon stays outside the masks so the hands can take a moving grip.
 function joints(code){
  if(anatomy[code])return anatomy[code]
- const [x,margin,shade]=men[code]
+ const [x,margin,shade]=fighters[code]
  const y=Math.round(93+margin*.65)
  const point=(dx,dy)=>[x+dx,y+dy]
  const shape=(...coords)=>coords.map((v,i)=>v+(i%2?y:x))
@@ -75,6 +75,16 @@ function joints(code){
   cape:shape(-69,31,-109,66,-242,119,-255,223,-129,219,-112,167,-112,74),
   upper:shape(-88,31,-69,9,-40,0,-23,20,-33,57,-47,94,-88,99,-97,67),
   sleeve:shape(-86,75,-52,74,-42,131,-55,144,-78,141,-87,91)
+ }
+ if(women[code]){
+  // The silk sleeves hang closer to the waist than the armoured sleeves.
+  a.shoulder=point(-42,39)
+  a.elbow=point(-54,83)
+  a.hand=point(-49,133)
+  a.head=shape(-168,-124,63,-124,57,-23,38,17,7,25,-19,15,-46,1,-149,42)
+  a.upper=shape(-66,32,-41,6,-19,22,-23,61,-36,90,-71,95,-80,72)
+  a.sleeve=shape(-83,70,-41,72,-30,131,-55,149,-89,135)
+  a.cape=shape(-62,17,-87,44,-183,62,-190,210,-120,221,-90,158,-80,85)
  }
  anatomy[code]=a
  return a
@@ -124,8 +134,8 @@ function arm(s,target,a,b){
 // Contact is t = 0. A short stop keeps both weapons together on the impact frame.
 export function pose(code,time,age,attack,action,run){
  const {heavy,guard,shot,down,src,variant=0}=action
- const spear=code==='zhaoyun'||code==='zhangfei'||men[code]?.[3]==='spear'
- const sword=code==='caocao'||code==='liubei'||men[code]?.[3]==='sword'
+ const spear=code==='zhaoyun'||code==='zhangfei'||fighters[code]?.[3]==='spear'
+ const sword=code==='caocao'||code==='liubei'||fighters[code]?.[3]==='sword'
  const thrust=spear?variant%3!==2:sword&&variant%3===1
  const active=src!==undefined
  const charge=active?ease((age+.34)/.18)*(1-ease((age+.16)/.16)):0
@@ -179,7 +189,7 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
  }
  const outline='#201621',gold='#e4a649'
  c.save()
- c.imageSmoothingEnabled=true
+ c.imageSmoothingEnabled=false
  // The inside fold connects the trailing edge with the moving shoulder.
  const capeAngle=Math.max(-.22,lean*.46)+.24*run+.09*Math.sin(time*8)-.09*follow
  if(code!=='zhangfei'){
@@ -247,7 +257,7 @@ export function articulated(c,source,code,y,time,run,motion,contact,disarmed,wea
   weapon(start,add(hand,polar(dir,span)))
   if(!sword){
    stroke(hand,front,2.2,outline)
-   stroke(hand,front,1.1,'#af6433')
+   stroke(hand,front,1.1,'#526276')
   }
  }
  function fist([x,y]){

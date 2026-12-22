@@ -908,7 +908,7 @@ async function fight(ready=false){
  }catch{toast('전투를 시작할 수 없어요. 로컬 서버를 확인해 주세요.')}
  finally{waiting=false}
 }
-const arenaReady=import('./arena.js?v=37')
+const arenaReady=import('./arena.js?v=38')
 let scene, tick=0, elapsed=0, lastTime=0, muted=localStorage.getItem('sr-mute')==='yes'
 arenaReady.then(m=>{scene=m;m.championsReady.then(ok=>{if(ok&&!battle)redraw()});if(!battle)redraw();else if(!play)paint()}).catch(()=>toast('전투 화면을 불러오지 못했어요. 새로고침해 주세요.'))
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -978,9 +978,12 @@ function start(a,again){
  afterBattle=!a.side&&!again&&!a.siege&&a.raid===undefined
  if(!muted)scene?.unlock()
  battle={...a,frames:formation.troopFrames(a.frames,a.version),roles:formation.replayRoles(a,G)};frame=a.duel?-1:0;elapsed=0;play=true;replay=again;tab=again?'다시보기':'전역'
- const actors=new Set(a.duel?a.duel.pair:[])
- for(const f of a.frames)for(const h of f.hits||[])if(h.skill)actors.add(h.src)
- for(const slot of actors)new Image().src=art(a.ids[slot])
+ const current=battle
+ current.loading=true
+ arenaReady.then(m=>m.prepareBattle(a.ids.filter(Boolean).map(k=>G[k]))).catch(()=>toast('장수 그림을 불러오지 못했어요.')).finally(()=>{
+  current.loading=false
+  if(battle===current)paint()
+ })
  window.scrollTo(0,0);render()
 }
 const casts=turn=>battle.frames[turn]?.hits.filter(h=>h.skill)||[]
@@ -1064,6 +1067,19 @@ function skillTrack(turn){
  battle.tracks??=scene.choreography(battle)
  return battle.tracks[turn]
 }
+function cutIllustration(cut,code){
+ const source=scene.battleSprite(G[code])
+ const old=cut.querySelector('img,canvas')
+ if(!source){
+  const img=new Image()
+  img.alt='';img.src=art(code);old.replaceWith(img)
+  return
+ }
+ const canvas=document.createElement('canvas')
+ canvas.width=source.width;canvas.height=source.height
+ canvas.getContext('2d').drawImage(source,0,0)
+ old.replaceWith(canvas)
+}
 function sweepPortrait(cut,cue,p,solo){
  const code=battle.ids[cue.slot]
  if(cut.dataset.key!==String(cue.begin)){
@@ -1072,7 +1088,7 @@ function sweepPortrait(cut,cue,p,solo){
   cut.classList.toggle('hostile',cue.slot>=3)
   cut.style.setProperty('--flare',cue.style.color)
   cut.querySelector('.skill-crest path').setAttribute('d',cue.style.crest)
-  cut.querySelector('img').src=art(code)
+  cutIllustration(cut,code)
   cut.querySelector('b').textContent=G[code].name
   cut.querySelector('small').textContent=(cue.slot>=3?'적군':'아군')+' · '+(solo?'일기토':'액티브')
   cut.querySelector('q').textContent=cue.title
@@ -1090,7 +1106,7 @@ function showPortrait(cut,slot,title){
  if(cut.dataset.key!==key){
   cut.dataset.key=key
   cut.classList.toggle('hostile',slot>=3)
-  cut.querySelector('img').src=art(code)
+  cutIllustration(cut,code)
   cut.querySelector('b').textContent=g.name+' · '+title
   cut.querySelector('q').textContent=cries[code]||[ '선봉은 내게 맡겨라!', '이 수를 기다렸다!', '끝까지 진을 지켜라!' ][g.spec]
  }
@@ -1123,7 +1139,7 @@ function duelResult(a){
 }
 function screenAt(n,p){
  const host=$('.arena')
- if(!host||!scene)return
+ if(!host||!scene||battle.loading)return
  const solo=frame<0,track=skillTrack(solo?-1:n)
  if(track){
   const {cue,progress,phase}=scene.position(track,p)
@@ -1159,7 +1175,7 @@ function screenAt(n,p){
 }
 function animate(now){
  if(!battle||!play)return
- if(!scene){tick=requestAnimationFrame(animate);return}
+ if(!scene||battle.loading){tick=requestAnimationFrame(animate);return}
  if(lastTime)elapsed+=Math.min(100,now-lastTime)*speed
  lastTime=now
  const ms=duration()
@@ -1201,7 +1217,7 @@ function paint(){
  if((solo||elapsed>0)&&!done)screenAt(frame+1,elapsed/duration())
  else screenAt(frame,1)
  if(done&&afterBattle&&!pop.open){afterBattle=false;book.story(a.stage,a.win?4:5,()=>{})}
- if(play)tick=requestAnimationFrame(animate)
+ if(play&&!battle.loading)tick=requestAnimationFrame(animate)
 }
 let continueAfterClose=false
 function advice(){
@@ -1457,7 +1473,7 @@ pop.addEventListener('click',e=>{if(e.target===pop){const r=pop.getBoundingClien
 Promise.all([import('./estate.js?v=7'),import('./village.js?v=7'),import('./book.js?v=10'),
  fetch(new URL('catalog.json?v=2',assetBase)).then(r=>r.json()),import('./formation.js?v=11'),
  cfg.account?import('./account.js?v=8').then(m=>m.connect(cfg.account,d)):null,
- cfg.world?import('./world.js?v=14'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
+ cfg.world?import('./world.js?v=15'):null,import('./guide.js?v=4'),import('./requests.js?v=1'),
  v9?import('./skill-text.js?v=2'):null]).then(([economy,map,library,meta,planner,remote,atlas,guide,quests,skills])=>{
  skillText=skills?.skillText
  questView=quests.requests

@@ -10,19 +10,24 @@ from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
 class SamgukArtTests(SimpleTestCase):
-    def test_mounted_sprites_cover_the_male_roster(self):
+    def test_mounted_sprites_cover_the_roster(self):
+        from community.samguk_campaign_battle import FOES, OFFICERS
+
+        base = {'guanyu', 'lubu', 'liubei', 'caocao', 'zhangfei', 'zhaoyun'}
+        self.check_sprites('men', 'men.js', {k for k, g in OFFICERS.items() if not g['female']} - base)
+        self.check_sprites('women', 'fighters.js', {k for k, g in OFFICERS.items() if g['female']})
+        self.check_sprites('foes', 'foes.js', {g['art'] for g in FOES.values()})
+
+    def check_sprites(self, directory, profile, expected):
         from PIL import Image
-        from community.samguk_campaign_battle import OFFICERS
 
         folder = Path(settings.BASE_DIR) / 'static/samguk/rpg'
-        base = {'guanyu', 'lubu', 'liubei', 'caocao', 'zhangfei', 'zhaoyun'}
-        expected = {k for k, g in OFFICERS.items() if not g['female']} - base
-        profiles = (folder / 'men.js').read_text(encoding='utf8')
+        profiles = (folder / profile).read_text(encoding='utf8')
         keys = re.findall(r"^ (\w+):\[\d+,\d+,'#[0-9a-f]{6}','(?:axe|glaive|spear|sword)'\],$", profiles, re.M)
         self.assertCountEqual(keys, expected)
-        self.assertEqual({p.stem for p in (folder / 'men').glob('*.webp')}, expected)
+        self.assertEqual({p.stem for p in (folder / directory).glob('*.webp')}, expected)
         for key in keys:
-            with self.subTest(code=key), Image.open(folder / 'men' / f'{key}.webp') as sprite:
+            with self.subTest(code=key), Image.open(folder / directory / f'{key}.webp') as sprite:
                 self.assertEqual(sprite.mode, 'RGBA')
                 self.assertGreaterEqual(min(sprite.size), 180)
                 self.assertIsNotNone(sprite.getbbox())

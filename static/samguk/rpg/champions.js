@@ -1,4 +1,4 @@
-import {men} from './men.js?v=1'
+import {fighters,women} from './fighters.js?v=1'
 // 512px cells. Saddle masks keep the coat and remove the standing weapon.
 // Each grip is in the source cell, so the animated weapon pivots at the palm.
 const designs={
@@ -45,8 +45,12 @@ function tile(code,mounted){
 // six-person sheet for its hand-cut poses. A failed request uses the old art.
 const loaded=new Map(), pending=new Map(), failed=new Set()
 export function prepareOfficer(code){
- if(!Object.hasOwn(men,code)||failed.has(code))return null
- if(loaded.has(code))return null
+ if(!Object.hasOwn(fighters,code)||failed.has(code))return null
+ if(loaded.has(code)){
+  const image=loaded.get(code)
+  loaded.delete(code);loaded.set(code,image)
+  return null
+ }
  if(pending.has(code))return pending.get(code)
  const image=new Image()
  const request=new Promise(resolve=>{
@@ -59,7 +63,8 @@ export function prepareOfficer(code){
   image.onerror=()=>{pending.delete(code);failed.add(code);resolve(false)}
  })
  pending.set(code,request)
- image.src=new URL('./men/'+code+'.webp?v=1',import.meta.url).href
+ const folder=code.startsWith('_campaign_')?'foes':Object.hasOwn(women,code)?'women':'men'
+ image.src=new URL('./'+folder+'/'+code+'.webp?v=1',import.meta.url).href
  return request
 }
 

@@ -11,7 +11,7 @@ body:has(#campaign-root){overflow:hidden}
 .sr :focus-visible{outline:3px solid var(--a);outline-offset:3px}
 .sr .game{position:relative;width:100%;height:100%;overflow:hidden;background:#e2ae73;isolation:isolate;--edge:clamp(12px,2.6vmin,28px);--sz:clamp(52px,min(13vw,15vh),166px)}
 .sr .game:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#211c3836,transparent 22%,transparent 77%,#28183352);z-index:1}
-.sr .scenery,.sr .arena,.sr .arena canvas{display:block;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.sr .scenery,.sr .arena,.sr .arena>canvas{display:block;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
 .sr .top,.sr .dock,.sr .quick,.sr .side,.sr .versus,.sr .rowline,.sr .picked,.sr .bio,.sr .captains,.sr .person,.sr .stage-line{display:flex;align-items:center;gap:10px}
 .sr .top,.sr .side,.sr .dock,.sr .hint,.sr .solo-caption,.sr .solo-score,.sr .morale,.sr .outcome{position:absolute;z-index:5}
 .sr .top{justify-content:space-between;top:max(var(--edge),env(safe-area-inset-top));left:var(--edge);right:var(--edge);pointer-events:none}
@@ -376,12 +376,13 @@ body:has(#campaign-root){overflow:hidden}
 .sr .art-cut{--trim:#ffe390;position:absolute;z-index:4;inset:48% auto auto 50%;transform:translate(-50%,-50%);width:min(96%,660px);height:clamp(120px,28vmin,212px);display:flex;align-items:center;overflow:hidden;border-block:3px solid var(--trim);box-shadow:0 10px 40px #211b3280;background:linear-gradient(112deg,#376391,#131e37 62%);pointer-events:none}
 .sr .art-cut[hidden]{display:none}
 .sr .art-cut.hostile{background:linear-gradient(112deg,#ab4230,#371828 62%)}
-.sr .art-cut img{width:36%;height:100%;object-fit:cover;object-position:50% 22%;mask-image:linear-gradient(105deg,black 75%,transparent);border:0;border-radius:0}
+.sr .art-cut :is(img,canvas){image-rendering:pixelated;width:36%;height:100%;object-fit:cover;object-position:50% 22%;mask-image:linear-gradient(105deg,black 75%,transparent);border:0;border-radius:0}
+.sr .art-cut.skill-sweep canvas,.sr .art-cut canvas{object-position:50% 4%}
 .sr .art-cut>div{width:64%;padding:0 3%;text-align:center;text-wrap:balance;overflow-wrap:anywhere;word-break:keep-all;line-height:1.35}
 .sr .art-cut b{display:block;color:var(--trim);font-size:clamp(13px,2.4vmin,21px)}
 .sr .art-cut q{display:block;color:#fff7dc;font:bold clamp(16px,3.6vmin,29px)/1.32 Batang,serif;margin-top:6px;text-shadow:1px 2px 1px #211b32}
 @media(prefers-reduced-motion:no-preference){
- .sr .art-cut img{animation:sg-charge .32s ease-out}
+ .sr .art-cut :is(img,canvas){animation:sg-charge .32s ease-out}
  @keyframes sg-charge{from{transform:translateX(-24%) scale(1.12);opacity:.4}}
 }
 .sr .arena{overflow:hidden}
@@ -403,7 +404,7 @@ body:has(#campaign-root){overflow:hidden}
  background-position:center,var(--wind) 0,var(--wind) 15px;opacity:.56
 }
 .sr .skill-sweep::after{inset:9% -4% 10%;transform:skewY(-1.15deg);border-block:2px solid #ffe2a1;box-shadow:0 0 16px var(--flare),inset 0 0 34px var(--side)}
-.sr .skill-sweep img{
+.sr .skill-sweep :is(img,canvas){
  width:min(49%,48vmin);height:100%;animation:none;transform:translateX(var(--drift)) scale(1.12);
  mask-image:linear-gradient(104deg,transparent 4%,black 20% 72%,transparent 91%);object-position:50% 27%
 }

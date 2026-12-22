@@ -48,7 +48,7 @@ function tile(role,red,step,swing){
 export function foot(c,x,y,role,red,step=0,swing=0){
  c.drawImage(tile(role,red,step,swing),x-9,y-20,28,22)
 }
-export function battalion(c,g,enemy,role,count,time,actor){
+export function battalion(c,g,enemy,role,count,time,actor,sprite){
  if(!count)return
  const sign=enemy?-1:1
  c.save();c.scale(sign,1)
@@ -62,8 +62,18 @@ export function battalion(c,g,enemy,role,count,time,actor){
   c.fillStyle=gold;c.fillRect(-28-q,-32+y,1,1)
   if(q>2&&q<8)c.fillRect(-28-q,-29+y+Math.abs(q-5),1,2)
  }
- c.save();c.translate(-26,-5);c.scale(.53*sign,.53)
- officer(c,0,0,g,enemy,time,actor.walk,actor.attack,actor.stunned,false,role,false)
+ c.save();c.translate(-26,-5)
+ if(sprite){
+  const step=actor.walk?Math.round(Math.sin(time*18)):0
+  c.translate(actor.attack*3,step)
+  c.rotate(actor.stunned?-.18:actor.attack*.14)
+  c.imageSmoothingEnabled=true
+  c.imageSmoothingQuality='high'
+  c.drawImage(sprite,-16,-31,32,32)
+ }else{
+  c.scale(.53*sign,.53)
+  officer(c,0,0,g,enemy,time,actor.walk,actor.attack,actor.stunned,false,role,false)
+ }
  c.restore()
  // Casualties open gaps at the back, leaving the line of contact intact.
  for(let row=0;row<3;row++)for(let col=3;col>=0;col--){
