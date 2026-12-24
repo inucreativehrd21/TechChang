@@ -1,4 +1,4 @@
-"""정식 판 전·후기 리그 — 반기 MVP와 가을야구(2026-10-25 사용자 결정, docs/rookie-full-remake-proposal.md).
+"""정식 판 전·후기 리그 — 반기 MVP와 가을야구(2026-10-25 사용자 결정, docs/rookie/rookie-full-remake-proposal.md).
 
 - 반기 MVP: 전기(1~14일)·후기(15~28일) 마지막 날 경기가 끝나면 프로 리그마다 회원 선수 중 반기 1위
   (시즌 MVP 와 같은 rank_key, 후보 문턱 AWARD_PA·AWARD_IP 를 반기 경기 수로). RookieAward kind='half' —

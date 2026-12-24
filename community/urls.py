@@ -132,7 +132,7 @@ urlpatterns = [
     path('rookie/p/<int:pk>/card.png', rookie_views.rookie_card_png, name='rookie_card_png'),
     path('rookie/p/<int:pk>/og.png', rookie_views.rookie_card_png, {'kind': 'og'}, name='rookie_card_og'),
     path('rookie/p/<int:pk>/story.png', rookie_views.rookie_card_png, {'kind': 'story'}, name='rookie_card_story'),
-    # samguk_views.py - 테크창 삼국지(매일 06:00 새 천하, 규칙 community/samguk_rules.py, 설계 docs/samguk-design.md)
+    # samguk_views.py - 테크창 삼국지(매일 06:00 새 천하, 규칙 community/samguk_rules.py, 설계 docs/samguk/samguk-design.md)
     path('samguk/', samguk_views.home, name='samguk_home'),
     path('samguk/campaign/', samguk_campaign_views.home, name='samguk_campaign'),
     path('samguk/campaign/command/', samguk_campaign_views.command, name='samguk_campaign_command'),

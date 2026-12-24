@@ -1,7 +1,7 @@
 """MLB 계약의 권리와 실제 선수 경로. CBA 전체가 아니라 시즌 단위 게임 규칙이에요.
 
 연봉 보장과 마이너 거부권을 분리한다. 기존 계약에는 새 불이익을 소급하지 않는다.
-실제 근거·게임 근사 범위는 rookie_mlb_contracts.md에 기록한다.
+실제 근거·게임 근사 범위는 docs/rookie/rookie-mlb-contracts.md에 기록한다.
 """
 from . import rookie_world as W
 

@@ -2,7 +2,7 @@
 
 ## WHAT (기술 스택)
 
-**Backend**: Django 5.2.19, Python 3.12+, MySQL 8 (운영, `DJANGO_DB_ENGINE=mysql`) / SQLite3 (로컬·CI)
+**Backend**: Django 5.2.20, Python 3.12+, MySQL 8 (운영, `DJANGO_DB_ENGINE=mysql`) / SQLite3 (로컬·CI)
 **Frontend**: Bootstrap 5.3, Vanilla JavaScript, Django Templates
 **서버**: Ubuntu 24.04 (OCI A1 aarch64), Nginx, Gunicorn(WSGI)
 **배포**: 161.118.232.178 (techchang.com)
@@ -39,7 +39,7 @@ python manage.py runserver
 python manage.py makemigrations && python manage.py migrate
 ```
 
-**서버 배포** (자세한 절차는 README.md 배포 섹션. 서버 경로: 프로젝트 `~/projects/mysite`, venv `~/venvs/mysite`):
+**서버 배포** (자세한 절차는 docs/ops/deployment.md. 서버 경로: 프로젝트 `~/projects/mysite`, venv `~/venvs/mysite`):
 ```bash
 cd ~/projects/mysite && git pull origin main
 ~/venvs/mysite/bin/pip install -r requirements-prod.txt
@@ -78,15 +78,16 @@ python scripts/test_groups.py all --slow # 배포 전: 전체 (= manage.py test,
 
 ## 배포 참고
 
+- **저장소의 설정 사본**: `deploy/nginx.conf`, `deploy/mysite.service` (`gunicorn.conf.py`는 서비스가 읽으므로 루트 유지)
 - **서비스**: `/etc/systemd/system/mysite.service`
 - **Nginx**: `/etc/nginx/sites-available/techchang`
 - **로그**: `sudo journalctl -u mysite -n 50`, `logs/django.log`
 - **정적파일**: `python manage.py collectstatic --clear`
-- **비공개 미디어**: `/media/question_files/`, `/media/questions/`, `/media/answers/`, `/media/comments/`, `/media/portfolio/`는 Nginx `auth_request`로 Django 권한을 확인한다. 운영 설정을 바꿀 때 [접근제어 문서](docs/private-media-access.md)를 따른다.
+- **비공개 미디어**: `/media/question_files/`, `/media/questions/`, `/media/answers/`, `/media/comments/`, `/media/portfolio/`는 Nginx `auth_request`로 Django 권한을 확인한다. 운영 설정을 바꿀 때 [접근제어 문서](docs/ops/private-media-access.md)를 따른다.
 - **DB 백업**: `python manage.py backup_db` → `backups/db_<ts>.sql.gz` (cron 매일 03:00)
 - **cron**: ubuntu 계정 `crontab -l` (backup_db, send_log_report, send_visitor_report, hold_meeting 일 20:00, 칼럼·연재 **예약 공개**: 전날 13·22시 `--prepare` → 공개 대기 → `office_release` 10분마다 / 당일 10시 `--if-missing` 안전망(office/schedule.py), make_newsletter 금 10:00, 야구 `rookie_daily` 00:10·`rookie_tick` 11~23시 5분마다)
 - **AI 호출**: `common.services.claude.ask` → Claude Code 구독(`claude-sonnet-5-5`) 우선, 명시적인 한도 오류만 Codex 구독(`gpt-6.1-sol`, medium)으로 전환해요. 실제 전환은 `common/services/subscriptions.py`, Codex 제약은 `common/services/codex.py`에 있어요.
 - **비용 정책**: 운영은 `CLAUDE_BACKEND=cli`, `CLAUDE_CLI_FALLBACK=false`, `AI_ALLOW_PAID_API=false`, `AI_FALLBACK_BACKEND=codex_cli`예요. 두 구독 모두 불가하면 보류해요. API 과금이나 `crew_work` 서버 실행으로 우회하지 않아요.
 - **개인정보 경계**: 2026-10-29 시행 처리방침 이전에는 `send_log_report`의 Codex 폴백을 차단해요(`common/legal.py`). 시행일·현재 적용 버전을 구분하고, 비밀값·개인정보를 일반 콘텐츠 프롬프트에 넣지 않아요.
-- **운영 참고 문서**: 구독 폴백은 `docs/codex-subscription-fallback.md`, 계정 연동은 `docs/social-login-setup.md`, 비공개 미디어는 `docs/private-media-access.md`를 참고해요.
-- **연구실 단일 인계(2026-11-12)**: [docs/lab-handoff.md](docs/lab-handoff.md)에 칼럼 변경 공지 작성 지침, 편성·집필·관리자 수정·회의 선택 변경, 운영·감사 정책, 배포와 CI 근거를 통합했어요. 심화·실용 각 1편 편성과 일괄 검토·systemd 실행기는 운영 적용 상태이며 **A 유지·B 기본 전환 보류**예요. 날짜별 연구실 문서는 이 문서로 대체했어요. 공지를 작성할 때 구현 사실과 아직 사람 평가가 필요한 성과를 구분해요.
+- **운영 참고 문서**: 구독 폴백은 `docs/ops/codex-subscription-fallback.md`, 계정 연동은 `docs/ops/social-login-setup.md`, 비공개 미디어는 `docs/ops/private-media-access.md`를 참고해요.
+- **연구실 단일 인계(2026-11-12)**: [docs/lab/lab-handoff.md](docs/lab/lab-handoff.md)에 칼럼 변경 공지 작성 지침, 편성·집필·관리자 수정·회의 선택 변경, 운영·감사 정책, 배포와 CI 근거를 통합했어요. 심화·실용 각 1편 편성과 일괄 검토·systemd 실행기는 운영 적용 상태이며 **A 유지·B 기본 전환 보류**예요. 날짜별 연구실 문서는 이 문서로 대체했어요. 공지를 작성할 때 구현 사실과 아직 사람 평가가 필요한 성과를 구분해요.

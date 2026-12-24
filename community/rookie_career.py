@@ -40,7 +40,7 @@ GRADE_DAYS = 7                  # 리틀·중·고 한 학년
 UNIV_GRADE_DAYS = 30            # 대학 한 학년 = 프로 한 시즌(rookie_league.CYCLE)
 DECIDE_DAYS = 3
 MIN_STAY, MIN_STAY_COLLEGE = 14, 7          # 프로 리그 한 단계 최소 체류(일) — 대졸은 짧게
-# 4시즌 개편(rookie_clock.next_rules, docs/rookie-season4-plan.md) — 리틀→드래프트 49일 → 21일, 사흘 넘게 쉬면 동결.
+# 4시즌 개편(rookie_clock.next_rules, docs/rookie/rookie-season4-plan.md) — 리틀→드래프트 49일 → 21일, 사흘 넘게 쉬면 동결.
 # 학교가 짧아진 만큼 12~18세 훈련 효율을 올려 나이별 OVR 곡선(CLASS·학생 리그 수준)은 그대로 둔다(하네스로 맞춘 값).
 NEXT_GRADE_DAYS, NEXT_UNIV_GRADE_DAYS = 3, 7
 NEXT_MIN_STAY, NEXT_MIN_STAY_COLLEGE = 7, 4
