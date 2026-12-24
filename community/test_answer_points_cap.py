@@ -1,5 +1,5 @@
 """답변 포인트 하루 상한(100P) — 상한까지만 지급하고, 지울 때는 받은 만큼만 회수해요."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from common.models import PointHistory, Profile
 from community.models import Answer, Category, Question
-from community.utils import ANSWER_DAILY_CAP, ANSWER_POINTS
+from community.utils import ANSWER_CAP_SINCE, ANSWER_DAILY_CAP, ANSWER_POINTS
 
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130'
 
@@ -60,7 +60,8 @@ class AnswerPointCapTests(TestCase):
 
     def test_yesterday_awards_do_not_count_and_legacy_answers_refund_twenty(self):
         old = Answer.objects.create(author=self.user, question=self.question, content='예전 답변',
-                                    create_date=timezone.now() - timedelta(days=30))
+                                    # 상대 날짜(30일 전)는 2026-12-24부터 상한 시작일 뒤가 돼 깨졌어요 — 시작일 전날로 고정
+                                    create_date=timezone.make_aware(datetime(*ANSWER_CAP_SINCE) - timedelta(days=1)))
         PointHistory.objects.create(user=self.user, amount=100, reason=PointHistory.REASON_ADMIN,
                                     description='댓글 작성: 어제 몰아 쓴 답변')
         PointHistory.objects.filter(user=self.user).update(created_at=timezone.now() - timedelta(days=1))
