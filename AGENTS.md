@@ -22,7 +22,7 @@
 
 - 서버측 Claude API 호출을 늘리거나 `CLAUDE_CLI_FALLBACK` 를 켜지 말 것 (유료 API 과금 정책, 메모리 `api-cost-policy.md`). `crew_work` 를 서버에서 돌리지 말 것.
 - `pybo` 네임스페이스·템플릿 경로 사용 금지.
-- 디자인 수정 시 `.claude/skills/design-guardrails/` 의 규칙을 따를 것(라이브 토큰은 `premium.css`; `variables.css`/`themes.css` 는 죽은 파일).
+- 디자인 수정 시 `.claude/skills/design-guardrails/` 의 규칙을 따를 것(라이브 토큰은 `premium.css`).
 - 운영 서버 배포·재시작, 원격 push, DB 마이그레이션 적용은 사용자가 요청할 때만.
 - 사용자 변경(커밋 안 된 파일)을 되돌리거나 덮어쓰지 말 것.
 

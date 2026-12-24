@@ -1,4 +1,4 @@
-"""정식 판 리그 시계 — 하루 경기를 시간대마다 하나씩 치른다(2026-10-25 사용자 결정 A안, docs/rookie-full-remake-proposal.md).
+"""정식 판 리그 시계 — 하루 경기를 시간대마다 하나씩 치른다(2026-10-25 사용자 결정 A안, docs/rookie/rookie-full-remake-proposal.md).
 
 - 라운드 = 한 리그의 모든 구단이 한 경기씩 치르는 판(rookie_universe.schedule, 홀수 팀 리그면 한 팀은 쉰다).
   라운드를 시즌 28일에 고르게 나누고(i·R/28 — rookie_league.games_on 과 같은 식), 그날 몫은 그날 시간대의
@@ -59,7 +59,7 @@ def active_on(day: date) -> bool:
 
 
 def next_from() -> date | None:
-    """4시즌 개편(학년 3일·동결·휴식 보너스, docs/rookie-season4-plan.md)을 켜는 첫날 = 시작 시즌 개막일.
+    """4시즌 개편(학년 3일·동결·휴식 보너스, docs/rookie/rookie-season4-plan.md)을 켜는 첫날 = 시작 시즌 개막일.
     스위치 ROOKIE_NEXT_RULES(기본 꺼짐), 시작 시즌 ROOKIE_NEXT_FROM_SEASON(기본 4) — 시즌 도중에 규칙이 바뀌지 않게."""
     if _flag('ROOKIE_NEXT_RULES', 'false').lower() not in ('true', '1'):
         return None

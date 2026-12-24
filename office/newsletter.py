@@ -6,7 +6,7 @@
 - 사실은 DB 에서만 모은다(발행 기록·칼럼 지도 요약/키워드·본문 소제목·편집회의 회의록). 큐레이터는 문구만 쓴다.
 - 문구의 숫자는 모은 사실에 있는 값만(office.evidence 수치 대조). 길이·숫자가 어긋나면 한 번 고치게 하고,
   그래도 안 되면 사실로 만든 기본 문구로 대신한다 — 모델 호출이 실패해도 위클리는 나간다.
-- 카드는 templates/newsletter/cards.html(디자인 원칙 DESIGN.md 「관측 원장」)을 Playwright 로 찍는다.
+- 카드는 templates/newsletter/cards.html(디자인 원칙 docs/lab/newsletter-design.md 「관측 원장」)을 Playwright 로 찍는다.
   장 수는 추천 글 수에 따라 4~6장. 글자 칸이 넘치면(.fit) 큐레이터에게 줄이게 한다.
 """
 from __future__ import annotations

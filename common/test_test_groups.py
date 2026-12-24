@@ -32,7 +32,7 @@ class TestGroupsTests(SimpleTestCase):
             'community/views/base_views.py': 'community',
             'common/middleware.py': 'all',
             'config/settings/base.py': 'all',
-            'docs/lab-handoff.md': None,
+            'docs/lab/lab-handoff.md': None,
             'static/css/home.css': None,
         }
         for path, group in cases.items():
