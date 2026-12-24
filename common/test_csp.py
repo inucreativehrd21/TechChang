@@ -6,6 +6,7 @@
 """
 import json
 import re
+from unittest.mock import patch
 
 from csp.constants import NONCE, SELF
 from django.core.cache import cache
@@ -87,6 +88,27 @@ class CspReportEndpointTests(TestCase):
 
     def test_get_is_not_allowed(self):
         self.assertEqual(self.client.get('/csp-report/', HTTP_USER_AGENT='Mozilla/5.0').status_code, 405)
+
+    def test_invalid_reports_are_discarded(self):
+        with self.assertNoLogs('security.csp'):
+            for body in (json.dumps([{'type': 'csp-violation', 'body': 'invalid'}]),
+                         _legacy_report(blocked='https://[invalid'), _legacy_report(directive=['invalid'])):
+                self.assertEqual(self._post(body).status_code, 204)
+
+    @patch.object(csp_module, 'PER_IP_LIMIT', 1)
+    def test_proxy_uses_same_limit_for_same_client(self):
+        def report(prefix):
+            return self.client.post('/csp-report/', data=_legacy_report(blocked=prefix),
+                                    content_type='application/csp-report',
+                                    HTTP_X_FORWARDED_FOR=f'{prefix}, 192.0.2.99',
+                                    HTTP_USER_AGENT='Mozilla/5.0')
+
+        with patch.object(csp_module, 'time') as clock:
+            clock.time.return_value = 600
+            with self.assertLogs('security.csp'):
+                self.assertEqual(report('192.0.2.1').status_code, 204)
+            with self.assertNoLogs('security.csp'):
+                self.assertEqual(report('192.0.2.2').status_code, 204)
 
     def test_per_ip_limit_drops_excess_reports(self):
         for i in range(csp_module.PER_IP_LIMIT):

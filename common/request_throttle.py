@@ -29,7 +29,7 @@ def _canonical_ip(ip):
 
 
 @contextmanager
-def _locked(key):
+def throttle_lock(key):
     stripe = crc32(key.encode('utf-8')) % len(_THREAD_LOCKS)
     config = settings.CACHES['throttle']
     with _THREAD_LOCKS[stripe]:
@@ -53,7 +53,7 @@ def requested_count(metric, ip, timeout, *, amount=1, ceiling=None):
     ip = _canonical_ip(ip)
     key = f'{metric}:{ip}'
     store = caches['throttle']
-    with _locked(ip):
+    with throttle_lock(ip):
         if metric in RATE_METRICS and ceiling is not None:
             # 캐시 만료는 청소용이에요. 해당 구간에 들어오는 요청만 세고 거절 시 연장하지 않아요.
             now = time()
@@ -77,7 +77,7 @@ def requested_count(metric, ip, timeout, *, amount=1, ceiling=None):
 
 def block_ip_temporarily(ip, reason, timeout):
     ip = _canonical_ip(ip)
-    with _locked(ip):
+    with throttle_lock(ip):
         caches['throttle'].set_many({f'blocked_ip:{ip}': True, f'block_reason:{ip}': reason}, timeout)
 
 
@@ -89,7 +89,7 @@ def is_ip_blocked(ip):
 
     manual_blocks = store.get(MANUAL_BLOCKS_KEY)
     if manual_blocks is None:
-        with _locked(MANUAL_BLOCKS_KEY):
+        with throttle_lock(MANUAL_BLOCKS_KEY):
             manual_blocks = store.get(MANUAL_BLOCKS_KEY)
             if manual_blocks is None:
                 try:
@@ -103,9 +103,9 @@ def is_ip_blocked(ip):
 
 def sync_manual_block(ip, active):
     store = caches['throttle']
-    with _locked(MANUAL_BLOCKS_KEY):
+    with throttle_lock(MANUAL_BLOCKS_KEY):
         store.delete(MANUAL_BLOCKS_KEY)
     if not active:
         ip = _canonical_ip(ip)
-        with _locked(ip):
+        with throttle_lock(ip):
             store.delete_many([f'{metric}:{ip}' for metric in TEMPORARY_KEYS])
