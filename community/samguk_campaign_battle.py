@@ -1,43 +1,28 @@
-"""Deterministic campaign simulation. Replay frames never depend on current game state."""
-from pathlib import Path
-import json
-from functools import lru_cache
-from dataclasses import asdict
+"""장수 명부와 전역, 그리고 전투 엔진(samguk_field)을 잇는 자리. DB와 요청은 다루지 않아요.
 
+전투는 서버가 끝까지 계산하고, 화면은 기록(rec)을 재생만 해요.
+- war: 병사를 거느린 3대3(전역·산채·영지전·토벌·관문·의뢰)   - melee: 병사 없는 3대3(결투장 삼영전)
+- relay: 이긴 장수가 이어 싸우는 대장전                       - duel: 대표끼리 1대1(의뢰의 일기토)
+편성(side) = dict(team 장수, grow [[성급, 레벨, 돌파, 일기토 기술]], t 전술, captain 대표 번호, types 병종, men 병사, camps 병영 단계)
+"""
+from base64 import b64decode, b64encode
+from dataclasses import asdict
+from itertools import product
+import json
+from pathlib import Path
+from random import Random
+import zlib
+
+from . import samguk_duel as duels, samguk_field as field, samguk_growth as growth
 from .samguk_data import GENERALS
 from .samguk_legends import HIDDEN
-from .samguk_story import (CHAPTERS, DUELISTS, EPISODES, MISSIONS, RAID_STAGE, SCALES,
-                           STYLES, load_stages)
-from .samguk_skills import Skills, KITS
-from . import samguk_duel as duels
-from .samguk_v8 import soldiers, strike, siege_unit
-from .samguk_strategy import ORDERS, permits
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-@lru_cache(maxsize=1)
-def v9_scales():
-    return json.loads(Path(__file__).with_name('samguk_v9_scales.json').read_text())
+from .samguk_passive import KIND, PAS, text as passive_text
+from .samguk_story import CHAPTERS, DUELISTS, MISSIONS, RAID_STAGE, STYLES, battlefield, load_stages
 
 TACTICS = ['돌파', '교란', '수비']
-MATCH, MISMATCH = 8, -2
 SPECIALTY = {s: i for i, skills in enumerate([
     'charge cavalry navy', 'ambush fire divine fame', 'guard fortify supply virtue archery'
 ]) for s in skills.split()}
-PORTRAIT_DIR = ROOT / 'static/samguk/officer'
-
-
-def portrait_art(g):
-    if (PORTRAIT_DIR / f'{g.code}.webp').is_file():
-        return g.code
-    if not g.female:
-        kind = 'martial' if g.war >= max(g.intl, g.pol) else 'civil'
-        art = f'_campaign_{g.group}_{kind}'
-        if (PORTRAIT_DIR / f'{art}.webp').is_file():
-            return art
-    return f'_common_{g.group}_{"f" if g.female else "m"}'
-
 
 # Names evoke events, epithets and literary motifs. Effects are game rules.
 ARTS = {
@@ -49,7 +34,7 @@ ARTS = {
     'zhonghui': '검각진군', 'chengyu': '연주사수', 'pangde': '백마결사',
     'caopi': '건안의 검', 'simashi': '철군정진', 'haozhao': '진창철벽',
     'liubei': '도원의 맹세', 'guanyu': '청룡언월', 'zhangfei': '장판교의 포효',
-    'zhaoyun': '장판단기', 'zhugeliang': '팔진도', 'machao': '서량돌격',
+    'zhaoyun': '장판단기', 'zhugeliang': '호풍환우', 'machao': '서량돌격',
     'huangzhong': '정군산 일시', 'pangtong': '연환계', 'fazheng': '한중기책',
     'jiangwei': '북벌의 뜻', 'weiyan': '자오곡기습', 'xushu': '파진지계',
     'madai': '서량복병', 'guanping': '번성돌파', 'yanyan': '불굴의 절개',
@@ -74,6 +59,33 @@ def signature(g):
     return ARTS.get(g.code, g.name + '의 결단')
 
 
+# 고유 기술 이름이 없는 장수는 특기 이름으로 불러요.
+COMMON = dict(charge='돌격', cavalry='기병 돌격', archery='일제 사격', navy='물살 가르기', fire='불화살', divine='묘책',
+              fortify='성벽 쌓기', supply='군량 보급', virtue='격려', fame='호령', ambush='매복', guard='방패진')
+# 고유 기술의 그림마다: 계열, 화면 설명
+ART_TEXT = {
+    'slash': ('정면', '앞을 크게 베어 여럿을 한꺼번에 밀어내요.'),
+    'multi': ('정면', '몸을 돌리며 둘레의 적을 잇달아 베어요.'),
+    'charge': ('정면', '길게 내달려 앞을 막는 적을 모두 꿰뚫고 멀리 밀어내요.'),
+    'thrust': ('정면', '빠르게 파고들며 앞쪽을 곧게 찔러요.'),
+    'daggers': ('정면', '비수를 흩뿌려 앞줄 너머의 적까지 맞혀요.'),
+    'wave': ('정면', '물결 같은 기세를 앞으로 길게 날려 밀어내요.'),
+    'volley': ('정면', '한곳에 화살비를 쏟아부어요.'),
+    'snipe': ('정면', '아주 먼 곳의 적 한 명을 겨누어 쏴요.'),
+    'fire': ('설치', '앞으로 길게 불을 놓아요. 맞은 적은 한동안 불타요.'),
+    'bolt': ('설치', '적이 모인 넓은 자리에 벼락을 떨어뜨려요.'),
+    'siege': ('설치', '한곳을 부수어 보호막을 깨고 적을 기절시켜요.'),
+    'ambush': ('설치', '숨겨 둔 덫을 터뜨려 적을 기절시켜요.'),
+    'bagua': ('교란', '진을 펼쳐 터뜨려요. 맞은 적은 공격이 약해지고 다음 기술도 늦어져요.'),
+    'roar': ('교란', '큰 소리로 앞의 적을 멀리 밀어내고 잠깐 굳게 하며, 공격을 약하게 해요.'),
+    'moon': ('교란', '적 한 명의 마음을 흔들어 굳게 하고 다음 기술을 늦춰요.'),
+    'poison': ('교란', '독 안개를 뿌려 서서히 다치게 하고 공격을 약하게 해요.'),
+    'wall': ('지원', '적을 치면서 위태로운 우리 편 둘에게 보호막을 둘러 줘요.'),
+    'shields': ('지원', '적을 치면서 위태로운 우리 편 한 명에게 두꺼운 보호막을 둘러 줘요.'),
+    'supply': ('지원', '적을 치면서 우리 편 셋의 체력을 되찾아 줘요.'),
+    'bloom': ('지원', '적을 치면서 우리 편 셋의 체력을 조금 되찾고 공격력을 올려 줘요.'),
+    'talisman': ('지원', '적을 치면서 우리 편 한 명에게 가장 두꺼운 보호막을 둘러 줘요.'),
+}
 OFFICERS = {}
 ARTS.update(dict(zip(HIDDEN, [
     '칠종칠금','비도난무','마비산','수경의 천거','목우유마','변화의 술','천문점복','부수의 도',
@@ -82,13 +94,14 @@ ARTS.update(dict(zip(HIDDEN, [
     '이천일류','절벽의 역습','차가리의 진','풍림화산','최후의 돌격',
 ], strict=True)))
 for g in [*GENERALS, *HIDDEN.values()]:
-    OFFICERS[g.code] = dict(asdict(g), art=portrait_art(g), spec=SPECIALTY[g.skill], hp=100+g.lead,
-                            damage=20+g.war//4+g.intl//10, artName=signature(g))
+    OFFICERS[g.code] = dict(asdict(g), spec=SPECIALTY[g.skill],
+                            artName=signature(g) or COMMON[g.skill], troop=growth.troop(g.code, asdict(g)))
 START = ['liaohua','zhoucang','jianyong']
 for number, code in enumerate(HIDDEN, len(GENERALS)+1):
     OFFICERS[code].update(hidden=True, acquire='legend', no=number)
-for officer in OFFICERS.values():
-    officer['fortHp'] = round(soldiers(siege_unit(officer)))
+
+# 객잔에서 별마다 만날 수 있는 장수
+POOL = {t: [k for k, g in OFFICERS.items() if not g.get('hidden') and g['tier'] == t] for t in range(1, 5)}
 
 STAGES, FOES = load_stages(OFFICERS)
 
@@ -97,11 +110,11 @@ def stand_in(key):
     return 'npc_sub_' + key
 
 
+for foe in FOES.values():
+    foe['artName'] = COMMON[foe['skill']]
 UNITS = {**OFFICERS, **FOES}
+MOTIF = {**field.MOTIF, **{code: field.MOTIF[g['rig']] for code, g in FOES.items()}}
 
-DEFAULT = (0,2,4)
-
-MORALE = 6
 # Each opponent favours a different contest. Shown before choosing the captain.
 CONTESTS = [
     ('기세', ((9,1,0),(7,2,1),(9,0,1))),
@@ -123,302 +136,236 @@ BONDS = [
 ]
 
 
+# ── 편성 ──
+TYPES = ('창병', '방패병', '궁병')
+SPEAR, SHIELD, BOW = range(3)
+SHOW = field.W['show']                                          # 화면의 병사 한 명은 엔진의 병사 .3명이에요
+PLACES = {key: dict(name=m['name'], hanja=m['hanja'], text=m['text']) for key, m in field.MAPS.items()}
+CAMP_POWER = .01                                                # 병영 한 단계마다 그 병종이 주는 피해
+WALL_POWER = .01                                                # 성벽 평균 한 단계마다 늘어나는 수비 병사
+STAGE_MEN = json.loads(Path(__file__).with_name('samguk_stage_men.json').read_text())
+
+
+def ranged(code):
+    """뒤에서 싸우는 장수: 책사와 궁수"""
+    g = UNITS[code]
+    return g['intl'] > g['war']+4 or g['skill'] == 'archery' or MOTIF[code] in ('volley', 'snipe')
+
+
+def natural(code):
+    """장수에게 어울리는 병종"""
+    return BOW if ranged(code) else SHIELD if UNITS[code]['spec'] == 2 else SPEAR
+
+
+def newborn(team):
+    """키우지 않은 장수 셋의 [성급, 레벨, 돌파, 일기토 기술]"""
+    return [[UNITS[c]['tier'], 0, 0, None] for c in team]
+
+
+def spread(total, shares):
+    """병사를 백 명씩 나눠요. 남는 몫은 앞에서부터 채워요."""
+    men = [int(total*x/sum(shares)/100)*100 for x in shares]
+    for i in range(int(total/100)-sum(men)//100):
+        men[i % len(men)] += 100
+    return men
+
+
+def mods(side):
+    """장수마다 별·레벨·돌파에 병과 조합, 일기토 기술, 병영 훈련을 더해요."""
+    team, types, camps = side['team'], side.get('types'), side.get('camps')
+    pairs = [effect for *_, effect in growth.synergy(UNITS[c]['troop'] for c in team)]
+    out = []
+    for i, (code, (star, level, limit, gear)) in enumerate(zip(team, side.get('grow') or newborn(team))):
+        extra = [*pairs, *([duels.SKILLS[gear][1]] if gear in duels.SKILLS else []),
+                 *([dict(atk=1+CAMP_POWER*camps[types[i]])] if camps else [])]
+        out.append(growth.mods(code, UNITS[code], star, level, limit, extra))
+    return out
+
+
+def weights(style):
+    return [sum(row[k] for row in CONTESTS[style][1]) for k in range(3)]
+
+
+def chief(side, style):
+    """대표 장수의 번호. 정하지 않았으면 그날의 겨루기 방식에 가장 강한 장수가 나가요."""
+    if side.get('captain') is not None:
+        return side['captain']
+    w = weights(style)
+    return max(range(len(side['team'])), key=lambda i: sum(a*UNITS[side['team'][i]][k] for a, k in zip(w, STATS)))
+
+
+def suggest(team, foe, total):
+    """추천대로 나누기: 장수의 특기와 적 병종을 함께 보고 병종을 고르고, 상성이 좋은 쪽에 병사를 더 줘요."""
+    enemy = [sum(m for t, m in zip(foe['types'], foe['men']) if t == k)/sum(foe['men']) for k in range(3)]
+    edge = lambda a, b: (.6, 0, -.3)[(b-a) % 3-1] if a != b else 0
+    fit = lambda a: sum(share*(edge(a, b)-edge(b, a)) for b, share in enumerate(enemy))
+    own = lambda code, t: .30 if t == natural(code) else 0 if t != BOW or ranged(code) else -.12
+    best = max(product(range(3), repeat=len(team)),
+               key=lambda types: sum(fit(t)+own(c, t) for c, t in zip(team, types))-.25*(len(set(types)) == 1))
+    return dict(types=list(best), men=spread(total, [1+.35*fit(t) for t in best]))
+
+
+# ── 싸움 ──
+def judge(mode, r, n, head):
+    """임무에 맞는 승패. r 은 엔진 결과, n 은 우리 장수 수, head 는 호위할 대표예요."""
+    mine, foes = [u.hp > 0 for u in r['units'][:n]], [u.hp > 0 for u in r['units'][n:]]
+    return {'hold': any(mine), 'chase': any(mine) and not any(foes), 'head': any(mine) and not foes[0],
+            'escort': r['win'] and mine[head]}.get(mode, r['win'])
+
+
+def outcome(kind, mine, foe, r, left, win, place, title, **extra):
+    rec = field.record(r, place, 0)
+    rec.update(win=win, place=title)
+    return dict(kind=kind, title=title, win=win, ids=[*mine['team'], *foe['team']], left=left, t=round(r['t'], 1),
+                tactic=mine['t'], rival=foe['t'], rec=rec, **extra)
+
+
+def war(mine, foe, *, seed, place, title, style=0, mission=('clear', 50, ''), aid=0, log=True):
+    """병사를 거느린 3대3. aid 는 친구가 보낸 지원군의 비율(%)이에요."""
+    mode, limit, objective = mission
+    teams, first = [], []
+    for side in (mine, foe):
+        lanes = {1: (1,), 2: (0, 2)}.get(len(side['team']), (0, 1, 2))
+        men = [m*(1+WALL_POWER*side.get('wall', 0)) for m in side['men']]
+        teams.append([(c, lane, t, max(1., m/SHOW), mod) for c, lane, t, m, mod in
+                      zip(side['team'], lanes, side['types'], men, mods(side))])
+        first += [round(m) for m in men]
+    n, heads = len(mine['team']), (chief(mine, style), chief(foe, style))
+    stop = {'head': lambda us: us[n].hp <= 0, 'escort': lambda us: us[heads[0]].hp <= 0}.get(mode)
+    r = field.run(teams, UNITS, MOTIF, seed, place, stance=(mine['t'], foe['t'] if foe['t'] >= 0 else mine['t']), log=log,
+                  limit=limit, head=heads, trial=weights(style), stop=stop,
+                  reserve=(sum(mine['men'])/SHOW*aid/300, 0))
+    win = judge(mode, r, n, heads[0])
+    if not log:
+        return win
+    left = [min(m, max(0, round(u.hp/u.per*SHOW))) for u, m in zip(r['units'], first)]
+    return outcome('war', mine, foe, r, left, win, place, title, types=[*mine['types'], *foe['types']], men=first,
+                   caps=list(heads), open=r.get('open'), style=CONTESTS[style][0], objective=objective)
+
+
+def melee(mine, foe, *, seed, place, title, style=0, log=True):
+    """병사 없이 장수끼리 3대3"""
+    teams = [[(c, i+3*ranged(c), mod) for i, (c, mod) in enumerate(zip(side['team'], mods(side)))] for side in (mine, foe)]
+    heads = chief(mine, style), chief(foe, style)
+    r = field.run(teams, UNITS, MOTIF, seed, place, stance=(mine['t'], foe['t']), log=log, head=heads, trial=weights(style))
+    if not log:
+        return r['win']
+    return outcome('melee', mine, foe, r, [health(u) for u in r['units']], r['win'], place, title,
+                   caps=list(heads), open=r.get('open'), style=CONTESTS[style][0])
+
+
+def health(u):
+    return max(0, min(100, round(100*u.hp/u.max)))
+
+
+def bout(a, b, place, rng, hp=(1., 1.), log=True, **line):
+    """대장전의 한 대결. a, b = (장수, 전술, 더할 값)"""
+    return field.run(([(a[0], 4 if ranged(a[0]) else 0, a[2])], [(b[0], 4 if ranged(b[0]) else 0, b[2])]), UNITS, MOTIF,
+                     rng.getrandbits(48), place, stance=(a[1], b[1]), solo=False, hp0=hp, rule=field.RELAY,
+                     limit=field.RELAY['limit'], log=log, **line)
+
+
+def relay(mine, foe, *, seed, place, title, log=True):
+    """대장전. t 는 장수마다의 전술 셋이고, 이긴 장수는 체력을 조금 되찾아 다음 상대와 이어 싸워요."""
+    rng = Random(seed)
+    A, B = ([*zip(side['team'], side['t'], mods(side))] for side in (mine, foe))
+    at, hp, used, ghost, rounds = [0, 0], [1., 1.], [False, False], None, []
+    left = [100]*6
+    while at[0] < 3 and at[1] < 3:
+        r = bout(A[at[0]], B[at[1]], place, rng, tuple(hp), log,
+                 line=dict(lost=tuple(at), bench=(2-at[0], 2-at[1]), ghost=ghost), spent=[k for k in (0, 1) if used[k]])
+        units, loser = r['units'], int(r['win'])
+        winner = units[1-loser]
+        if log:
+            rounds.append(dict(field.record(r, place, 0), at=at.copy()))
+        left[3*loser+at[loser]], left[3*(1-loser)+at[1-loser]] = 0, max(1, health(winner))
+        # 한 판에 한 번뿐인 패시브를 이미 썼는지, 앞 대결에서 누가 졌는지 이어서 알려 줘요.
+        ghost, used[loser] = units[loser], False
+        used[1-loser] = used[1-loser] or bool(winner.one and (winner.once or winner.lowed))
+        hp[1-loser], hp[loser] = min(1., r['share'][1-loser]+field.RELAY['heal']), 1.
+        at[loser] += 1
+    win = at[1] == 3
+    if not log:
+        return win
+    look = lambda side: [{k: v for k, v in dict(code=c, rig=UNITS[c].get('rig'), name=UNITS[c]['name'],
+                                                 group=UNITS[c]['group']).items() if v} for c in side['team']]
+    rec = dict(map=place, place=title, win=win, rounds=rounds, teams=[look(mine), look(foe)])
+    return dict(kind='relay', title=title, win=win, ids=[*mine['team'], *foe['team']], left=left, tactic=mine['t'],
+                rival=foe['t'], t=round(sum(r['t'] for r in rounds), 1), rec=rec)
+
+
+def duel(mine, foe, *, seed, place, title, style=0):
+    """대표끼리 겨루는 일기토"""
+    heads = chief(mine, style), chief(foe, style)
+    a, b = ((side['team'][i], max(0, side['t']), mods(side)[i]) for side, i in zip((mine, foe), heads))
+    r = bout(a, b, place, Random(seed))
+    out = outcome('duel', dict(mine, team=[a[0]]), dict(foe, team=[b[0]]), r, [health(u) for u in r['units']], r['win'],
+                  place, title, caps=[0, 0], open=int(not r['win']))
+    return dict(out, team=mine['team'])
+
+
+# ── 전역 ──
+def stage_side(n, squad=()):
+    """전역 상대. 내 편성에 같은 장수가 있으면 그 장수의 부장이 대신 나와요."""
+    title, enemy, rival = STAGES[n]
+    captain = DUELISTS[n]
+    team = [stand_in(c) if c in squad else c for c in enemy if c]
+    if captain is None:
+        captain = max(range(len(team)), key=lambda i: UNITS[team[i]]['war'])
+    types = [BOW if i == 2 or ranged(c) else natural(c) for i, c in enumerate(team)]
+    boss = MISSIONS[n][0] == 'boss' and len(team) > 1
+    shares = [2 if boss and i == captain else 1 for i in range(len(team))]
+    return dict(team=team, types=types, men=spread(STAGE_MEN[n], shares), t=rival, captain=captain)
+
+
+def stage_war(n, mine, *, seed, aid=0, log=True):
+    return war(mine, stage_side(n, mine['team']), seed=seed, place=battlefield(n), title=STAGES[n][0], style=STYLES[n],
+               mission=MISSIONS[n], aid=aid, log=log)
+
+
+def advice(fight, mine, foe, result, seed):
+    """졌을 때 한 가지만 바꿔 다시 계산해 보고, 두 번 다 이기는 수가 있으면 알려 줘요."""
+    weak = min(range(3), key=lambda i: result['left'][i]/max(1, mine['men'][i]))
+    tries = [(f'{UNITS[mine["team"][weak]]["name"]}에게 {TYPES[t]}을 맡겼다면', dict(types=[*mine['types'][:weak], t, *mine['types'][weak+1:]]))
+             for t in range(3) if t != mine['types'][weak]]
+    if foe['t'] >= 0 and (mine['t']+1) % 3 != foe['t']:
+        t = (foe['t']+2) % 3
+        tries.append((f'전술을 {("돌파로", "교란으로", "수비로")[t]} 바꿨다면', dict(t=t)))
+    better = suggest(mine['team'], foe, sum(mine['men']))
+    tries.append(('추천대로 병사를 나눴다면', better))
+    for text, change in tries:
+        if all(fight(dict(mine, **change), seed+k) for k in (1, 2)):
+            return text+' 이겼을 거예요. 같은 싸움을 두 번 더 계산해 봤어요.'
+    return ''
+
+
+def pack(rec):
+    return b64encode(zlib.compress(json.dumps(rec, ensure_ascii=False, separators=(',', ':')).encode(), 9)).decode()
+
+
+def unpack(text):
+    return json.loads(zlib.decompress(b64decode(text)))
+
+
+def face(code):
+    """화면에 보일 장수의 기본 체력, 공격, 기술 위력. 성장 배수를 곱하기 전이에요."""
+    u = field.build(0, (code, 3*ranged(code), {}), 0, field.field('wuzhang'), UNITS, MOTIF, Random(0), (1, 1), None, 0)
+    return [round(u.max, 1), round(70+u.basic/1.9, 1), round(u.m['pw']*(.7+u.stat/190), 1)]
+
+
 def client_rules():
-    return dict(orders=ORDERS, chapters=[c['title'] for c in CHAPTERS], duelists=DUELISTS, raidStage=RAID_STAGE,
-                missions=MISSIONS, bonds=BONDS, foes=FOES, styles=STYLES, contests=CONTESTS, morale=MORALE)
-
-
-def score(g, weights):
-    return sum(g[stat]*w for stat,w in zip(STATS,weights))
-
-
-def opening_duel(units, captain, stage=0, defense=None):
-    style = STYLES[stage]
-    title, rounds = CONTESTS[style]
-    if captain not in (-1,0,1,2):
-        raise ValueError
-    if defense is not None:
-        rival = 3 + defense['team'].index(commander(defense))
-    else:
-        rival = 3 + DUELISTS[stage] if DUELISTS[stage] is not None else max((i for i in range(3,6) if units[i]), key=lambda i: units[i]['war'])
-    enemy = [score(units[rival], weights) for weights in rounds]
-
-    def rank(i):
-        margins = [score(units[i], w)-v for w,v in zip(rounds,enemy)]
-        return (sum((m>0)-(m<0) for m in margins), sum(margins))
-
-    pair = [max(range(3), key=rank) if captain == -1 else captain, rival]
-    points = [0,0]
-    exchanges = []
-    for i, weights in enumerate(rounds):
-        values = [score(units[pair[0]], weights), enemy[i]]
-        winner = None if values[0]==values[1] else int(values[1]>values[0])
-        if winner is not None:
-            points[winner] += 1
-        exchanges.append(dict(title=('기선','경합','결판')[i], values=values,
-                              winner=winner, points=points.copy()))
-        if 2 in points:
-            break
-    winner = None if points[0]==points[1] else int(points[1]>points[0])
-    return dict(pair=pair, exchanges=exchanges, winner=winner, points=points,
-                style=title, buff=MORALE if winner is not None else 0)
-
-
-def commander(plan):
-    return plan['captain'] or max(plan['team'], key=lambda k: OFFICERS[k]['war'])
-
-
-def corps_role(g, pos):
-    if pos >= 3 or g['skill'] == 'archery':
-        return '궁병'
-    return '방패병' if g['spec'] == 2 else '창병'
-
-
-def trained(g, ranks):
-    if not g:
-        return None
-    level = ranks.get(g['code'], 0)
-    tier = min(5, g['tier'] + level)
-    name = g['artName'] or (g['name'] + '의 결단' if tier >= 3 else '')
-    return dict(g, rank=level, hp=g['hp'] + level * 6, damage=g['damage'] + level * 2,
-                artName=name, tier=tier)
-
-
-def siege(attack, defense, style, *, tie_first=None, engine=7):
-    """Both players choose their own officers. The first four duel styles rotate daily."""
-    captain = attack['team'].index(commander(attack))
-    result = fight(style, attack['team'], attack['t'], attack['pos'], attack['aim'],
-                   captain, defense=defense, ranks=attack.get('ranks'), cast=attack.get('cast', 2),
-                   tie_first=tie_first, engine=engine, leader=attack.get("leader",-1), policy=attack.get("policy","now"),
-                   gear=attack.get('duelGear'),duel_seed=attack.get('duelSeed',0))
-    result.update(siege=True, title='영지전', objective='10합 안에 수비대 격파')
-    return result
-
-
-def fight(stage, squad, tactic, positions=DEFAULT, aims=(-1,-1,-1), captain=-1, *, advise=False, support=0, defense=None, ranks=None, cast=2, tie_first=None,
-          engine=7, scale=None, side=None, leader=-1, policy="now", skills="full",gear=None,duel_seed=0):
-    if len(positions)!=3 or len(set(positions))!=3 or any(p not in range(6) for p in positions):
-        raise ValueError
-    if len(aims)!=3 or any(a not in (-1,0,2) for a in aims):
-        raise ValueError
-    layout = list(positions)+list(defense['pos'] if defense else DEFAULT)
-    if not 0 <= stage < len(STAGES) or tactic not in range(3):
-        raise ValueError
-    if len(squad)!=3 or len(set(squad))!=3 or not all(k in OFFICERS for k in squad):
-        raise ValueError
-    name, enemy, rival = STAGES[stage]
-    if side:
-        name, enemy, rival = side['title'], side['enemy'], side['rival']
-    if defense:
-        rival = defense['t']
-        ids = squad + defense['team']
-    else:
-        tactic = tactic if rival >= 0 else -1
-        ids = squad + [stand_in(k) if k in squad and not side else k for k in enemy]
-    enemy_ranks = (defense or {}).get('ranks', {})
-    units = [trained(UNITS.get(k), (ranks or {}) if i < 3 else enemy_ranks)
-             for i, k in enumerate(ids)]
-    if side and side.get('intelligence'):
-        units[3]['intl'] = side['intelligence']
-    duel = opening_duel(units,captain,stage,defense)
-    if engine==9:
-        left,right=duel['pair']
-        mine=(gear or {}).get(ids[left])
-        theirs=(defense or {}).get('duelGear',{}).get(ids[right])
-        if not defense and not side:
-            theirs=duels.NAMES[stage%len(duels.NAMES)]
-        rounds=CONTESTS[STYLES[stage]][1]
-        ratings=[[score(units[k],w) for w in rounds] for k in (left,right)]
-        guard=0 if defense or side else duels.story_guard(stage)
-        duel=duels.mounted(duel,ratings,(mine,theirs),duel_seed,guard=guard)
-    if engine >= 8 and defense:
-        units = [siege_unit(g) for g in units]
-    roles = [corps_role(g, layout[i]) if g else None for i,g in enumerate(units)]
-    ranged = [role == '궁병' for role in roles]
-    hp = [(soldiers(g) if engine >= 8 else g['hp']) if g else 0 for g in units]
-    hp = [round(v) for v in hp]
-    if scale is None:
-        scale = EPISODES[stage].get('scale8', SCALES[stage]) if engine >= 8 else SCALES[stage]
-        if engine==9 and not side and not defense:
-            scale=v9_scales()[stage]
-    if side:
-        scale = side.get('enemy_scale', 100)
-        hp[:3] = [v*side.get('start_hp', 100)//100 for v in hp[:3]]
-    maximum = hp.copy()
-    if side and side.get('carry') is not None:
-        hp[:3] = [min(v, old) for v,old in zip(hp[:3],side['carry'])]
-    penalties = {}
-    if not defense:
-        hp[3:] = [v * scale // 100 for v in hp[3:]]
-    maximum[3:] = hp[3:]
-    frames = [dict(hp=hp, hits=[])]
-    mode, limit, objective = MISSIONS[stage]
-    if side:
-        mode, limit, objective = side['mission']
-    if defense:
-        mode, limit = 'siege', 10
-        # Apply the same initiative rule regardless of who opened the encounter.
-        speeds = [sum(g['lead'] + g['intl'] for g in side) for side in (units[:3], units[3:])]
-        if speeds[0] != speeds[1]:
-            first = int(speeds[1] > speeds[0])
-        elif tactic != rival:
-            first = int((rival+1)%3 == tactic)
-        else:
-            first = stage % 2 if tie_first is None else tie_first
-    system = None
-    if engine == 9:
-        system = Skills(units,layout,roles,duel,maximum,(leader,(defense or {}).get('leader',-1)),
-                        (policy,(defense or {}).get('policy','now')),limit,skills)
-        frames[0].update(system.snapshot())
-    for turn in range(1,limit+1):
-        hits = []
-        retaliated = set()
-        contacts = [0]*6
-        after = hp.copy()
-        if turn==1 and duel.get('shots'):
-            duels.volley(duel,after,hits)
-        # Siege sides exchange initiative each round. Hits are stored in impact order.
-        reverse = defense and (first + turn - 1) % 2
-        for i in ((3, 0, 4, 1, 5, 2) if reverse else (0, 3, 1, 4, 2, 5)):
-            if not any(after[:3]) or not any(after[3:]):
-                break
-            if not after[i]:
-                continue
-            g = units[i]
-            ours = i < 3
-            own, other = (tactic,rival) if ours else (rival,tactic)
-            # Prioritize the appropriate row, then the nearest column.
-            aim = aims[i] if ours else defense['aim'][i-3] if defense else -1
-            lane = aim if aim >= 0 else layout[i]%3
-            bypass = own==1 and turn in (2,4)
-            j = min((k for k in (range(3,6) if ours else range(3)) if after[k]),
-                    key=lambda k: ((layout[k]>=3)!=bypass, abs(layout[k]%3-lane), layout[k]%3))
-            if engine >= 8:
-                if system:
-                    j = system.target(i,j,after,turn)
-                skill = g['artName'] if not system and turn == (cast if ours else (defense or {}).get('cast', 2)) else ''
-                hit = strike(g, units[j], roles[i], roles[j], own, other, turn, layout[j]<3,
-                             after[i]/maximum[i], skill, support if j<3 and turn<=2 else 0,
-                             duel['winner']==i//3, not ours and mode=='boss' and
-                             sum(bool(x) for x in after[3:])==1, penalties.get((turn,i), 1))
-                contacts[j] += 1
-                if defense and turn == 1 and contacts[j] >= 2:
-                    # Converging on one target slows an opening charge.
-                    hit['damage'] = max(1, round(hit['damage']*.80))
-                    hit['factors']['밀집'] = .80
-                if not ours and mode == 'hold' and not side and stage >= 20:
-                    # Extra reserves alone cannot put pressure on a four-round defense.
-                    multiplier = (scale/100)**.5
-                    hit['damage'] = max(1, round(hit['damage']*multiplier))
-                    hit['factors']['공세'] = round(multiplier,3)
-                if system:
-                    if 'debuff' in hit and not system.active:
-                        system.weak[j]=min(hit['debuff'],system.weak[j])
-                    system.resolve(i,j,hit,after,hits,own,other,retaliated)
-                    continue
-                if 'debuff' in hit:
-                    penalties[turn+1,j] = min(hit['debuff'], penalties.get((turn+1,j), 1))
-                hits.append(dict(hit, src=i, dst=j))
-                after[j] = max(0, after[j]-hit['damage'])
-                if other == 2 and layout[j]<3 and after[j] and j not in retaliated:
-                    retaliated.add(j)
-                    amount = max(1, round(hit['damage']*units[j]['lead']/400))
-                    after[i] = max(0, after[i]-amount)
-                    hits.append(dict(src=j, dst=i, damage=amount, retaliation=True))
-                continue
-            base = g['damage']
-            counter = own>=0 and (own+1)%3 == other
-            power = base*115//100 if counter else base
-            delta = 0 if own<0 else MATCH if own==g['spec'] else MISMATCH
-            adjusted = (power*(100+delta)+50)//100
-            bonus = 10 if own==0 and turn==1 else 6 if own==1 and layout[j]>=3 else 0
-            block = 12 if other==2 and own!=1 and turn<=2 and layout[j]<3 else 0
-            # Spears gain momentum on contact, shields absorb, archers build up over time.
-            corps = (5 if roles[i]=='창병' and turn<=2 else 6 if roles[i]=='궁병' and turn>=3 else 0)
-            guard = 5 if roles[j]=='방패병' else 0
-            aid = support if j<3 and turn<=2 else 0
-            # Political skill sustains the supply line. Intelligence bypasses part of protection.
-            supply = units[j]['pol'] // 25
-            pierce = min(guard + block + supply, g['intl'] // 20)
-            cast_turn = cast if ours else (defense or {}).get('cast', 2)
-            skill = g['artName'] if turn == cast_turn else ''
-            skill_power = 0
-            if skill:
-                skill_power = 5 + max(g['war'], g['intl']) // 12 + g['tier']
-            unbuffed = max(1, adjusted+bonus+corps-guard-block-aid-supply+pierce+skill_power)
-            morale = (unbuffed*duel['buff']+50)//100 if duel['winner']==i//3 else 0
-            fury = (unbuffed+5)//10 if not ours and mode=='boss' and sum(bool(x) for x in after[3:])==1 else 0
-            damage = unbuffed+morale+fury
-            after[j] = max(0, after[j]-damage)
-            hits.append(dict(src=i,dst=j,base=base,counter=power-base,spec=adjusted-power,
-                             fury=fury,corps=corps,guard=guard,aid=aid, morale=morale,pct=delta,bonus=bonus,block=block,damage=damage))
-            hits[-1].update(supply=supply, pierce=pierce, war=g['war']//4, strategy=g['intl']//10)
-            if skill:
-                hits[-1].update(skill=skill, skillPower=skill_power, magic=g['intl']>g['war'])
-        if system:
-            system.turn,system.hp,system.hits=turn,after,hits
-            system.finish((mode=='head' and not after[3]) or (mode=='escort' and not after[duel['pair'][0]]))
-        hp = after
-        frames.append(dict(hp=hp,hits=hits))
-        if system:
-            frames[-1].update(system.snapshot())
-        if (not any(hp[:3]) or not any(hp[3:]) or (mode=='head' and hp[3]==0)
-                or (mode=='escort' and hp[duel['pair'][0]]==0)):
-            break
-    victory = any(hp[:3]) and (mode=='hold' or (mode=='head' and not hp[3]) or not any(hp[3:]))
-    if mode=='escort' and not hp[duel['pair'][0]]:
-        victory = False
-    if mode == 'duel':
-        victory = duel['winner'] == 0
-    result = dict(stage=stage,title=name,ids=ids,tactic=tactic,rival=rival,frames=frames,
-                win=victory,objective=objective,version=engine,layout=layout,aims=aims,
-                duel=duel,ranged=ranged,roles=roles,support=support)
-    if side:
-        result.update(side=side['id'], stage=side['id'])
-    if system:
-        result.update(leaders=system.leaders, policy=policy)
-    if engine >= 8 and not defense and not side and ORDERS[stage]:
-        result['ordersMet'] = permits(ORDERS[stage], tactic, rival, positions, aims, cast, engine)
-        result['win'] = victory and result['ordersMet']
-    if advise:
-        result['review'] = review(result, squad, positions, aims, captain, support, ranks, cast, engine, scale, leader, policy, skills,gear,duel_seed)
-    return result
-
-
-def review(a, squad, positions, aims, captain, support, ranks, cast, engine, scale, leader, policy, skills,gear,duel_seed):
-    """Only propose changes verified against this exact line-up and mission."""
-    frames = a['frames']
-    turn = next((i for i,f in enumerate(frames) if i and min(f['hp'][:3])==0), len(frames)-1)
-    if a['win']:
-        turn = next((i for i,f in enumerate(frames) if i and any(
-            x and not y for x,y in zip(frames[i-1]['hp'][3:], f['hp'][3:]))), turn)
-    hits = frames[turn]['hits']
-    targets = [h['dst'] for h in hits if (h['src']<3)==a['win']]
-    target = max(targets, key=targets.count) if targets else None
-    note = dict(turn=turn, focus=target, hits=targets.count(target))
-    if a['win']:
-        return note
-    t = max(0,a['tactic'])
-    variants = []
-    for i in range(3):
-        if i != t and a['rival'] >= 0:
-            variants.append(('t',i,i,positions,aims,captain))
-        if i != a['duel']['pair'][0]:
-            variants.append(('captain',squad[i],t,positions,aims,i))
-    for i in range(3):
-        for lane in (-1,0,2):
-            if lane != aims[i]:
-                change = list(aims)
-                change[i] = lane
-                variants.append(('aim',change,t,positions,change,captain))
-        for slot in range(6):
-            if slot not in positions:
-                change = list(positions)
-                change[i] = slot
-                variants.append(('pos',change,t,change,aims,captain))
-    for key,value,order,layout,lanes,chief in variants:
-        alt = fight(a['stage'], squad, order, layout, lanes, chief, support=support, ranks=ranks, cast=cast, engine=engine, scale=scale, leader=leader, policy=policy, skills=skills,gear=gear,duel_seed=duel_seed)
-        if alt['win']:
-            note.update(key=key, value=value)
-            break
-    return note
+    """화면에 넘기는 명부와 규칙"""
+    keep = ('code', 'name', 'hanja', 'group', 'tier', 'lead', 'war', 'intl', 'pol', 'female', 'note', 'artName', 'troop', 'rig',
+            'hidden', 'no', 'acquire', 'skill', 'spec')
+    slim = lambda units: {c: {k: g[k] for k in keep if g.get(k) is not None and g[k] is not False and g[k] != ''} for c, g in units.items()}
+    roster = slim(OFFICERS)
+    for c, g in roster.items():
+        g.update(mk=MOTIF[c], face=face(c), far=int(ranged(c)))
+        if c in PAS:
+            g['passive'] = [PAS[c]['name'], passive_text(c), PAS[c]['hanja']]
+    return dict(roster=roster, foes=slim(FOES), arts={mk: [*row, field.M[mk]['pw']] for mk, row in ART_TEXT.items()},
+                kinds={skill: [p['name'], passive_text(skill), p['hanja']] for skill, p in KIND.items()}, chapters=[c['title'] for c in CHAPTERS], raidStage=RAID_STAGE,
+                stages=[dict(title=title, mission=MISSIONS[n], style=STYLES[n], place=battlefield(n), **stage_side(n))
+                        for n, (title, *_) in enumerate(STAGES)],
+                styles=[name for name, _ in CONTESTS], weights=[weights(i) for i in range(4)], bonds=BONDS, places=PLACES,
+                tactics=TACTICS, types=TYPES)

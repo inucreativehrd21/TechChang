@@ -1,0 +1,28 @@
+{% extends shell %}{% load static %}
+{% block title %}테크창 삼국지{% endblock %}
+{% block extra_css %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'samguk/field/player.css' %}?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="{% static 'samguk/realm/realm.css' %}?v={{ STATIC_VERSION }}">
+<script type="importmap" nonce="{{ csp_nonce }}">{{ scripts|safe }}</script>
+{% endblock %}
+{% block content %}
+<div id="realm" class="rl">
+  {% csrf_token %}
+  <canvas class="rl-land" aria-label="내 영지. 건물 목록은 짓기 창의 내 건물에서 볼 수 있어요."></canvas>
+  <div class="rl-hud"><div class="rl-plate"></div><div class="pills"></div></div>
+  <div class="rl-tip"></div>
+  <div class="rl-quick"></div>
+  <div class="rl-tools"></div>
+  <div class="rl-act" hidden></div>
+  <section class="rl-panel" hidden><header></header><div class="rl-body"></div></section>
+  <nav class="rl-nav" aria-label="삼국지 메뉴"></nav>
+  <section class="rl-battle" aria-label="전투" hidden></section>
+  <div class="rl-wait"><noscript>자바스크립트를 켜면 게임을 할 수 있어요.</noscript></div>
+  <dialog id="rl-pop" class="rl-pop"></dialog>
+  <div id="rl-toast" role="status" popover="manual"></div>
+  {{ data|json_script:"rl-data" }}
+</div>
+{% endblock %}
+{% block script %}{{ block.super }}
+<script type="module" src="{% static 'samguk/realm/main.js' %}?v={{ STATIC_VERSION }}"></script>
+{% endblock %}

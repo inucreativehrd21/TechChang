@@ -1,6 +1,6 @@
 from unittest import TestCase
-from .samguk_story import CHAPTERS, DIRECTORY, EPISODES, RULES
-from .samguk_campaign_battle import OFFICERS, STAGES, UNITS
+from .samguk_story import BANDITS, CHAPTERS, DIRECTORY, EPISODES, MAPS, RULES, battlefield
+from .samguk_campaign_battle import FOES, OFFICERS, PLACES, STAGES
 
 
 class StoryTests(TestCase):
@@ -20,7 +20,6 @@ class StoryTests(TestCase):
                     self.assertIn(e['mission'],RULES)
                     self.assertIn(e['style'],range(4))
                     self.assertIn(e['rival'],range(-1,3))
-                    self.assertGreater(e['scale8'],0)
                     self.assertEqual(len(e['enemy']),3)
                     if 'duelist' in e:
                         self.assertIn(e['duelist'],range(3))
@@ -46,7 +45,10 @@ class StoryTests(TestCase):
                             self.assertIn(len(line),(2,3))
                             if len(line)==3:
                                 self.assertIn(line[2],('회상','서신'))
-    def test_all_art(self):
-        for g in UNITS.values():
-            for size in ('','160'):
-                self.assertTrue((DIRECTORY.parents[1]/'officer'/size/(g['art']+'.webp')).is_file(),g['code'])
+
+    def test_battlefields_and_bandits(self):
+        self.assertEqual(len(MAPS), len(CHAPTERS))
+        self.assertEqual({place for row in MAPS for place in row.split()}, set(PLACES))
+        self.assertEqual([battlefield(n) for n in (9, 119, 159)], ['wuzhang', 'hulao', 'fancheng'])
+        self.assertEqual(sum(code.startswith('npc_bandit') for code in FOES), len(BANDITS))
+        self.assertTrue(all(foe['rig'] in OFFICERS for foe in FOES.values()))

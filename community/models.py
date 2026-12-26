@@ -1539,6 +1539,20 @@ class SamgukFort(models.Model):
     last_defense = models.DateTimeField(null=True)
     pending = models.BooleanField(default=False)
     honor = models.JSONField(default=dict)
+    muted = models.DateTimeField(null=True)                               # 이때까지 채팅과 방명록을 쓸 수 없어요
+
+
+class SamgukChat(models.Model):
+    """천하도 통합 채팅. 7일 뒤 지우고, 신고된 글만 90일 남겨요(samguk_plaza.purge)."""
+    fort = models.ForeignKey(SamgukFort, on_delete=models.CASCADE, related_name='chats')
+    text = models.CharField(max_length=100)
+    created = models.DateTimeField(db_index=True)
+    reporters = models.JSONField(default=list, blank=True)                # 신고한 성 번호
+    hidden = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = '테크창 삼국지 채팅'
+        verbose_name_plural = '테크창 삼국지 채팅'
 
 
 class SamgukSiege(models.Model):

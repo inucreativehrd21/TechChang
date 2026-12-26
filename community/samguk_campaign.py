@@ -1,52 +1,36 @@
-"""Account-bound campaign. Clients submit choices, never balances or combat results."""
-import math
+"""계정 전역. 화면은 고른 것만 보내고, 재화와 전투 결과는 모두 여기서 정해요.
+
+execute() 가 한 요청을 캠페인 행 잠금 안에서 처리해요. 상태는 SamgukCampaign.state 하나이고, 옛 저장은 samguk_convert 가 옮겨요.
+전투 기록(rec)은 상태에 두지 않고 처리 기록(SamgukCampaignEntry.result.replay)에 눌러 담아요. 최근 스무 판과 장 마지막 전투만 남겨요.
+"""
 import secrets
-from django.conf import settings
-from collections import Counter
 from datetime import timedelta
+from random import Random
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Sum, IntegerField
+from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
 from django.utils import timezone
 
 from common.game_controls import enabled
 from common.models import SiteFeedback
-from . import samguk, samguk_quests as quests
-from .models import SamgukActivity, SamgukCampaign, SamgukCampaignEntry, SamgukCodex, SamgukFriend
-from .samguk_campaign_battle import BONDS, OFFICERS, START, STAGES, fight as simulate
-from .samguk_story import RAID_STAGE, MISSIONS, LAST, EPISODES
-from .samguk_strategy import ORDERS, permits, preset
-from . import samguk_duel as duels, samguk_rally as rally
+from . import (samguk, samguk_campaign_battle as battle, samguk_convert as convert, samguk_duel as duels, samguk_estate as estate,
+               samguk_growth as growth, samguk_missions as missions, samguk_quests as quests, samguk_rally as rally)
+from .models import SamgukCampaign, SamgukCampaignEntry, SamgukCodex, SamgukFriend
+from .samguk_campaign_battle import BONDS, OFFICERS, POOL, START
+from .samguk_story import EPISODES, LAST, MISSIONS, RAID_STAGE
 
 REWARDS = (20, 100)
+CAMPS_A_DAY = 3
+LOGS = 20
+# 장수마다 얻는 경험치
+EXP_CAMP, EXP_JOIN = 150, 150
 
 
 def reward_for(n):
     return REWARDS[n == 0 or MISSIONS[n] == LAST]
-
-
-def engine():
-    if getattr(settings, 'SAMGUK_SKILLS_V9', False):
-        return 9
-    return 8 if enabled('SAMGUK_BATTLE_V8') else 7
-
-
-def support_power(guest):
-    if not guest:
-        return 0
-    lead = OFFICERS[guest]['lead']
-    return 3 + (lead/20 if engine()>=8 else lead//20)
-
-
-def fight(*args, **kwargs):
-    return simulate(*args, engine=engine(), **kwargs)
-
-
-KINDS = ('창병', '방패병', '궁병')
-CREDITS = (('checkin', 1, 60), ('column', 1, 40), ('column', 2, 40), ('comment', 1, 20))
-POOL = {t: [k for k, g in OFFICERS.items() if not g.get('hidden') and g['tier'] == t] for t in range(1, 5)}
 
 
 class Conflict(Exception):
@@ -57,9 +41,20 @@ def world_enabled():
     return enabled('SAMGUK_WORLD_ENABLED') and enabled('SAMGUK_CAMPAIGN_ENABLED') and samguk.public()
 
 
-def require(ok):
+def require(ok, message='선택한 항목이나 보유 수량을 확인해 주세요.'):
     if not ok:
-        raise samguk.GameError('선택한 항목이나 보유 수량을 확인해 주세요.')
+        raise samguk.GameError(message)
+
+
+def whole(value, high, low=0):
+    """화면이 보낸 정수. 참·거짓은 정수로 치지 않아요."""
+    require(type(value) is int and low <= value < high)
+    return value
+
+
+def owned(s, code):
+    require(isinstance(code, str) and code in s['owned'], '보유한 장수를 골라 주세요.')
+    return code
 
 
 def fresh(user, now):
@@ -71,62 +66,88 @@ def fresh(user, now):
             seen.append(code)
             if date or count:
                 roster[code] = max(1, count)
-    return dict(team=START.copy(), owned=list(roster), seen=seen, recruits=roster, scenes=[],
-                level=0, stage=0, pos=[0, 2, 4], aim=[-1]*3, t=2, captain=None,
-                points=0, logs=[], first=True, count=0, target='guanyu', stamps=0, history=[], boss=None,
-                scrolls=0, heroes=0, welcome=dict(claimed=0, last=None),
-                estate=dict(level=[1]*5, stock=[36, 36, 36, 30], clock=[now]*4, grain=120, plots=list(range(5))))
+    return dict(v=convert.VERSION, team=START.copy(), types=[battle.natural(c) for c in START], men=[1500]*3, t=2, captain=None,
+                presets={}, owned=list(roster), seen=seen, recruits=roster, cards={}, stars={}, exp={}, limits={}, scenes=[],
+                level=0, stage=0, points=0, logs=[], first=True, count=0, target='guanyu', stamps=0, history=[],
+                scrolls=0, heroes=0, welcome=dict(claimed=0, last=None), estate=estate.fresh(now))
 
 
-def period(e, i):
-    rates = (4000,3000,2000,1750,1500,1250) if i == 3 else (5000,4000,3000,2700,2400,2100)
-    bonus = e.get('bonus', (0,0))[0 if i==3 else 1]
-    return rates[e['level'][i]-1]*(100-bonus)//100
-
-
-def grow(e, now):
-    for i in range(4):
-        cap = ((120,180,900,3000,7500,16000)[e['level'][3]-1] if i == 3 else
-               36 + 12*e['level'][4] + 12*(e['level'][i]-1))
-        step = period(e, i)
-        if i < 3 and e.get('returning'):
-            back = min(cap-e['stock'][i], e['returning'][i])
-            e['returning'][i] -= back
-            e['stock'][i] += back
-        made = max(0, (now-e['clock'][i])//step)
-        e['stock'][i] = min(cap, e['stock'][i]+made)
-        e['clock'][i] = max(e['clock'][i], now) if e['stock'][i] == cap else e['clock'][i]+made*step
-
-
+# ── 편성 ──
 def remember_plan(s, plan):
-    require(isinstance(plan, dict) and set(plan) == {'team','stage','t','pos','aim','captain','target','plots'})
-    team = plan['team']
-    require(isinstance(team, list) and len(team) == 3 and all(k in s['owned'] for k in team)
-            and len(set(team)) == 3 and (plan['captain'] is None or plan['captain'] in team))
-    for field, choices in [('stage', range(min(enabled('SAMGUK_CHAPTER_LIMIT'),s['level']//10+1)*10)), ('t', range(3))]:
-        require(type(plan[field]) is int and plan[field] in choices)
-    for field, choices, length in [('aim', (-1,0,2), 3), ('pos', range(6), 3), ('plots', range(5), 5)]:
-        values = plan[field]
-        require(isinstance(values, list) and len(values) == length and
-                all(type(v) is int and v in choices for v in values))
-        require(field == 'aim' or len(set(values)) == length)
-    require(plan['plots'][4] == 4 and plan['target'] in POOL[4])
-    s['estate']['plots'] = plan['plots']
-    s.update({k: v for k, v in plan.items() if k != 'plots'})
+    """화면의 편성을 확인하고 저장해요. 병사는 백 명 단위이고 한 장수가 6분의 1에서 절반까지 맡아요."""
+    require(isinstance(plan, dict) and set(plan) <= {'team', 'types', 'men', 't', 'captain', 'stage', 'target'})
+    s.update(check_plan(s, {**{k: s[k] for k in ('team', 'types', 'men', 't', 'captain')}, **plan}))
+    if 'stage' in plan:
+        s['stage'] = whole(plan['stage'], min(enabled('SAMGUK_CHAPTER_LIMIT'), s['level']//10+1)*10)
+    if 'target' in plan:
+        require(plan['target'] in POOL[4])
+        s['target'] = plan['target']
 
 
-def breakthrough(s, code):
-    require(isinstance(code, str) and code in s['owned'])
-    ranks = s.setdefault('ranks', {})
-    level = ranks.get(code, 0)
-    base = OFFICERS[code]['tier']
-    cost = base + level
-    spent = level * (2 * base + level - 1) // 2
-    require(cost <= 5 and s['recruits'].get(code, 1) - 1 >= spent + cost)
-    ranks[code] = level + 1
-    return dict(code=code, level=level+1, spent=cost)
+def check_plan(s, plan):
+    require(isinstance(plan, dict) and {'team', 'types', 'men', 't', 'captain'} <= set(plan))
+    team, types, men = plan['team'], plan['types'], plan['men']
+    require(isinstance(team, list) and len(team) == 3 and all(isinstance(c, str) and c in s['owned'] for c in team)
+            and len(set(team)) == 3, '서로 다른 보유 장수 셋을 골라 주세요.')
+    require(isinstance(types, list) and len(types) == 3 and all(type(t) is int and t in range(3) for t in types))
+    require(isinstance(men, list) and len(men) == 3 and all(type(m) is int and 100 <= m <= 99_900 and m % 100 == 0 for m in men))
+    total = sum(men)
+    require(all(total <= 6*m+500 and 2*m <= total+100 for m in men), '한 장수는 출전 병력의 6분의 1에서 절반까지 맡을 수 있어요.')
+    require(plan['captain'] is None or plan['captain'] in team)
+    return dict(team=team, types=types, men=men, t=whole(plan['t'], 3), captain=plan['captain'])
 
 
+def grow_of(s, team):
+    """장수마다 [성급, 레벨, 돌파, 일기토 기술]"""
+    rows = []
+    for c in team:
+        star = growth.star_of(OFFICERS[c], s, c)
+        rows.append([star, growth.progress(star, s['exp'].get(c, 0))[0], s['limits'].get(c, 0), s.get('duelGear', {}).get(c)])
+    return rows
+
+
+def my_side(s, plan=None):
+    p = plan or s
+    return dict(team=p['team'], types=p['types'], men=p['men'], t=p['t'], captain=p['team'].index(p['captain']) if p['captain'] else None,
+                grow=grow_of(s, p['team']), camps=[estate.level(s['estate'], k) for k in estate.CAMPS])
+
+
+def check_men(s, practice):
+    total, e = sum(s['men']), s['estate']
+    require(total <= estate.send_cap(e), f'한 판에 {estate.send_cap(e):,}명까지 데려갈 수 있어요.')
+    require(practice or total <= e['army']['n'], '병사가 모자라요. 징병하거나 데려갈 인원을 줄여 주세요.')
+
+
+def learn(s, gains, cap=False):
+    """경험치를 더해요. cap 이면 승급에 필요한 만큼까지만 쌓여요(훈련장)."""
+    for code, amount in gains.items():
+        star = growth.star_of(OFFICERS[code], s, code)
+        if star < growth.STAR_MAX:
+            have = s['exp'].get(code, 0)
+            s['exp'][code] = round(max(have, min(growth.NEED[star], have+amount)) if cap else have+amount, 2)
+
+
+def promote(s, code):
+    star = growth.star_of(OFFICERS[owned(s, code)], s, code)
+    require(star < growth.STAR_MAX and s['exp'].get(code, 0) >= growth.NEED[star], '경험치를 다 채우면 승급할 수 있어요.')
+    s['exp'][code] = round(s['exp'][code]-growth.NEED[star], 2)
+    s['stars'][code] = star+1
+    if star+1 == growth.STAR_MAX:
+        s['exp'].pop(code)
+        s['estate']['yard'] = [None if seat and seat['c'] == code else seat for seat in s['estate']['yard']]
+    return dict(code=code, star=star+1)
+
+
+def limit_break(s, code):
+    step = s['limits'].get(owned(s, code), 0)+1
+    require(step <= growth.LIMIT_MAX, '이미 마지막 돌파까지 마쳤어요.')
+    require(s['cards'].get(code, 0) >= step, f'{step}돌파에는 같은 장수 카드 {step}장이 필요해요.')
+    s['cards'][code] -= step
+    s['limits'][code] = step
+    return dict(code=code, limit=step, spent=step)
+
+
+# ── 객잔 ──
 def hero_pick(s):
     """영웅패: 보유하지 않은 3·4성 중 한 명. 객잔 확률 3성 12 : 4성 3 을 그대로 80 : 20 으로 나눠요."""
     first = 4 if secrets.randbelow(5) == 0 else 3
@@ -172,6 +193,7 @@ def recruit(s, code):
     dup = code in s['owned']
     if dup:
         s['stamps'] += 1
+        s['cards'][code] = s['cards'].get(code, 0)+1
     else:
         s['owned'].append(code)
     s['recruits'][code] = s['recruits'].get(code, int(dup))+1
@@ -229,19 +251,25 @@ def friends(user):
 
 
 def visits(user):
-    cities = []
-    public = friends(user).values_list('user_id','user__profile__nickname','user__username',
-                                        'state__envoy','state__estate__level','state__estate__plots')
-    for uid, nickname, username, envoy, level, plots in public:
-        if envoy in OFFICERS:
-            cities.append(dict(id=uid, name=nickname or username, envoy=envoy,
-                               estate=dict(level=level, plots=plots)))
-    return cities
+    """지원군을 보내 줄 수 있는 친구의 성과 대표 장수"""
+    from .samguk_world import identity
+    rows = friends(user).filter(fort__isnull=False).select_related('fort').annotate(envoy=KeyTextTransform('envoy', 'state')).defer('state')
+    return [dict(id=row.fort.pk, name=identity(row.fort), envoy=row.envoy) for row in rows if row.envoy in OFFICERS]
 
 
-def available_guest(s, user):
-    if s['stage'] <= s['level'] and s.get('guest') and s.get('aided') != s['day']:
-        return next((c['envoy'] for c in visits(user) if c['id']==s['guest']), None)
+def helper(s, user):
+    """불러 둔 지원군(장수 코드). 하루 한 번만 오고, 그사이 친구가 아니게 됐으면 오지 않아요."""
+    if s.get('guest') and s.get('aided') != s['day']:
+        code = next((c['envoy'] for c in visits(user) if c['id'] == s['guest']), None)
+        s['guest'] = None
+        if code:
+            s['aided'] = s['day']
+        return code
+
+
+def aid_of(code):
+    """지원군의 크기: 데려간 병사의 몇 %가 더 따라오는지"""
+    return round(3+OFFICERS[code]['lead']/20, 1) if code else 0
 
 
 CARD_STAGES = (3, 6, 10, 15, 20, 30, 50, 100, 150, 200)
@@ -271,171 +299,89 @@ def feedback(s, user, value):
 
 
 def card_reward(s, code):
-    require(isinstance(code, str) and code in s['owned'] and OFFICERS[code]['tier'] <= 2)
-    require(OFFICERS[code]['tier'] + s.get('ranks', {}).get(code, 0) <= 5)
+    require(OFFICERS[owned(s, code)]['tier'] <= 2 and s['limits'].get(code, 0) < growth.LIMIT_MAX)
     claimed = s.get('cardClaims', 0)
     require(claimed < len(CARD_STAGES) and s['level'] >= CARD_STAGES[claimed])
     s['cardClaims'] = claimed + 1
     s['recruits'][code] = s['recruits'].get(code, 1) + 1
+    s['cards'][code] = s['cards'].get(code, 0) + 1
     return dict(code=code, milestone=CARD_STAGES[claimed])
 
 
-def recommend(s, user, raid):
-    """Bounded search using the same battle rules and stock as deployment."""
-    used = s.get('recommendations', 0)
-    stage = RAID_STAGE if raid else s['stage']
-    guest = None if raid else available_guest(s, user)
-    support = support_power(guest)
-    ranks = s.get('ranks', {})
-    key = 'raid' if raid else str(stage)
-    cache = s.setdefault('suggestions', {})
-    fields = ('team', 'pos', 'aim', 't', 'captain', 'cast')
-    if engine()==9:
-        s.setdefault('leader',-1)
-        s.setdefault('policy','now')
-        fields += ('leader','policy')
-    s.setdefault('cast', 2)
-    before = {k: s[k] for k in fields}
-    # Only deployable squad counts matter, not individual replacement soldiers.
-    stock = [] if raid or stage > s['level'] else [min(3, x//12) for x in s['estate']['stock'][:3]]
-    context = [engine(), len(s['owned']), sum(ranks.values()), s.get('cast', 2), support, stock]
-    last = cache.get(key)
-    if last and last['context'] == context and before in (last['before'], last['choice']):
-        s.update(last['choice'])
-        return dict(changed=before != last['choice'], remaining=3-used, free=True)
-    if used >= 3:
-        return dict(reason='오늘 추천을 모두 사용했어요.')
-    def strength(k):
-        g = OFFICERS[k]
-        if context[0] >= 8:
-            return 2*g['lead']+g['war']+g['intl']+.5*g['pol']+6*g['tier']+10*ranks.get(k,0)
-        return g['hp'] + 6*g['damage'] + g['pol']//3 + 18*ranks.get(k, 0)
-
-    pool = sorted(s['owned'], key=strength, reverse=True)
-    teams = [s['team'], pool[:3]]
-    for k in [k for k in pool if k not in s['team']][:3]:
-        for i in range(3):
-            teams.append(s['team'][:i]+[k]+s['team'][i+1:])
-    best = choice = None
-    routes = ORDERS[stage] if context[0] >= 8 and not raid else ()
-    rival = STAGES[stage][2]
-    plans = [preset(route) for route in routes]
-    seed=secrets.randbits(48) if s.get('duelGear') else 0
-
-    def evaluate(team, pos, aim, tactic, captain, cast=None, leader=-1, policy='now'):
-        nonlocal best, choice
-        if not permits(routes, tactic, rival, pos, aim, cast or s['cast'],context[0]):
-            return
-        battle = simulate(stage, team, tactic, pos, aim, captain, support=support, engine=context[0],
-                          ranks=ranks, cast=cast or s['cast'],leader=leader,policy=policy,
-                          gear=s.get('duelGear'),duel_seed=seed)
-        roles = battle['roles'][:3]
-        if not raid and stage <= s['level'] and any(
-                s['estate']['stock'][i] < 12*roles.count(kind) for i, kind in enumerate(KINDS)):
-            return
-        frames = battle['frames']
-        first, last = frames[0]['hp'], frames[-1]['hp']
-        damage = sum(first[3:])-sum(last[3:])
-        losses = sum(12-math.ceil(12*last[i]/first[i]) for i in range(3))
-        score = (damage if raid else battle['win'], damage, -losses, sum(last[:3]), -len(frames))
-        if best is None or score > best:
-            best = score
-            choice = dict(team=team, pos=pos, aim=aim, t=tactic, cast=cast or s['cast'],
-                          captain=team[captain] if captain >= 0 else None)
-            if context[0]==9:
-                choice.update(leader=leader,policy=policy,cast=s['cast'])
-
-    evaluate(s['team'], s['pos'], s['aim'], s['t'], s['team'].index(s['captain']) if s['captain'] else -1,
-             leader=s.get('leader',-1),policy=s.get('policy','now'))
-    for team in dict.fromkeys(tuple(t) for t in teams):
-        for pos, aim, cast in plans:
-            for tactic in range(3):
-                evaluate(list(team), pos, aim, tactic, -1, cast)
-        for pos in ([0,2,4], [4,0,2], [2,4,0], [1,3,5], [3,1,5], [3,5,1], [0,1,2], [3,4,5]):
-            for tactic in range(3):
-                evaluate(list(team), pos, [-1]*3, tactic, -1)
-    if choice is None:
-        return dict(reason='출전할 병력이 부족해요. 충원 후 다시 시도해 주세요.')
-    for captain in range(3):
-        for lane in (-1, 0, 2):
-            evaluate(choice['team'], choice['pos'], [lane]*3, choice['t'], captain, choice['cast'])
-    if context[0]==9:
-        candidate=choice
-        for leader in range(3):
-            for policy in ('now','wait'):
-                evaluate(candidate['team'],candidate['pos'],candidate['aim'],candidate['t'],-1,
-                         leader=leader,policy=policy)
-    if context[0] >= 8 and not raid and not best[0]:
-        # Concentrate fire and rotate the formation if the regular search found no win.
-        from itertools import permutations
-        for team in permutations(pool[:5],3):
-            for pos, aim, cast in plans:
-                for lanes in (aim, [0]*3, [2]*3, [0,2,0]):
-                    evaluate(list(team),pos,lanes,(rival+2)%3,-1,cast)
-            for pos in ([0,2,4], [3,4,5], [1,3,5], [0,1,2], [0,1,3], [0,1,5]):
-                for lane in (0,2,-1):
-                    evaluate(list(team),pos,[lane]*3,(STAGES[stage][2]+2)%3,-1,1)
-                if pos[1]==1:
-                    evaluate(list(team),pos,[2]*3,(STAGES[stage][2]+2)%3,-1,2)
-            if best[0]:
-                break
-    changed = before != choice
-    charge = changed and not (last and choice == last['choice'])
-    cache[key] = dict(context=context, before=before, choice=choice)
-    s.update(choice, recommendations=used+int(charge))
-    return dict(changed=changed, remaining=3-s['recommendations'], free=not charge)
+# ── 전투 ──
+def settle_battle(s, a, *, free=False, exp=0, loot=0, sent=None):
+    """전투 뒤처리: 쓰러진 병사, 경험치, 군량. 결과를 a['report'] 에 적어요."""
+    lost, back = estate.spend(s['estate'], sent or sum(s['men']), sum(a['left'][:3]), a['win'], free)
+    learn(s, dict.fromkeys(a['ids'][:3], exp))
+    grain = estate.gain(s['estate'], estate.loot(s['estate'], loot)) if loot else 0
+    a['report'] = dict(practice=False, lost=lost, back=back, exp=exp, grain=grain)
 
 
-def deploy(s, user):
+def deploy(s, user, practice):
     n = s['stage']
-    if engine() >= 8:
-        require(permits(ORDERS[n], s['t'], STAGES[n][2], s['pos'], s['aim'], s.get('cast', 2),engine()))
-    practice = n > s['level']
-    captain = s['team'].index(s['captain']) if s['captain'] else -1
-    guest = available_guest(s, user)
-    if not practice and s.get('guest') and s.get('aided') != s['day']:
-        s['guest'] = None
-        if guest:
-            s['aided'] = s['day']
-    power = support_power(guest)
-    a = fight(n, s['team'], s['t'], s['pos'], s['aim'], captain, advise=True, support=power,
-              gear=s.get('duelGear'),duel_seed=secrets.randbits(48),
-              ranks=s.get('ranks'), cast=s.get('cast', 2),leader=s.get('leader',-1),policy=s.get('policy','now'))
-    a['guest'] = guest
-    stock = s['estate']['stock']
-    lost = [0]*3
-    for i, kind in enumerate(a['roles'][:3]):
-        j = KINDS.index(kind)
-        require(practice or stock[j] >= a['roles'][:3].count(kind)*12)
-        lost[j] += 12-math.ceil(12*a['frames'][-1]['hp'][i]/a['frames'][0]['hp'][i])
-    support = n < 4 and n == s['level'] and a['win']
-    if not practice and not support:
-        for j, amount in enumerate(lost):
-            stock[j] -= amount
-    a['report'] = dict(practice=practice, lost=lost, support=support)
+    practice = practice or n > s['level']
+    check_men(s, practice)
+    first = not practice and n == s['level']
+    guest = helper(s, user) if first else None                  # 지원군은 아직 이기지 못한 전투에만 와요
+    me, seed = my_side(s), secrets.randbits(48)
+    a = battle.stage_war(n, me, seed=seed, aid=aid_of(guest))
+    a.update(stage=n, guest=guest)
     reward = 0
-    if a['win'] and n == s['level']:
-        reward = reward_for(n)
-        s['points'] += reward
-        s['level'] += 1
-        if MISSIONS[n] == LAST and n//10 == 0:
-            s['boss'] = a
-        if MISSIONS[n] == LAST and n//10 == 1:
-            s['finale'] = a
+    if practice:
+        a['report'] = dict(practice=True, lost=0, back=0, exp=0, grain=0)
+    else:
+        win, chapter = a['win'], n//10+1
+        settle_battle(s, a, free=n < 4 and first and win, loot=4 if first and win else 0,
+                      exp=(100+20*chapter if first else 30+3*chapter) if win else 30)
+        missions.count(s, 'fight')
+        if first and win:
+            reward = reward_for(n)
+            s['points'] += reward
+            s['level'] += 1
+    if not a['win']:
+        a['advice'] = battle.advice(lambda side, k: battle.stage_war(n, side, seed=seed+k, aid=aid_of(guest), log=False),
+                                    me, battle.stage_side(n, me['team']), a, seed)
     for k in a['ids']:
         if k in OFFICERS and k not in s['seen']:
             s['seen'].append(k)
     for part in (3, 4 if a['win'] else 5):
-        for line in EPISODES[n][('before','win','loss')[part-3]]:
+        for line in EPISODES[n][('before', 'win', 'loss')[part-3]]:
             if line[0] not in s['seen']:
                 s['seen'].append(line[0])
         key = f'{n}-{part}'
         if key not in s['scenes']:
             s['scenes'].append(key)
-    s['logs'] = [a, *s['logs'][:19]]
-    if not practice:
-        quests.advance(s, a)
-    return dict(stage=n, reward=reward, win=a['win'], practice=practice)
+    return dict(stage=n, reward=reward, win=a['win'], practice=practice, battle=a)
+
+
+def camp_side(s, run):
+    """산채의 도적 셋. 날마다, 판마다 편성이 바뀌고 병사는 내 본채 단계에 맞춰요."""
+    rng = Random(f'{s["day"]}:{run}')
+    team = rng.sample([c for c in battle.FOES if c.startswith('npc_bandit')], 3)
+    hall = estate.level(s['estate'], 'hall')
+    return dict(team=team, types=[rng.randrange(3) for _ in team], t=rng.randrange(3), captain=0,
+                men=battle.spread(estate.send_cap(s['estate'])*(1.3+.05*hall), [1]*3))
+
+
+def camp(s):
+    run = s['daily'].get('camp', 0)
+    require(run < CAMPS_A_DAY, '오늘은 산채를 세 번 모두 쳤어요. 오전 6시에 다시 나타나요.')
+    check_men(s, False)
+    foe = camp_side(s, run)
+    a = battle.war(my_side(s), foe, seed=secrets.randbits(48), place='dingjun' if run else 'yiling', title='산채 토벌', style=run % 4)
+    settle_battle(s, a, exp=EXP_CAMP if a['win'] else EXP_CAMP//3, loot=3 if a['win'] else 0)
+    missions.count(s, 'camp')
+    missions.count(s, 'fight')
+    return dict(win=a['win'], battle=a)
+
+
+def chase(s, foe, title, place, style):
+    """토벌과 관문: 병사를 쓰지 않고, 적 병사를 얼마나 쓰러뜨렸는지로 0~500점을 매겨요."""
+    a = battle.war(my_side(s), foe, seed=secrets.randbits(48), place=place, title=title, style=style)
+    learn(s, dict.fromkeys(a['ids'][:3], EXP_JOIN))
+    score = round(500*(1-sum(a['left'][3:])/sum(a['men'][3:])))
+    a.update(score=score, report=dict(practice=True, lost=0, back=0, exp=EXP_JOIN, grain=0))
+    return a
 
 
 def season_status(s):
@@ -444,22 +390,17 @@ def season_status(s):
         return 0
     rows = SamgukCampaignEntry.objects.filter(action='raid', result__season=s['season'],
                                               result__army=army)
-    return rows.aggregate(total=Sum(Cast('result__damage',IntegerField())))['total'] or 0
+    return rows.aggregate(total=Sum(Cast('result__damage', IntegerField())))['total'] or 0
 
 
 def raid(s):
-    require(s.get('army') is not None and s.get('raidDay')!=s['day'])
-    captain = s['team'].index(s['captain']) if s['captain'] else -1
-    battle = fight(RAID_STAGE,s['team'],s['t'],s['pos'],s['aim'],captain,
-                   gear=s.get('duelGear'),duel_seed=secrets.randbits(48),
-                   ranks=s.get('ranks'), cast=s.get('cast', 2),leader=s.get('leader',-1),policy=s.get('policy','now'))
-    first,last = battle['frames'][0],battle['frames'][-1]
-    damage = sum(first['hp'][3:])-sum(last['hp'][3:])
+    require(s.get('army') is not None and s.get('raidDay') != s['day'])
+    foe = battle.stage_side(RAID_STAGE, s['team'])
+    foe['men'] = battle.spread(2*estate.send_cap(s['estate']), foe['men'])
+    a = chase(s, foe, '장안 토벌', battle.battlefield(RAID_STAGE), 3)
     s['raidDay'] = s['day']
-    s['contribution'] += damage
-    battle['raid'] = damage
-    s['logs'] = [battle,*s['logs'][:19]]
-    return dict(army=s['army'],season=s['season'],damage=damage)
+    s['contribution'] += a['score']
+    return dict(army=s['army'], season=s['season'], damage=a['score'], battle=a)
 
 
 def recent_recruits(row):
@@ -477,50 +418,86 @@ def recent_recruits(row):
     return items
 
 
-def command(s, op, value, ready, now, user):
-    if op == 'savePreset':
-        require(type(value) is int and value in range(3))
-        # remember_plan has validated the current team and every slot.
-        s.setdefault('presets', {})[str(value)] = {
-            key: s[key] for key in ('team', 'pos', 'aim', 'captain')
-        }
-        return dict(tactic=value)
+# ── 명령 ──
+def pair(value):
+    require(isinstance(value, list) and len(value) == 2)
+    return value
+
+
+def on_estate(s, op, value, now):
     e = s['estate']
-    if op in ('duelRoll','duelEquip'):
-        require(engine()==9)
-        return duels.train(s,op,value)
-    if op in ('legend','side','rumor'):
-        return quests.action(s, op, value, engine())
+    if op == 'build':
+        require(isinstance(value, list) and len(value) == 3 and isinstance(value[0], str))
+        return estate.build(e, *value, now)
+    if op == 'raise':
+        return estate.upgrade(e, value, now)
+    if op == 'wall':
+        return estate.wall(e, value)
+    if op == 'move':
+        require(isinstance(value, list) and len(value) == 3)
+        return estate.move(e, *value)
+    if op == 'remove':
+        return estate.remove(e, value)
+    if op == 'collect':
+        missions.count(s, 'collect')
+        return estate.collect(e, value)
+    if op == 'levy':
+        return estate.levy(e, value)
+    if op == 'train':
+        slot, code = pair(value)
+        if code is not None:
+            require(growth.star_of(OFFICERS[owned(s, code)], s, code) < growth.STAR_MAX, '5성 장수는 더 배울 것이 없어요.')
+            missions.count(s, 'train')
+        return estate.seat(e, slot, code, now)
+    # appoint: 농관과 병관
+    farm, camp_ = pair(value)
+    for code in (farm, camp_):
+        require(code is None or owned(s, code))
+    require(not farm or farm != camp_, '한 장수는 한 자리만 맡을 수 있어요.')
+    e['gov'] = [farm, camp_]
+    e['bonus'] = [OFFICERS[c]['pol']//5 if c else 0 for c in e['gov']]
+    return dict(governors=value)
+
+
+ESTATE = {'build', 'raise', 'wall', 'move', 'remove', 'collect', 'levy', 'train', 'appoint'}
+
+
+def command(s, op, value, now, user):
+    if op in ESTATE:
+        return on_estate(s, op, value, now)
+    if op == 'savePreset':
+        s['presets'][str(whole(value, 3))] = {key: s[key] for key in ('team', 'types', 'men', 't', 'captain')}
+        return dict(preset=value)
+    if op == 'promote':
+        return promote(s, value)
+    if op == 'limit':
+        return limit_break(s, value)
+    if op in ('duelRoll', 'duelEquip'):
+        return duels.train(s, op, value)
+    if op in ('legend', 'side', 'rumor'):
+        return quests.action(s, op, value)
     if op == 'feedback':
         return feedback(s, user, value)
     if op == 'card':
         return card_reward(s, value)
-    if op == 'recommend':
-        require(value in ('raid', 'stage'))
-        return recommend(s, user, value == 'raid')
-    if op == 'breakthrough':
-        return breakthrough(s, value)
-    if op == 'skill':
-        require(engine()==9 and isinstance(value,list) and len(value)==2 and
-                type(value[0]) is int and value[0] in (-1,0,1,2) and value[1] in ('now','wait'))
-        s['leader'],s['policy']=value
-        return dict(leader=value[0],policy=value[1])
-    if op == 'cast':
-        require(type(value) is int and value in (1, 2, 3))
-        s['cast'] = value
-        return dict(turn=value)
+    if op == 'mission':
+        require(value is None or isinstance(value, str))
+        return missions.claim(s, value)
     if op == 'join':
-        require(type(value) is int and value in range(3) and s.get('army') is None)
-        s['army'] = value
-        return dict(army=value,season=s['season'])
+        require(s.get('army') is None)
+        s['army'] = whole(value, 3)
+        return dict(army=value, season=s['season'])
     if op == 'raid':
         return raid(s)
+    if op == 'camp':
+        return camp(s)
     if op == 'prize':
-        require(s['contribution']>0 and not s['prize'] and season_status(s)>=1500)
-        s.update(prize=True,points=s['points']+100)
-        return dict(season=s['season'],army=s['army'],reward=100)
+        require(s['contribution'] > 0 and not s['prize'] and season_status(s) >= 1500)
+        s.update(prize=True, points=s['points']+100)
+        return dict(season=s['season'], army=s['army'], reward=100)
     if op == 'fight':
-        return deploy(s,user)
+        require(value in (None, 'practice'))
+        return deploy(s, user, value == 'practice')
     if op == 'redeem':
         require(isinstance(value, str))
         return obtain(s, value)
@@ -531,152 +508,154 @@ def command(s, op, value, ready, now, user):
         return draw_ten(s, value)
     if op == 'hero':
         return obtain(s, None, 'hero')
-
-    if op == 'claim':
-        require(type(value) is int and value in range(4) and ready[value] and value not in s['claimed'])
-        s['claimed'].append(value)
-        s['points'] += CREDITS[value][2]
-        return dict(slot=value, day=s['day'])
-    if op == 'harvest':
-        amount = e['stock'][3]
-        require(amount > 0)
-        e['grain'] += amount
-        e['stock'][3] = 0
-        return dict(grain=amount)
     if op == 'bond':
-        require(type(value) is int and value in range(len(BONDS)))
-        name, members, reward = BONDS[value]
-        require(value not in s.setdefault('bonds',[]) and set(members)<=set(s['owned']))
+        name, members, reward = BONDS[whole(value, len(BONDS))]
+        require(value not in s.setdefault('bonds', []) and set(members) <= set(s['owned']))
         s['bonds'].append(value)
         s['points'] += reward
         return dict(bond=name, reward=reward)
-    if op == 'appoint':
-        require(isinstance(value,list) and len(value)==2 and
-                all(k is None or k in s['owned'] for k in value) and
-                (not value[0] or value[0]!=value[1]))
-        old = [period(e,i) for i in range(4)]
-        e['governors'] = value
-        e['bonus'] = [OFFICERS[k]['pol']//5 if k else 0 for k in value]
-        for i in range(4):
-            e['clock'][i] = now-(now-e['clock'][i])*period(e,i)//old[i]
-        return dict(governors=value)
-    if op == 'upgrade':
-        require(type(value) is int and value in range(5))
-        price = (100 if value == 4 else 60)*(1,2,12,45,120,0)[e['level'][value]-1]
-        require(e['level'][value] < 6 and e['grain'] >= price)
-        e['grain'] -= price
-        ms = period(e,value) if value!=4 else 0
-        e['level'][value] += 1
-        if ms:
-            e['clock'][value] = now-(now-e['clock'][value])*period(e,value)//ms
-        return dict(building=value, level=e['level'][value])
     if op == 'envoy':
-        require(value is None or value in s['owned'])
-        s['envoy'] = value
+        s['envoy'] = None if value is None else owned(s, value)
         return dict(envoy=value)
     if op == 'invite':
-        require(value is None or (type(value) is int and s.get('aided')!=s['day']
-            and any(c['id']==value for c in visits(user))))
+        require(value is None or (type(value) is int and s.get('aided') != s['day']
+                                  and any(c['id'] == value for c in visits(user))))
         s['guest'] = value
         return dict(invited=value)
     if op == 'showcase':
-        require(value is None or value in s['owned'] and OFFICERS[value]['tier'] >= 3)
+        require(value is None or OFFICERS[owned(s, value)]['tier'] >= 3)
         s['display'] = value
         return dict(display=value)
     require(op == 'plan')
     return {}
 
 
+def replay(row, value):
+    entry = row.entries.filter(revision=whole(value, 2**63)).first()
+    require(entry and entry.result.get('replay'), '보관 기간이 지난 전투예요. 최근 스무 판까지 다시 볼 수 있어요.')
+    return dict(id=value, rec=battle.unpack(entry.result['replay']))
+
+
+def keep_log(row, s, op, result):
+    """전투 요약은 상태에, 화면용 기록은 처리 기록에 둬요. 목록에서 밀려난 기록은 지워 자리를 비워요."""
+    a = result.pop('battle')
+    rec = a.pop('rec')
+    stage, finals = a.get('stage'), s.setdefault('finals', {})
+    final = op == 'fight' and a['win'] and MISSIONS[stage] == LAST and str(stage//10+1) not in finals
+    if final:
+        finals[str(stage//10+1)] = row.revision
+    old = [log['id'] for log in s['logs'][LOGS-1:] if log['id'] not in finals.values()]
+    s['logs'] = [dict(a, id=row.revision, op=op), *s['logs'][:LOGS-1]]
+    for entry in row.entries.filter(revision__in=old):
+        entry.result.pop('replay', None)
+        entry.save(update_fields=['result'])
+    return dict(a, id=row.revision, op=op, rec=rec), dict(result, replay=battle.pack(rec))
+
+
+def load(row, user, stamp):
+    """날짜가 바뀐 일과 그동안 흐른 시간을 반영해요. 저장할 것이 생겼으면 True 를 돌려줘요."""
+    now, day, s = int(stamp.timestamp()*1000), samguk.game_day(stamp), row.state
+    if s.get('v') != convert.VERSION:
+        convert.campaign(row, now)
+        s = row.state
+    if s.get('day') != day.isoformat():
+        s.update(day=day.isoformat(), daily={})
+    season = (day-timedelta(days=day.weekday())).isoformat()
+    if s.get('season') != season:
+        s.update(season=season, army=None, contribution=0, raidDay=None, prize=False)
+    learn(s, estate.settle(s['estate'], now), cap=True)
+    return now, day
+
+
 @transaction.atomic
 def execute(user, data):
-    require(isinstance(data, dict) and set(data) <= {'op','revision','plan','value'})
-    op = data.get('op')
+    require(isinstance(data, dict) and set(data) <= {'op', 'revision', 'plan', 'value'})
+    op, value = data.get('op'), data.get('value')
     require(isinstance(op, str))
-    world = None
-    other = None
+    world = other = None
     if world_enabled():
         from . import samguk_world as world
     if op == 'world':
-        require(world and isinstance(data.get('value'), dict))
-        other = world.lock_pair(user, data['value'])
+        require(world and isinstance(value, dict))
+        other = world.lock_pair(user, value)
     campaigns = SamgukCampaign.objects.select_for_update()
     row = campaigns.filter(user=user).first()
     if row is None:
-        # A missing campaign has no row to lock. Serialize only first visits on
-        # the existing user, then recheck after the other request commits.
+        # 아직 잠글 행이 없으니, 첫 방문끼리는 회원 행으로 줄을 세워요.
         get_user_model().objects.select_for_update().only('pk').get(pk=user.pk)
         row, _ = campaigns.get_or_create(
             user=user, defaults={'state': lambda: fresh(user, int(timezone.now().timestamp()*1000))})
     stamp = timezone.now()
-    now = int(stamp.timestamp()*1000)
-    day = samguk.game_day(stamp)
-    counts = Counter(SamgukActivity.objects.filter(user=user, day=day).values_list('source', flat=True))
-    ready = [counts[source] >= threshold for source,threshold,_ in CREDITS]
-    s = row.state
-    if s.get('day') != day.isoformat():
-        s.update(day=day.isoformat(), claimed=[], recommendations=0, suggestions={})
-    season = (day-timedelta(days=day.weekday())).isoformat()
-    if s.get('season')!=season:
-        s.update(season=season,army=None,contribution=0,raidDay=None,prize=False)
-    grow(s['estate'], now)
-    result = {}
-    refresh_fort = op in ('sync', 'draw', 'drawTen', 'passUse', 'redeem', 'hero', 'upgrade', 'breakthrough', 'legend')
-    if world and (refresh_fort or op == 'world'):
+    now, day = load(row, user, stamp)
+    s, result, fort = row.state, {}, None
+    if world:
         fort = world.ensure(row)
     if op == 'sync':
-        previous = (len(s['owned']), 'legends' in s, s['stage'])
         quests.sync(s, user)
         s['stage'] = min(s['stage'], enabled('SAMGUK_CHAPTER_LIMIT')*10-1, (s['level']//10+1)*10-1)
-        if previous != (len(s['owned']), True, s['stage']):
-            row.save(update_fields=['state'])
-    if op == 'final':
-        key = data.get('value')
-        require(isinstance(key,str) and key in s.get('finals',{}))
-        result = dict(replay=row.entries.get(pk=s['finals'][key], action='fight').result['replay'])
-    elif op == 'world':
-        result = world.command(row, fort, other, data, stamp)
+        before = s['points']
+        paid = missions.pay_site(s, user, day)
+        if paid:
+            row.revision += 1
+            row.entries.create(revision=row.revision, action='claim', balance=s['points'], delta=s['points']-before,
+                               result=dict(site=[list(p) for p in paid]))
+        row.save(update_fields=['state', 'revision', 'updated_at'])
+    elif op == 'replay':
+        result = replay(row, value)
     elif op == 'recent':
         result = dict(items=recent_recruits(row))
-    elif op not in ('sync', 'events'):
+    elif op == 'suggest':
+        result = recommend(s, value)
+    elif op == 'world':
+        result = world.command(row, fort, other, data, stamp)
+    elif op != 'events':
         if type(data.get('revision')) is not int or data['revision'] != row.revision:
             raise Conflict
-        remember_plan(s, data.get('plan'))
+        s.pop('moved', None)                                    # 새 규칙 안내는 첫 행동을 하면 그만 보여요
+        if data.get('plan') is not None:
+            remember_plan(s, data['plan'])
         if 'legends' not in s:
-            quests.sync(s,user)
+            quests.sync(s, user)
         before = s['points']
         if op == 'eventClaim':
-            result = rally.claim(s, user, stamp, data.get('value'))
-        elif op == 'welcome':
-            require('welcome' in s)
-            result = rally.welcome(s, stamp)
+            result = rally.claim(s, user, stamp, value)
         elif op == 'passUse':
-            result = use_pass(s, data.get('value'), stamp)
+            result = use_pass(s, value, stamp)
         else:
-            result = command(s, op, data.get('value'), ready, now, user)
-        if op == 'fight':
-            rally.record_battle(s, stamp)
+            result = command(s, op, value, now, user)
+        row.revision += 1
+        stored = result
+        if 'battle' in result:
+            if op == 'fight':
+                rally.record_battle(s, result['battle'], stamp)
+                if not result['practice']:
+                    quests.advance(s, result['battle'])
+            played, stored = keep_log(row, s, op, result)
+            result = dict(result, battle=played)
         if op != 'plan':
             quests.advance(s)
-        row.revision += 1
-        final = op == 'fight' and result['reward'] and MISSIONS[s['stage']] == LAST
-        if final:
-            result['replay'] = s['logs'][0]
-        row.save(update_fields=['state','revision','updated_at'])
-        if op != 'plan':
-            entry = row.entries.create(revision=row.revision, action=op, balance=s['points'],
-                               delta=s['points']-before, result=result)
-            if final:
-                s.setdefault('finals', {})[str(s['stage']//10+1)] = entry.pk
-                row.save(update_fields=['state'])
-                result.pop('replay')
-    if world and refresh_fort:
+            row.entries.create(revision=row.revision, action=op, balance=s['points'], delta=s['points']-before, result=stored)
+        row.save(update_fields=['state', 'revision', 'updated_at'])
+    if fort and op not in ('world', 'plan', 'replay', 'recent', 'suggest'):
         world.refresh(fort, s)
         result['fort'] = world.summary(fort, s)
-    if op in ('sync','join','raid','prize'):
+    if op in ('sync', 'join', 'raid', 'prize'):
         result['total'] = season_status(s)
-    if op in ('sync','envoy','invite'):
+    if op in ('sync', 'envoy', 'invite'):
         result['cities'] = visits(user)
     if op in ('events', 'eventClaim'):
         result['events'] = rally.board(s, user, stamp)
-    # A drag already updated the board. Don't send twenty complete replays with each move.
-    return dict(state=None if op == 'plan' else s, revision=row.revision, now=now, ready=ready, result=result)
+    if op in ('replay', 'recent', 'suggest', 'plan'):
+        return dict(state=None, revision=row.revision, now=now, result=result)
+    return dict(state=s, revision=row.revision, now=now, missions=missions.board(s), result=result)
+
+
+def recommend(s, value):
+    """추천대로 나누기. 상대의 병종과 인원만 보고 정해요."""
+    require(isinstance(value, dict) and set(value) == {'team', 'types', 'men', 'total'})
+    team, types, men = value['team'], value['types'], value['men']
+    require(isinstance(team, list) and len(team) == 3 and all(isinstance(c, str) and c in s['owned'] for c in team))
+    require(isinstance(types, list) and isinstance(men, list) and 1 <= len(types) == len(men) <= 3
+            and all(type(t) is int and t in range(3) for t in types) and all(type(m) is int and 0 < m < 10**6 for m in men))
+    total = whole(value['total'], estate.send_cap(s['estate'])+1, 300)
+    return battle.suggest(team, dict(types=types, men=men), total//100*100)

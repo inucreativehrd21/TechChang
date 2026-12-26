@@ -163,7 +163,23 @@ class LiteCareerAdmin(admin.ModelAdmin):
 
 
 # ── 테크창 삼국지 — 신고된 방명록을 운영진이 본다(설계 7.2) ─────────────────────
-from .models import SamgukDay, SamgukGuestbook, SamgukRun, SamgukSiege  # noqa: E402
+from .models import SamgukChat, SamgukDay, SamgukGuestbook, SamgukRun, SamgukSiege  # noqa: E402
+
+
+@admin.register(SamgukChat)
+class SamgukChatAdmin(admin.ModelAdmin):
+    """신고된 채팅을 보고 가리거나 지워요. 쓴 성을 하루 쉬게 하는 일은 게임 안 채팅창에서 해요."""
+    list_display = ('id', 'created', 'fort_id', 'text', 'reports', 'hidden')
+    list_filter = ('hidden',)
+    readonly_fields = ('fort', 'text', 'created', 'reporters')
+    fields = (*readonly_fields, 'hidden')
+
+    @admin.display(description='신고')
+    def reports(self, row):
+        return len(row.reporters)
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(SamgukSiege)

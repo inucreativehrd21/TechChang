@@ -11,7 +11,6 @@ except ImportError:
 
 # ===== 보안 및 기본 설정 =====
 DEBUG = False
-SAMGUK_SKILLS_V9 = os.environ.get('SAMGUK_SKILLS_V9', '1') == '1'
 
 if DATABASES['default']['ENGINE'] != 'django.db.backends.mysql':
     raise ImproperlyConfigured('운영 환경에는 DJANGO_DB_ENGINE=mysql 설정이 필요해요.')
