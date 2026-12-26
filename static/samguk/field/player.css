@@ -1,0 +1,78 @@
+/* 전투 재생기(player.js). 색은 화면 묶음(samguk/realm/realm.css)의 변수를 따르고, 없으면 여기 값을 써요. */
+.sgp{--ink:#1c1520;--ink2:#2a212f;--line:#4a3f50;--paper:#f7eccf;--dim:#c9bca4;--red:#c4301c;--redL:#ee7a5f;--gold:#e9b34b;--blue:#3f74c8;--blueL:#86aef0;color:var(--paper);font-size:15px;line-height:1.5;display:grid;gap:8px;min-width:0}
+.sgp [hidden]{display:none!important}
+.sgp button{font:inherit;font-weight:600;color:var(--paper);min-height:44px;padding:6px 14px;border:1px solid var(--line);background:var(--ink2);border-radius:4px;cursor:pointer;white-space:nowrap}
+.sgp button:hover{border-color:var(--dim)}
+.sgp button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.sgp :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.sgp-hud{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch}
+.sgp-team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sgp-man{display:grid;grid-template-columns:44px minmax(0,1fr);gap:1px 8px;align-content:center;align-items:center;background:var(--ink2);border:1px solid var(--line);border-radius:4px;padding:5px 8px 6px 5px}
+.sgp-man canvas{grid-row:1/4;width:44px;height:44px;image-rendering:pixelated;border-radius:2px;background:#3a3040}
+.sgp-man b{font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sgp-man small{font-size:12px;line-height:1.2;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sgp-man.l{border-top:3px solid var(--blue)}
+.sgp-man.r{border-top:3px solid var(--red)}
+.sgp-man.bench{opacity:.72}
+.sgp-man.out{opacity:.4;filter:grayscale(1)}
+.sgp .bar{height:8px;background:#0c0810;position:relative;border-radius:1px;overflow:hidden}
+.sgp .bar i{position:absolute;inset:0;transform-origin:0 0;background:var(--gold)}
+.sgp .bar i.lag{background:#f7eccf66}
+.sgp-clock{display:grid;place-content:center;text-align:center;min-width:84px;line-height:1.15}
+.sgp-clock b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.sgp-clock small{font-size:12px;font-weight:600;color:var(--gold)}
+.sgp-screen{position:relative;border:2px solid #0c0810;background:#0c0810;overflow:hidden;border-radius:4px;cursor:pointer}
+.sgp-screen canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:auto}
+.sgp-wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;margin:0;padding:16px;background:#0c0810;color:var(--dim)}
+.sgp-tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sgp-tag{position:absolute;left:0;top:0;width:0;will-change:transform}
+.sgp-tag>*{position:absolute;transform:translateX(-50%)}
+.sgp-tag b{bottom:7px;font-size:12px;line-height:14px;font-weight:700;white-space:nowrap;color:#fff;text-shadow:0 0 2px #000,1px 1px 0 #1c1520,-1px 1px 0 #1c1520,1px -1px 0 #1c1520,-1px -1px 0 #1c1520}
+.sgp-tag .hp{bottom:0;width:38px;height:6px;background:#1c1520;padding:1px;border-radius:1px}
+.sgp-tag .hp i{display:block;height:4px;transform-origin:0 0;background:var(--blueL)}
+.sgp-tag.r .hp i{background:var(--redL)}
+.sgp-tag .cap{bottom:24px;font-size:12px;line-height:16px;font-weight:700;white-space:nowrap;padding:1px 7px 2px;border-radius:3px;background:var(--ink);color:var(--paper);box-shadow:0 0 0 1px var(--gold)}
+.sgp-tag .cap.pas{font:700 15px/20px Gungsuh,"Nanum Myeongjo","Noto Serif KR",serif}
+.sgp-tag .cap.p2{font-size:20px;line-height:26px;padding:2px 10px 3px;box-shadow:0 0 0 2px var(--gold),0 0 0 3px var(--ink)}
+.sgp-tag .cap.pas i{font-style:normal;margin-left:8px;font-size:.72em;color:var(--gold);letter-spacing:.06em}
+.sgp-tag .st{top:3px;display:flex;gap:2px}
+.sgp-tag em{font:700 11px/14px Pretendard,"Malgun Gothic",sans-serif;padding:0 4px 1px;border-radius:2px;color:#fff;background:#5a5048;white-space:nowrap}
+.sgp-tag em.b{background:#a83a14}.sgp-tag em.w{background:#4b5c70}.sgp-tag em.h{background:#2f4a86}.sgp-tag em.a{background:#5d4a78}.sgp-tag em.f{background:#6b4a34}.sgp-tag em.u{background:var(--red)}
+.sgp-tag.low .hp i,.sgp-man.low .bar i.hp{background:#e2552f}
+.sgp-tag.rage .hp i,.sgp-man.rage .bar i.hp{background:#ff5a34}
+.sgp-tag.rage .hp{box-shadow:0 0 0 1px #ff8a5c}
+.sgp-man.rage{border-color:#ff5a34;background:#4a1418}
+/* 말풍선: 우리 편은 파란, 적은 붉은 아랫선. 꼬리는 말하는 장수의 머리를 가리켜요. */
+.sgp-say{position:absolute;left:0;top:0;margin:0;max-width:min(15em,44%);width:max-content;padding:4px 10px 5px;border-radius:9px;background:var(--paper);color:#241a22;font-size:14px;line-height:18px;font-weight:700;text-align:center;word-break:keep-all;border-bottom:3px solid var(--blue);box-shadow:0 0 0 2px #1c1520;z-index:2;will-change:transform}
+.sgp-say.r{border-bottom-color:var(--red)}
+.sgp-say::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));bottom:-10px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:#1c1520}
+.sgp-ctl{display:flex;gap:8px;align-items:center}
+.sgp-ctl input[type=range]{flex:1 1 120px;min-width:60px;accent-color:var(--gold);height:44px;cursor:pointer}
+.sgp-play{min-width:84px}
+.sgp-skip{border-color:var(--gold)!important}
+.sgp-rounds{display:flex;flex-wrap:wrap;gap:6px}
+.sgp-rounds button{min-height:36px;font-size:13px;padding:4px 10px}
+@media(max-width:760px){
+.sgp{font-size:14px;gap:6px}
+.sgp-hud{grid-template-columns:1fr auto 1fr;gap:5px}
+.sgp-team{grid-template-columns:1fr;gap:3px}
+.sgp-man{grid-template-columns:26px minmax(0,1fr);padding:2px 6px 3px 2px;gap:0 6px}
+.sgp-man canvas{width:26px;height:26px}
+.sgp-man b{font-size:12px}
+.sgp-man small{font-size:11px}
+.sgp .bar{height:6px}
+.sgp-clock{min-width:54px}
+.sgp-clock b{font-size:16px}
+.sgp-clock small{font-size:11px}
+.sgp-tag b{font-size:11px;bottom:5px;line-height:12px}
+.sgp-tag .hp{width:26px;height:4px}
+.sgp-tag .hp i{height:2px}
+.sgp-tag .cap{bottom:18px;font-size:11px;line-height:14px;padding:0 5px 1px}
+.sgp-tag .cap.pas{font-size:12px;line-height:16px}
+.sgp-tag .cap.p2{font-size:14px;line-height:19px;padding:1px 7px 2px}
+.sgp-tag em{font-size:10px;line-height:12px;padding:0 3px}
+.sgp-say{font-size:12px;line-height:15px;padding:3px 7px 4px;max-width:46%}
+.sgp-ctl{flex-wrap:wrap}
+.sgp-ctl input[type=range]{order:9;flex-basis:100%;height:32px}
+.sgp-ctl button{flex:1 1 auto;padding:6px 10px}
+}

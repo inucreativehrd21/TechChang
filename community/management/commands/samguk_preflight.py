@@ -9,20 +9,20 @@ from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
 
 from common.game_controls import enabled, snapshot_scope
-from community.models import (SamgukCampaign, SamgukCampaignEntry, SamgukFort,
-                              SamgukGateRun, SamgukSiege)
+from community.models import (SamgukActivity, SamgukArena, SamgukArenaMatch, SamgukCampaign, SamgukCampaignEntry,
+                             SamgukChat, SamgukFort, SamgukGateRun, SamgukGuestbook, SamgukSiege)
 from community.samguk_campaign import world_enabled
-from community.samguk_campaign_battle import OFFICERS, START, STAGES, MISSIONS, STYLES, UNITS
-from community.samguk_story import CHAPTERS
+from community.samguk_campaign_battle import MISSIONS, OFFICERS, PLACES, STAGE_MEN, STAGES, START, STYLES, UNITS
 from community.samguk_legends import HIDDEN
+from community.samguk_story import CHAPTERS
 
-MODELS = (SamgukCampaign, SamgukCampaignEntry, SamgukFort, SamgukSiege, SamgukGateRun)
-REQUIRED = {('community','0064_samguk_campaign'), ('community','0065_samguk_world'), ('community','0066_samgukfort_custom_name'),
-            ('common','0017_game_controls')}
+MODELS = (SamgukActivity, SamgukArena, SamgukArenaMatch, SamgukCampaign, SamgukCampaignEntry, SamgukChat, SamgukFort,
+          SamgukGateRun, SamgukGuestbook, SamgukSiege)
+REQUIRED = {('community', '0069_samguk_remake'), ('common', '0017_game_controls')}
 
 
 class Command(BaseCommand):
-    help = '삼국지 신규 전역의 배포 파일, 선택한 DB의 스키마와 공개 상태를 읽기 전용으로 확인해요.'
+    help = '삼국지 영지의 배포 파일, 선택한 DB의 스키마와 공개 상태를 읽기 전용으로 확인해요.'
 
     def add_arguments(self, parser):
         parser.add_argument('--collected', action='store_true', help='수집된 정적 파일도 원본과 대조해요.')
@@ -33,22 +33,24 @@ class Command(BaseCommand):
         if options['private'] and not options['database']:
             raise CommandError('--private 옵션에는 --database가 필요해요.')
         source = Path(settings.BASE_DIR) / 'static'
-        folder = source / 'samguk/rpg'
-        files = {folder / name for name in (
-            'rpg.js','rpg.css','account.js','world.js','world.css','world-map.js','arena.js',
-            'catalog.json','sounds/CREDITS.txt','pc/LICENSE','fx/LICENSE','fx/NOTICE.md')}
-        files.update(path for path in folder.rglob('*') if path.is_file())
-        for path in folder.rglob('*.js'):
-            # The bundled engines include example imports in block comments.
-            code = re.sub(r'/\*.*?\*/', '', path.read_text(encoding='utf-8'), flags=re.S)
-            for module in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"](\.[^'"]+\.js)(?:\?[^'"]*)?['"]""", code):
+        field, realm, rpg = (source / 'samguk' / name for name in ('field', 'realm', 'rpg'))
+        files = {path for folder in (field, realm, rpg) for path in folder.rglob('*') if path.is_file()}
+        for path in [*field.glob('*.js'), *realm.glob('*.js')]:
+            for module in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"](\.[^'"]+\.js)['"]""", path.read_text(encoding='utf-8')):
                 files.add((path.parent / module).resolve())
-        files.update(folder / 'sounds' / (clip+'.wav') for clip in
+        files.update(rpg / 'sounds' / (clip+'.wav') for clip in
                      'clash0 clash1 clash2 impact0 impact1 impact2 hoof0 hoof1 hoof2 loose sweep drop'.split())
-        files.update(folder / 'story' / f'ch{i:02}.json' for i in range(1,21))
-        files.update(source / 'samguk/officer' / size / (g['art']+'.webp')
-                     for g in UNITS.values() for size in ('','160'))
+        files.add(rpg / 'sounds/CREDITS.txt')
+        files.update(rpg / 'story' / f'ch{i:02}.json' for i in range(1, 21))
+        files.update(field / 'rigs' / (g.get('rig', code)+end) for code, g in UNITS.items() for end in ('.json', '.webp'))
+        files.update(field / 'maps' / name for place in [*PLACES, 'men'] for name in
+                     (place+'.json', place+'.webp', *([] if place == 'men' else [place+'-props.webp'])))
         problems = []
+        try:
+            files.update(realm / 'land' / (name+'.webp') for name in
+                         json.loads((realm / 'land/art.json').read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            problems.append('영지 그림 목록을 읽을 수 없어요.')
         for path in sorted(files):
             if not path.is_relative_to(source):
                 problems.append('정적 파일 경로를 확인해 주세요.')
@@ -58,21 +60,15 @@ class Command(BaseCommand):
                 problems.append(f'원본 누락 {name}')
             elif options['collected']:
                 target = Path(settings.STATIC_ROOT) / name
-                if not target.is_file() or path.read_bytes()!=target.read_bytes():
+                if not target.is_file() or path.read_bytes() != target.read_bytes():
                     problems.append(f'수집본 누락 또는 불일치 {name}')
-        if len(OFFICERS)!=302+len(HIDDEN) or not set(START)<=OFFICERS.keys() or len(START)!=3:
+        if len(OFFICERS) != 302+len(HIDDEN) or not set(START) <= OFFICERS.keys() or len(START) != 3:
             problems.append('초기 장수 또는 도감 구성을 확인해 주세요.')
-        if not len(STAGES)==len(MISSIONS)==len(STYLES)==10*len(CHAPTERS)==200:
-            problems.append('장별 전투와 임무, 일기토 규칙의 개수가 일치하지 않아요.')
-        try:
-            codes = json.loads((folder/'catalog.json').read_text(encoding='utf-8'))['codes']
-            if len(codes)!=len(OFFICERS) or set(codes)!=OFFICERS.keys():
-                problems.append('도감과 서버의 장수 코드가 달라요.')
-        except (OSError, ValueError, KeyError, TypeError):
-            problems.append('장수 도감 파일을 읽을 수 없어요.')
+        if not len(STAGES) == len(MISSIONS) == len(STYLES) == len(STAGE_MEN) == 10*len(CHAPTERS) == 200:
+            problems.append('장별 전투와 임무, 일기토 규칙, 적 병력의 개수가 일치하지 않아요.')
         if options['database']:
             missing = REQUIRED - set(MigrationRecorder(connection).applied_migrations())
-            problems.extend('미반영 '+name for _,name in sorted(missing))
+            problems.extend('미반영 '+name for _, name in sorted(missing))
             tables = set(connection.introspection.table_names())
             with connection.cursor() as cursor:
                 for model in MODELS:
@@ -80,15 +76,15 @@ class Command(BaseCommand):
                     if table not in tables:
                         problems.append('테이블 누락 '+table)
                         continue
-                    columns = {col.name for col in connection.introspection.get_table_description(cursor,table)}
-                    for field in model._meta.local_fields:
-                        if field.column not in columns:
-                            problems.append(f'열 누락 {table}.{field.column}')
+                    columns = {col.name for col in connection.introspection.get_table_description(cursor, table)}
+                    for column in model._meta.local_fields:
+                        if column.column not in columns:
+                            problems.append(f'열 누락 {table}.{column.column}')
             if not missing:
                 with snapshot_scope():
-                    flags = {k:enabled(k) for k in ('SAMGUK_ENABLED','SAMGUK_CAMPAIGN_ENABLED','SAMGUK_WORLD_ENABLED',
-                                                    'SAMGUK_CHAPTER_LIMIT','SAMGUK_BATTLE_V8')}
-                    self.stdout.write(' · '.join(k+'='+str(int(v)) for k,v in flags.items()))
+                    flags = {k: enabled(k) for k in ('SAMGUK_ENABLED', 'SAMGUK_CAMPAIGN_ENABLED', 'SAMGUK_WORLD_ENABLED',
+                                                     'SAMGUK_CHAPTER_LIMIT')}
+                    self.stdout.write(' · '.join(k+'='+str(int(v)) for k, v in flags.items()))
                     self.stdout.write('천하도 접근 가능' if world_enabled() else '천하도 비공개')
                     if options['private'] and (flags['SAMGUK_CAMPAIGN_ENABLED'] or flags['SAMGUK_WORLD_ENABLED']):
                         problems.append('전역 또는 천하도 공개 스위치가 켜져 있어요.')

@@ -12,9 +12,8 @@ FEATURES = (
     {'key': 'ROOKIE_EXTREME_ENABLED', 'label': '익스트림 공개', 'description': '회원과 손님에게 익스트림 모드를 공개해요. 기존 선수 기록은 유지해요.', 'schema': ('community', '0052_litecareer_mode')},
     {'key': 'ROOKIE_EXTREME_PREVIEW', 'label': '익스트림 관리자 검증', 'description': '관리자가 비공개 익스트림 검증실을 사용할 수 있게 해요. 일반 공개와 별도로 적용해요.', 'schema': ('community', '0052_litecareer_mode')},
     {'key': 'SAMGUK_ENABLED', 'label': '테크창 삼국지 공개', 'description': '회원과 손님에게 테크창 삼국지를 공개해요. 꺼져 있으면 운영진만 들어가서 시험할 수 있어요.', 'schema': ('community', '0059_samguk')},
-    {'key': 'SAMGUK_CAMPAIGN_ENABLED', 'label': '삼국지 회원 전역 공개', 'description': '삼국지 공개 중 켜면 기존 일일 판을 종료하고 회원 전역으로 연결해요. 끄면 일일 판으로 돌아가요.', 'schema': ('community', '0066_samgukfort_custom_name')},
-    {'key': 'SAMGUK_WORLD_ENABLED', 'label': '천하도와 영지전 공개', 'description': '삼국지와 회원 전역이 모두 공개된 경우에만 작동해요. 끄면 기존 기록과 주둔 병력을 유지하고 교전을 중단해요.', 'schema': ('community', '0066_samgukfort_custom_name')},
-    {'key':'SAMGUK_BATTLE_V8', 'label':'삼국지 전투 규칙 v8', 'description':'새 전투에 병력과 지휘 보정을 적용해요.', 'schema':('community','0066_samgukfort_custom_name')},
+    {'key': 'SAMGUK_CAMPAIGN_ENABLED', 'label': '삼국지 회원 전역 공개', 'description': '삼국지 공개 중 켜면 기존 일일 판을 종료하고 회원 전역으로 연결해요. 끄면 일일 판으로 돌아가요.', 'schema': ('community', '0069_samguk_remake')},
+    {'key': 'SAMGUK_WORLD_ENABLED', 'label': '천하도와 영지전 공개', 'description': '삼국지와 회원 전역이 모두 공개된 경우에만 작동해요. 끄면 기존 기록과 주둔 병력을 유지하고 교전을 중단해요.', 'schema': ('community', '0069_samguk_remake')},
     {'key':'SAMGUK_CHAPTER_LIMIT', 'label':'원정 공개 범위', 'description':'선택한 장까지 순서대로 열려요.', 'numeric':True, 'schema':('community','0066_samgukfort_custom_name')},
 )
 FEATURE_KEYS = {f['key'] for f in FEATURES}

@@ -1,7 +1,7 @@
 """결투장 — 등록한 수비대에 비동기로 도전하는 레이팅 사다리.
 
-world.command 안(캠페인 행 잠금 아래)에서만 실행돼요. 전투 결투는 영지전과 같은 전투를,
-대장전은 장수 셋이 차례로 일기토만 겨뤄요. 병력·영입점은 쓰지 않아요.
+world.command 안(캠페인 행 잠금 아래)에서만 실행돼요. 삼영전은 장수 셋이 함께 싸우고, 대장전은 한 명씩 나와
+이긴 장수가 이어 싸워요. 둘 다 병사 없이 장수만 나서고, 전장은 수비하는 쪽이 골라요.
 시즌은 2027-01-01부터 달마다 바뀌고(게임일 기준, 오전 6시), 그 전은 보상 없는 프리시즌이에요.
 """
 from datetime import date, timedelta
@@ -10,13 +10,14 @@ import secrets
 
 from django.db.models import Case, F, IntegerField, Q, Value, When
 
-from . import samguk, samguk_duel as duels
-from .models import SamgukArena as Arena, SamgukArenaMatch as Match, SamgukFriend
-from .samguk_campaign import Conflict, engine, require
-from .samguk_campaign_battle import CONTESTS, OFFICERS, score
+from . import samguk, samguk_campaign_battle as rules, samguk_missions as missions
+from .models import SamgukArena as Arena, SamgukArenaMatch as Match
+from .samguk_campaign import Conflict, grow_of, require, whole
+from .samguk_campaign_battle import OFFICERS, PLACES
+from .samguk_plaza import blocked_ids
 from . import samguk_world as world
 
-MODES = ('전투 결투', '대장전')
+MODES = ('삼영전', '대장전')
 K = 32
 DAILY = 5
 START = 1000
@@ -33,10 +34,6 @@ CPU = {
     -7: ('기병대', 1040, ['guosi', 'zhangliang', 'zhoucang']),
     -8: ('선봉대', 1070, ['huaxiong', 'guosi', 'liaohua']),
 }
-# 대장전은 무력 위주인 '기세' 가중치로 겨뤄요.
-ROUNDS = CONTESTS[0][1]
-# 대장전 돌파 1단계마다 무력·시작 체력이 올라요. 전투 결투는 영지전처럼 병력으로 반영돼요.
-RANK_WAR, RANK_HP = 3, 8
 SEASON_ONE = date(2027, 1, 1)
 PRIZE_GAMES = 50
 PRIZE = dict(heroes=1, scrolls=10)
@@ -74,38 +71,35 @@ def ladder(fort, mode, key):
     return row
 
 
-def lineup(team, s):
-    require(isinstance(team, list) and len(team) == 3 and len(set(team)) == 3 and
-            all(isinstance(k, str) and k in s['owned'] for k in team))
-    gear = s.get('duelGear', {}) if engine() == 9 else {}
-    return dict(team=team, gear={k: gear[k] for k in team if k in gear},
-                ranks={k: s.get('ranks', {}).get(k, 0) for k in team})
+def lineup(mode, value, s, guard=False):
+    """화면이 보낸 편성을 확인하고 지금 성장을 함께 적어요. 전장은 수비할 때만 골라요."""
+    require(isinstance(value, dict) and set(value) == {'team', 't', *(['captain'] if mode == 0 else []), *(['map'] if guard else [])})
+    team, t = value['team'], value['t']
+    require(isinstance(team, list) and len(team) == 3 and all(isinstance(c, str) and c in s['owned'] for c in team)
+            and len(set(team)) == 3, '서로 다른 보유 장수 셋을 골라 주세요.')
+    if mode == 0:
+        whole(t, 3)
+        require(value['captain'] is None or value['captain'] in team)
+    else:
+        require(isinstance(t, list) and len(t) == 3 and all(type(x) is int and x in range(3) for x in t))
+    require(not guard or value['map'] in PLACES, '싸울 전장을 골라 주세요.')
+    return dict(value, grow=grow_of(s, team))
 
 
-def plan(mode, value, s):
-    return world.check_plan(value, s) if mode == 0 else lineup(value, s)
+def computer(target):
+    """컴퓨터 수비대. 타고난 별 그대로이고 전술과 전장은 번호로 정해요."""
+    team, maps = CPU[target][2], [*PLACES]
+    return dict(team=team, t=[(i-target) % 3 for i in range(3)], captain=team[0], map=maps[-target % len(maps)],
+                grow=[[OFFICERS[c]['tier'], 0, 0, None] for c in team])
 
 
-def fighter(code, side):
-    level = side.get('ranks', {}).get(code, 0)
-    return dict(OFFICERS[code], war=OFFICERS[code]['war'] + RANK_WAR*level), 100 + RANK_HP*level, level
-
-
-def bouts(attack, defense):
-    """선봉·중견·대장 순서로 일기토. 먼저 2승하면 끝나고, 승수가 같으면 수비가 지켜요."""
-    rows, wins = [], [0, 0]
-    for a, b in zip(attack['team'], defense['team']):
-        (ga, ha, ra), (gb, hb, rb) = fighter(a, attack), fighter(b, defense)
-        ratings = [[score(g, w) for w in ROUNDS] for g in (ga, gb)]
-        bout = duels.mounted(dict(codes=[a, b], max=[ha, hb], ranks=[ra, rb]), ratings,
-                             (attack['gear'].get(a), defense['gear'].get(b)), secrets.randbits(48),
-                             bout=True, health=(ha, hb))
-        if bout['winner'] is not None:
-            wins[bout['winner']] += 1
-        rows.append(bout)
-        if 2 in wins:
-            break
-    return dict(bouts=rows, wins=wins, win=wins[0] > wins[1])
+def fight(mode, mine, theirs, day):
+    seed, title = secrets.randbits(48), MODES[mode]
+    if mode:
+        return rules.relay(mine, theirs, seed=seed, place=theirs['map'], title=title)
+    side = lambda p: dict(p, t=p['t'][0] if isinstance(p['t'], list) else p['t'],
+                          captain=p['team'].index(p['captain']) if p['captain'] else None)
+    return rules.melee(side(mine), side(theirs), seed=seed, place=theirs['map'], title=title, style=day.toordinal() % 4)
 
 
 def left(row, day):
@@ -117,10 +111,9 @@ def played(fort, day):
     return Match.objects.filter(attacker__fort=fort, day__gte=start, day__lt=end).count()
 
 
-def blocked(user_id):
-    pairs = SamgukFriend.objects.filter(status='blocked').filter(
-        Q(from_user_id=user_id) | Q(to_user_id=user_id)).values_list('from_user_id', 'to_user_id')
-    return {b if a == user_id else a for a, b in pairs}
+def shape(plan):
+    """도전하기 전에 보이는 것: 장수와 성급, 전장. 전술과 돌파는 싸워 봐야 알아요."""
+    return dict(team=plan['team'], stars=[g[0] for g in plan['grow']], map=plan['map'])
 
 
 def opponents(me, day, hidden):
@@ -141,8 +134,8 @@ def opponents(me, day, hidden):
         ids = list(CPU)
         for target in (ids[offset:] + ids[:offset])[:RIVAL_COUNT-len(near)]:
             name, rating, team = CPU[target]
-            bots[target] = dict(id=target, version=day.toordinal(), name='[컴퓨터] ' + name,
-                                rating=rating, team=team, ranks={}, wins=0, losses=0,
+            bots[target] = dict(id=target, version=day.toordinal(), name='[컴퓨터] ' + name, rating=rating, wins=0, losses=0,
+                                **shape(computer(target)),
                                 gain=min(CPU_LIMIT-me.rating, delta(me.rating, rating, True)),
                                 risk=delta(me.rating, rating, False))
     return base, near, bots
@@ -158,15 +151,16 @@ def board(fort, mode, day, hidden):
     log = []
     for m in Match.objects.filter(Q(attacker=me) | Q(defender=me)).select_related(
             'attacker__fort', 'defender__fort').defer('battle').annotate(
-                cpu_name=F('battle__cpuName')).order_by('-created', '-pk')[:10]:
+                cpu_name=F('battle__cpuName'), kept=Q(battle__has_key='replay')).order_by('-created', '-pk')[:10]:
         defend = m.defender_id == me.pk
         peer = m.attacker if defend else m.defender
         log.append(dict(id=m.pk, defend=defend, won=m.win != defend, delta=-m.delta if defend else m.delta,
-                        name=world.identity(peer.fort) if peer else m.cpu_name or '떠난 성주', time=world.ms(m.created)))
+                        name=world.identity(peer.fort) if peer else m.cpu_name or '떠난 성주', time=world.ms(m.created),
+                        kept=bool(m.kept)))                     # 다시 보기는 한 달 동안만 남아요
     fresh = lambda r: r.season == key
     rivals = [dict(id=r.fort_id, version=r.version, name=world.identity(r.fort), rating=r.score,
                    wins=r.wins if fresh(r) else 0, losses=r.losses if fresh(r) else 0,
-                   team=r.defense['team'], ranks=r.defense.get('ranks', {}), done=r.pk in faced,
+                   **shape(r.defense), done=r.pk in faced,
                    gain=delta(me.rating, r.score, True), risk=delta(me.rating, r.score, False))
               for r in near]
     rivals.extend(dict(bot, done=target in faced) for target, bot in bots.items())
@@ -181,21 +175,18 @@ def board(fort, mode, day, hidden):
 
 
 def view(fort, s, now):
-    hidden = blocked(fort.campaign.user_id)
+    hidden = blocked_ids(fort.campaign.user)
     day = samguk.game_day(now)
     key = season(day)
     end = season_days(day)[1]
     return dict(daily=DAILY, start=START, modes=[board(fort, m, day, hidden) for m in range(2)],
                 season=dict(key=key, first=SEASON_ONE.isoformat(), last=(end - timedelta(days=1)).isoformat(),
                             games=played(fort, day), goal=PRIZE_GAMES, reward=PRIZE,
-                            paid=key in s.get('arenaPrizes', [])),
-                rankWar=RANK_WAR, rankHp=RANK_HP)
+                            paid=key in s.get('arenaPrizes', [])))
 
 
 def mode_of(v):
-    mode = v.get('mode')
-    require(type(mode) is int and mode in (0, 1))
-    return mode
+    return whole(v.get('mode'), 2)
 
 
 def station(fort, s, v, now):
@@ -204,13 +195,13 @@ def station(fort, s, v, now):
     row = ladder(fort, mode, season(samguk.game_day(now)))
     if v.get('version') != row.version:
         raise Conflict
-    row.defense = plan(mode, v.get('plan'), s)
+    row.defense = lineup(mode, v.get('plan'), s, guard=True)
     row.version += 1
     row.save(update_fields=['defense', 'version'])
 
 
 def attack(fort, other, s, v, now):
-    """결과와 함께 이번 판으로 받은 시즌 보상(prize)을 돌려줘요. 보상은 기록에 남기지 않아 재시도에 다시 주지 않아요."""
+    """(전투, 새로 싸웠는지). 이번 판으로 시즌 보상을 받으면 prize 를 함께 적어요. 같은 요청을 다시 보내면 저장한 결과만 돌려줘요."""
     mode = mode_of(v)
     nonce = v.get('nonce')
     require(isinstance(nonce, str) and re.fullmatch(r'[a-zA-Z0-9_-]{12,64}', nonce))
@@ -219,20 +210,19 @@ def attack(fort, other, s, v, now):
     me = ladder(fort, mode, key)
     previous = Match.objects.filter(attacker=me, nonce=nonce).first()
     if previous:
-        return dict(previous.battle, delta=previous.delta)
+        return world.shown(previous.battle, delta=previous.delta), False
     world.check(me.defense, '내 수비대를 먼저 등록해 주세요.')
     world.check(left(me, day) > 0, '오늘의 도전을 모두 썼어요. 오전 6시에 다시 열려요.')
     today = Match.objects.filter(attacker=me, day=day)
     bot = None
     if world.arena_cpu(v):
         rival = None
-        _, _, bots = opponents(me, day, blocked(fort.campaign.user_id))
+        _, _, bots = opponents(me, day, blocked_ids(fort.campaign.user))
         bot = bots.get(v['target'])
         world.check(bot and bot['version'] == v.get('version'), '도전 상대가 바뀌었어요. 목록을 다시 열어 주세요.')
         today = today.filter(battle__cpuId=bot['id'])
         rating = bot['rating']
-        defense = dict(team=bot['team'], ranks={}, gear={}, pos=[0, 2, 4], t=-bot['id'] % 3,
-                       aim=[-1]*3, captain=bot['team'][0])
+        defense = computer(bot['id'])
     else:
         rival = Arena.objects.select_for_update().filter(fort=other, mode=mode).first()
         world.check(rival and rival.defense and v.get('version') == rival.version,
@@ -241,16 +231,10 @@ def attack(fort, other, s, v, now):
         roll(rival, key)
         rating, defense = rival.rating, rival.defense
     world.check(not today.exists(), '같은 상대에게는 하루 한 번 도전할 수 있어요.')
-    mine = plan(mode, v.get('plan'), s)
-    if mode == 0:
-        if engine() == 9:
-            mine['duelSeed'] = secrets.randbits(48)
-        battle = world.fort_battle(mine, defense, day.toordinal() % 4, None if bot else fort, other)
-    else:
-        battle = bouts(mine, defense)
+    battle = fight(mode, lineup(mode, v.get('plan'), s), defense, day)
     won = battle['win']
     change = delta(me.rating, rating, won)
-    battle.update(title=MODES[mode], arena=mode, elo=[me.rating, rating])
+    battle.update(arena=mode, elo=[me.rating, rating])
     if bot:
         change = bot['gain'] if won else bot['risk']
         battle.update(cpuId=bot['id'], cpuName=bot['name'])
@@ -265,15 +249,16 @@ def attack(fort, other, s, v, now):
         rival.wins += not won
         rival.losses += won
         rival.save(update_fields=['season', 'rating', 'wins', 'losses'])
-    Match.objects.create(attacker=me, defender=rival, day=day, created=now, nonce=nonce, win=won,
-                         delta=change, battle=battle)
+    Match.objects.create(attacker=me, defender=rival, day=day, created=now, nonce=nonce, win=won, delta=change,
+                         battle=world.stored(battle))
+    missions.count(s, 'arena')
     result = dict(battle, delta=change)
     if key != 'pre' and key not in s.get('arenaPrizes', []) and played(fort, day) >= PRIZE_GAMES:
         s.setdefault('arenaPrizes', []).append(key)
         s['heroes'] = s.get('heroes', 0) + PRIZE['heroes']
         s['scrolls'] = s.get('scrolls', 0) + PRIZE['scrolls']
         result['prize'] = dict(PRIZE, season=key)
-    return result
+    return result, True
 
 
 def watch(fort, v):
@@ -281,4 +266,4 @@ def watch(fort, v):
         Q(attacker__fort=fort) | Q(defender__fort=fort)).first()
     world.check(item, '결투 기록을 찾을 수 없어요.')
     defend = item.defender is not None and item.defender.fort_id == fort.pk
-    return dict(item.battle, delta=-item.delta if defend else item.delta, defending=defend)
+    return world.shown(item.battle, delta=-item.delta if defend else item.delta, defending=defend)

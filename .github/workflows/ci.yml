@@ -73,7 +73,7 @@ jobs:
           sudo apt-get install -y default-libmysqlclient-dev pkg-config
           python -m pip install -r requirements.txt mysqlclient
       - name: Check Samguk campaign and concurrent orders on MySQL
-        run: python manage.py test community.test_samguk_campaign community.test_samguk_world --noinput --verbosity 2
+        run: python manage.py test community.test_samguk_campaign community.test_samguk_world community.test_samguk_arena community.test_samguk_plaza community.test_samguk_realm --noinput --verbosity 2
       - name: Check lab safety on MySQL
         run: python manage.py test office.test_lab_safety office.test_lab_transactions office.test_priority_hardening office.test_observatory office.test_observatory_reports --noinput --verbosity 2
       - name: Check portfolio uploads on MySQL

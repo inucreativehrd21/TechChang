@@ -85,19 +85,27 @@ class SamgukRequestTests(SimpleTestCase):
         self.store.set(MANUAL_BLOCKS_KEY, frozenset())
         self.security = SecurityMiddleware(lambda request: None)
         self.request = RequestFactory().post('/samguk/campaign/command/', HTTP_USER_AGENT='Mozilla/5.0')
-        self.request.user = SimpleNamespace(is_authenticated=True)
+        self.request.user = SimpleNamespace(is_authenticated=True, pk=7)
 
     @patch('common.request_throttle.time')
     def test_long_play_and_hour_limit(self, clock):
         for n in range(700):
             clock.return_value = n * 9
             self.assertIsNone(self.security.check_security(self.request))
-        self.assertEqual(len(self.store.get('window:game_rate_limit:127.0.0.1')), 400)
+        self.assertEqual(len(self.store.get('window:game_rate_limit:user-7')), 400)
         # 동일한 시각에 200번을 더 보내면 분당 제한에도 걸리므로 시간을 나눠요.
         for n in range(1, 226):
             clock.return_value = 699 * 9 + n
             self.assertIsNone(self.security.check_security(self.request))
         self.assertEqual(self.security.check_security(self.request).status_code, 429)
+        self.request.user.pk = 8                                # 같은 IP를 쓰는 다른 회원은 그대로 놀 수 있어요
+        self.assertIsNone(self.security.check_security(self.request))
+
+    def test_members_behind_one_address_are_counted_apart(self):
+        self.request.path, self.request.method = '/samguk/campaign/chat/', 'GET'
+        for n in range(600):
+            self.request.user.pk = n % 40
+            self.assertIsNone(self.security.check_security(self.request))
 
     def test_burst_and_temporary_block(self):
         for _ in range(200):
@@ -121,7 +129,7 @@ class SamgukRequestTests(SimpleTestCase):
         with patch.object(self.security, 'is_suspicious_user_agent', return_value=False) as check:
             self.assertIsNone(self.security.check_security(self.request))
             check.assert_called_once()
-        self.assertEqual(len(self.store.get('window:game_rate_limit:127.0.0.1')), 1)
+        self.assertEqual(len(self.store.get('window:game_rate_limit:user-7')), 1)
         self.store.set(MANUAL_BLOCKS_KEY, frozenset(['127.0.0.1']))
         self.assertEqual(self.security.check_security(self.request).status_code, 403)
 

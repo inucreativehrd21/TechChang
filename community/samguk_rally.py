@@ -49,16 +49,13 @@ def welcome(s, now):
     return dict(day=w['claimed'], **rewards)
 
 
-def record_battle(s, now):
-    if now < LAUNCH:
-        return
-    battle = s['logs'][0]
-    if battle['report']['practice']:
+def record_battle(s, battle, now):
+    if now < LAUNCH or battle['report']['practice']:
         return
     r = s.setdefault('rally', {})
     if now < END:
         r['battles'] = min(30, r.get('battles', 0) + 1)
-        if (battle.get('duel') or {}).get('winner') == 0:
+        if battle['open'] == 0:
             r['duels'] = min(5, r.get('duels', 0) + 1)
     if r.get('brother') in battle['ids'][:3]:
         r['march'] = min(10, r.get('march', 0) + 1)
@@ -91,7 +88,7 @@ def board(s, user, now):
         matches = SamgukArenaMatch.objects.filter(attacker__fort__campaign__user=user)
         for n in (10, 20):
             add('road', f'own{n}', f'장수 {n}명 보유', len(s['owned']), n, scrolls=5)
-        add('road', 'rank', '첫 한계돌파', any(s.get('ranks', {}).values()), 1, scrolls=5)
+        add('road', 'rank', '첫 한계돌파', any(s['limits'].values()), 1, scrolls=5)
         add('road', 'train', '일기토 스킬 3개 습득', sum(map(len, s.get('duelBook', {}).values())), 3, scrolls=5)
         add('road', 'arena', '결투장 첫 도전', matches.exists(), 1, scrolls=5)
         add('road', 'ch2', '전역 2장 완료', s['level'], 20, scrolls=5)
@@ -107,7 +104,7 @@ def board(s, user, now):
             for n in (10, 30):
                 add('festival', f'fight{n}', f'전역 {n}회 출전', r.get('battles', 0), n, scrolls=5)
             add('festival', 'challenge', '결투장 5회 도전', matches.filter(created__gte=LAUNCH, created__lt=END).count(), 5, heroes=1)
-            add('festival', 'duels', '전역 일기토 5승', r.get('duels', 0), 5, lessons=3)
+            add('festival', 'duels', '개전 일합 5번 이기기', r.get('duels', 0), 5, lessons=3)
             add('festival', 'founder', '축제 임무 모두 달성', complete('festival'), 1, title='개국공신')
 
         start = LAUNCH + timedelta(weeks=(now - LAUNCH).days // 7)

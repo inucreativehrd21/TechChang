@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 DAY_START = time(6, 0)
 FACTION_LOCK_DAYS = 7
 BONUS = {'checkin': (2, 1), 'column': (1, 2), 'comment': (1, 1)}     # source: (군령, 하루 한도)
-MIN_COMMENT = 10
+MIN_COMMENT = 5
 TOP_N = 3                                                            # 세력 점수 = 상위 3명 합 ÷ 3
 
 

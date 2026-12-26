@@ -16,7 +16,7 @@
             <div class="gm-ball-copy">
                 <h2 class="gm-ball-title" id="gm-sg-title">테크창 삼국지</h2>
                 {% if samguk.campaign %}
-                <p>세 장수와 함께 황건의 난부터 동탁 토벌까지 20개 전투를 돌파해 보세요. 내 영지와 장수는 다음 날에도 그대로예요.</p>
+                <p>본채 하나뿐인 빈 땅에 성을 세우고, 세 장수에게 병사를 나눠 맡겨 황건의 난부터 전장을 하나씩 돌파해 보세요. 결투장에서는 장수 셋이 병사 없이 맞붙어요.</p>
                 {% else %}
                 <p>매일 아침 6시, 모두 같은 지도와 장수로 새 천하가 열려요. 하루 군령 안에서 가장 높은 점수를 낸 사람이 그날 천하를 통일해요.</p>
                 {% endif %}
@@ -32,8 +32,8 @@
             <a class="gm-ball-mode" href="{% url 'community:samguk_campaign' %}" style="grid-column:1/-1">
                 <span class="gm-ball-tag">PC · 모바일</span>
                 <b>{% if user.is_authenticated %}내 영지로 들어가기{% else %}로그인하고 시작하기{% endif %}</b>
-                <span class="gm-ball-desc">첫 전투는 기본 편성으로 출전해요. 첫 승리로 영입점 100점을 받아 객잔에서 노식을 만날 수 있어요.</span>
-                {% if samguk.world %}<span class="gm-ball-meta">1-3을 마치고 직접 수비대를 등록하면 다른 회원과 교전할 수 있어요.</span>{% endif %}
+                <span class="gm-ball-desc">첫 전투는 정해진 편성 그대로 출전해도 돼요. 첫 승리로 영입점 100점을 받아 객잔에서 노식을 만날 수 있어요.</span>
+                {% if samguk.world %}<span class="gm-ball-meta">전역 1-3을 이기고 수비대를 세우면 다른 성주와 겨룰 수 있어요.</span>{% endif %}
             </a>
             {% else %}
             <a class="gm-ball-mode" href="{% url 'community:samguk_home' %}">

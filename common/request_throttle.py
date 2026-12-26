@@ -22,6 +22,8 @@ _THREAD_LOCKS = tuple(Lock() for _ in range(64))
 
 
 def _canonical_ip(ip):
+    if ip.startswith('user-'):                                  # 회원마다 세는 게임 요청(common.middleware)
+        return ip
     try:
         return ip_address(ip).compressed
     except ValueError:
