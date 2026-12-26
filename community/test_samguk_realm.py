@@ -2,6 +2,7 @@
 from copy import deepcopy
 from io import StringIO
 from itertools import combinations
+from random import Random
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -170,6 +171,22 @@ class GrowthTests(SimpleTestCase):
         self.assertEqual(growth.progress(1, growth.NEED[1])[::2], (10, True))
         self.assertEqual(growth.progress(5, 0), (10, 1, False))
 
+    def test_officer_adjustments_reach_the_right_battle(self):
+        self.assertEqual(set(battle.FIT), set(OFFICERS))
+        for code, row in battle.FIT.items():
+            plain = growth.mods(code, battle.UNITS[code], 5)
+            for kind in (battle.MELEE, battle.WAR, battle.SOLO):
+                self.assertTrue(.75 <= row[kind] <= 1.35, code)
+                mod = battle.mods(dict(team=[code], grow=[[5, 0, 0, None]]), kind)[0]
+                self.assertAlmostEqual(mod['hp'], plain['hp']*row[kind])
+                self.assertAlmostEqual(mod['atk'], plain['atk']*row[kind])
+        five, two = (battle.mods(dict(team=[c], grow=[[star, 0, 0, None]]), battle.SOLO)[0]
+                     for c, star in (('guanyu', 5), ('luzhi', 2)))
+        rng = Random(11)                                        # 보정이 없을 때는 5성 관우가 2성 노식에게 열에 한 번쯤만 이겼어요
+        won = [battle.bout(('guanyu', n % 3, five), ('luzhi', n//3 % 3, two), place, rng, log=False)['win']
+               for n, place in enumerate([*battle.PLACES]*3)]
+        self.assertGreater(sum(won), len(won)/2)
+
     def test_every_officer_has_a_passive_with_readable_text(self):
         self.assertLessEqual(set(passive.PAS), set(OFFICERS))
         self.assertEqual({g['skill'] for g in OFFICERS.values()}, set(passive.KIND))
@@ -191,8 +208,8 @@ class FieldTests(SimpleTestCase):
         for n, name in enumerate(field.MAPS):
             ground = field.field(name)
             sides = [dict(team=roster[6*n+k:6*n+k+3], types=[0, 1, 2], men=[1500]*3) for k in (0, 3)]
-            fights = [[[(c, i+3*battle.ranged(c), m) for i, (c, m) in enumerate(zip(s['team'], battle.mods(s)))] for s in sides],
-                      [[(c, i, i, 150, m) for i, (c, m) in enumerate(zip(s['team'], battle.mods(s)))] for s in sides]]
+            fights = [[[(c, i+3*battle.ranged(c), m) for i, (c, m) in enumerate(zip(s['team'], battle.mods(s, 0)))] for s in sides],
+                      [[(c, i, i, 150, m) for i, (c, m) in enumerate(zip(s['team'], battle.mods(s, 1)))] for s in sides]]
             for teams in fights:
                 r = field.run(teams, battle.UNITS, battle.MOTIF, 7+n, name, log=True)
                 last = {}
