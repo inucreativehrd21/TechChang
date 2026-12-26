@@ -1,4 +1,4 @@
-"""테크창 삼국지 — 규칙 엔진(docs/samguk-design.md 3·4장). DB 를 모르는 순수 함수.
+"""테크창 삼국지 — 규칙 엔진(docs/samguk/samguk-design.md 3·4장). DB 를 모르는 순수 함수.
 
 판(board)은 samguk_board.generate() 가 날짜로 만든 그날의 천하이고 모두에게 같다.
 한 사람의 판 진행(state)은 JSON 으로 저장할 수 있는 dict 이며 apply() 가 행동 하나씩 바꾼다.

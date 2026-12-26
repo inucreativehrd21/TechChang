@@ -1,4 +1,4 @@
-"""테크창 삼국지 — 카탈로그(장수·도시·특기·세력·군벌). DB 가 아니라 코드에 둔다(docs/samguk-design.md 9장).
+"""테크창 삼국지 — 카탈로그(장수·도시·특기·세력·군벌). DB 가 아니라 코드에 둔다(docs/samguk/samguk-design.md 9장).
 
 판을 만들 때 필요한 값은 SamgukDay.board 에 스냅숏으로 박아 두므로, 여기를 고쳐도 지난 판은 바뀌지 않는다.
 장수 명단 자체는 samguk_roster.py, 등급·능력치 규칙 검사는 validate().

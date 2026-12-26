@@ -1,4 +1,4 @@
-"""테크창 삼국지 — DB 층(docs/samguk-design.md 2·3·9장). 규칙은 samguk_rules, 판 생성은 samguk_board.
+"""테크창 삼국지 — DB 층(docs/samguk/samguk-design.md 2·3·9장). 규칙은 samguk_rules, 판 생성은 samguk_board.
 
 - 게임일: 06:00 에 바뀐다(KST). game_day() 가 지금이 어느 게임일인지 알려 준다.
 - 하루 한 판, 다시 시작 없음. 행동 하나 = SamgukAction 한 줄(seq 로 중복 요청을 막는다).

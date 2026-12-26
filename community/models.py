@@ -1422,7 +1422,7 @@ class LiteSeason(models.Model):
         unique_together = [('career', 'year')]
 
 
-# ── 테크창 삼국지(docs/samguk-design.md 9장, 규칙 community/samguk_rules.py) ─────────────
+# ── 테크창 삼국지(docs/samguk/samguk-design.md 9장, 규칙 community/samguk_rules.py) ─────────────
 class SamgukDay(models.Model):
     """하루 한 판 — 06:00 에 열리는 그날의 천하. board 는 처음 만든 그대로 둔다(카탈로그를 고쳐도 지난 판은 그대로)."""
     date = models.DateField(unique=True)

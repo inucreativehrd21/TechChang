@@ -1,4 +1,4 @@
-"""테크창 삼국지 — 오늘의 천하 생성기(docs/samguk-design.md 2·6.2장).
+"""테크창 삼국지 — 오늘의 천하 생성기(docs/samguk/samguk-design.md 2·6.2장).
 
 같은 날짜면 같은 판이 나온다. DB 층은 처음 만든 판을 SamgukDay.board 에 저장해 두고 다시 만들지 않는다.
 
