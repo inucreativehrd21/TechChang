@@ -29,12 +29,13 @@ def atomic_write(path, data, *, private=False):
             raise ValueError('산출물 경로에 심볼릭 링크를 사용할 수 없어요.')
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700 if private else 0o755)
         temporary = path.with_name('.'+path.name+'.'+uuid.uuid4().hex+'.tmp')
+        mode = 0o600 if private else 0o644
         try:
-            with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-                                  0o600 if private else 0o644), 'wb') as file:
+            with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode), 'wb') as file:
                 file.write(data)
                 file.flush()
                 os.fsync(file.fileno())
+            os.chmod(temporary, mode)   # 실행기 UMask=0077 이 공개 그림을 0600 으로 깎아 nginx 403
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
