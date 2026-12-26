@@ -37,6 +37,7 @@ class WorldTests(TestCase):
         self.a, self.b, self.c = [verified('world'+i) for i in 'ABC']
         self.now = NOON
         self.time = patch('django.utils.timezone.now', return_value=self.now).start()
+        patch.object(world, 'ZONE', 10**6).start()              # MySQL은 성 번호를 되돌리지 않아, 셋이 다른 구역으로 갈릴 수 있어요
         self.addCleanup(patch.stopall)
         for user in (self.a, self.b, self.c):
             self.settle(user, army=1)

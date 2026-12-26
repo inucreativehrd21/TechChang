@@ -8,7 +8,7 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from . import (samguk_campaign as campaign, samguk_campaign_battle as battle, samguk_convert as convert, samguk_estate as estate,
-               samguk_field as field, samguk_growth as growth, samguk_passive as passive)
+               samguk_field as field, samguk_growth as growth, samguk_passive as passive, samguk_world as world)
 from .models import SamgukArena, SamgukCampaign, SamgukFort
 from .samguk import GameError
 from .test_samguk import verified
@@ -298,7 +298,7 @@ class ConvertTests(TestCase):
             me, fort = verified('neighbour'), SamgukFort.objects.get()
             campaign.execute(me, {'op': 'sync'})
             look = lambda **value: campaign.execute(me, dict(op='world', value=value))['result']
-            city = next(c for c in look(action='map')['cities'] if c['id'] == fort.pk)
+            city = next(c for c in look(action='map', zone=world.region(fort))['cities'] if c['id'] == fort.pk)
             self.assertEqual((city['level'], len(city['stars']), city['power'] > 0), (4, 3, True))
             self.assertEqual(look(action='visit', target=fort.pk)['visit']['level'], 4)
 
