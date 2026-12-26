@@ -144,6 +144,9 @@ PLACES = {key: dict(name=m['name'], hanja=m['hanja'], text=m['text']) for key, m
 CAMP_POWER = .01                                                # 병영 한 단계마다 그 병종이 주는 피해
 WALL_POWER = .01                                                # 성벽 평균 한 단계마다 늘어나는 수비 병사
 STAGE_MEN = json.loads(Path(__file__).with_name('samguk_stage_men.json').read_text())
+# 장수마다 [삼영전, 병사 전투, 1대1]에서 체력과 공격에 곱하는 보정. samguk_tune_officers 명령이 만들어요.
+FIT = json.loads(Path(__file__).with_name('samguk_fit.json').read_text())
+MELEE, WAR, SOLO = range(3)
 
 
 def ranged(code):
@@ -170,13 +173,14 @@ def spread(total, shares):
     return men
 
 
-def mods(side):
-    """장수마다 별·레벨·돌파에 병과 조합, 일기토 기술, 병영 훈련을 더해요."""
+def mods(side, kind):
+    """장수마다 별·레벨·돌파에 전투 방식(MELEE·WAR·SOLO)별 보정, 병과 조합, 일기토 기술, 병영 훈련을 더해요."""
     team, types, camps = side['team'], side.get('types'), side.get('camps')
     pairs = [effect for *_, effect in growth.synergy(UNITS[c]['troop'] for c in team)]
     out = []
     for i, (code, (star, level, limit, gear)) in enumerate(zip(team, side.get('grow') or newborn(team))):
-        extra = [*pairs, *([duels.SKILLS[gear][1]] if gear in duels.SKILLS else []),
+        fit = FIT.get(code, (1, 1, 1))[kind]
+        extra = [dict(hp=fit, atk=fit), *pairs, *([duels.SKILLS[gear][1]] if gear in duels.SKILLS else []),
                  *([dict(atk=1+CAMP_POWER*camps[types[i]])] if camps else [])]
         out.append(growth.mods(code, UNITS[code], star, level, limit, extra))
     return out
@@ -228,7 +232,7 @@ def war(mine, foe, *, seed, place, title, style=0, mission=('clear', 50, ''), ai
         lanes = {1: (1,), 2: (0, 2)}.get(len(side['team']), (0, 1, 2))
         men = [m*(1+WALL_POWER*side.get('wall', 0)) for m in side['men']]
         teams.append([(c, lane, t, max(1., m/SHOW), mod) for c, lane, t, m, mod in
-                      zip(side['team'], lanes, side['types'], men, mods(side))])
+                      zip(side['team'], lanes, side['types'], men, mods(side, WAR))])
         first += [round(m) for m in men]
     n, heads = len(mine['team']), (chief(mine, style), chief(foe, style))
     stop = {'head': lambda us: us[n].hp <= 0, 'escort': lambda us: us[heads[0]].hp <= 0}.get(mode)
@@ -245,7 +249,8 @@ def war(mine, foe, *, seed, place, title, style=0, mission=('clear', 50, ''), ai
 
 def melee(mine, foe, *, seed, place, title, style=0, log=True):
     """병사 없이 장수끼리 3대3"""
-    teams = [[(c, i+3*ranged(c), mod) for i, (c, mod) in enumerate(zip(side['team'], mods(side)))] for side in (mine, foe)]
+    teams = [[(c, i+3*ranged(c), mod) for i, (c, mod) in enumerate(zip(side['team'], mods(side, MELEE)))]
+             for side in (mine, foe)]
     heads = chief(mine, style), chief(foe, style)
     r = field.run(teams, UNITS, MOTIF, seed, place, stance=(mine['t'], foe['t']), log=log, head=heads, trial=weights(style))
     if not log:
@@ -268,7 +273,7 @@ def bout(a, b, place, rng, hp=(1., 1.), log=True, **line):
 def relay(mine, foe, *, seed, place, title, log=True):
     """대장전. t 는 장수마다의 전술 셋이고, 이긴 장수는 체력을 조금 되찾아 다음 상대와 이어 싸워요."""
     rng = Random(seed)
-    A, B = ([*zip(side['team'], side['t'], mods(side))] for side in (mine, foe))
+    A, B = ([*zip(side['team'], side['t'], mods(side, SOLO))] for side in (mine, foe))
     at, hp, used, ghost, rounds = [0, 0], [1., 1.], [False, False], None, []
     left = [100]*6
     while at[0] < 3 and at[1] < 3:
@@ -297,7 +302,7 @@ def relay(mine, foe, *, seed, place, title, log=True):
 def duel(mine, foe, *, seed, place, title, style=0):
     """대표끼리 겨루는 일기토"""
     heads = chief(mine, style), chief(foe, style)
-    a, b = ((side['team'][i], max(0, side['t']), mods(side)[i]) for side, i in zip((mine, foe), heads))
+    a, b = ((side['team'][i], max(0, side['t']), mods(side, SOLO)[i]) for side, i in zip((mine, foe), heads))
     r = bout(a, b, place, Random(seed))
     out = outcome('duel', dict(mine, team=[a[0]]), dict(foe, team=[b[0]]), r, [health(u) for u in r['units']], r['win'],
                   place, title, caps=[0, 0], open=int(not r['win']))

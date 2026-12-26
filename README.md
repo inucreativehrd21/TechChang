@@ -31,7 +31,7 @@ Q&A 커뮤니티, 브라우저 게임, 회원 포트폴리오, AI 가상 연구�
 | 야구선수 키우기 정식 | 사이트 활동으로 훈련하고 시간대마다 경기를 치르는 리그 |
 | 야구선수 키우기 라이트 | 로그인 없이 고등학교부터 은퇴까지 한 판 커리어 |
 | 야구선수 키우기 익스트림 | 성장 폭이 큰 별도 커리어·순위 (`ROOKIE_EXTREME_ENABLED`) |
-| 테크창 삼국지 | 장수 영입·편성·전투, 장원, 결투장 |
+| 테크창 삼국지 | 영지 짓기, 장수 육성, 병사를 나눠 싸우는 전역, 삼영전과 대장전, 천하도 채팅 |
 | 숫자야구 · 2048 · 지뢰찾기 | 퍼즐 게임과 리더보드 |
 
 ### AI 가상 연구실 (`/lab/`)
@@ -105,7 +105,7 @@ TechChang/
 ├── schedule/        # 일정 앱 (아직 사이트에 연결하지 않았어요)
 ├── templates/       # PC(base.html)·모바일(base_mobile.html, mobile/) 템플릿
 ├── static/          # CSS, JavaScript, 글꼴, 이미지
-├── scripts/         # 테스트 묶음 실행, 삼국지 효과 빌드·검사
+├── scripts/         # 테스트 묶음 실행
 ├── deploy/          # nginx 설정, systemd 유닛
 ├── docs/            # ops · lab · rookie · samguk
 ├── gunicorn.conf.py
@@ -162,7 +162,7 @@ export DJANGO_SETTINGS_MODULE=config.settings.prod
 | 계정·AI | [소셜 로그인](docs/ops/social-login-setup.md) · [2단계 인증](docs/ops/member-2fa-design.md) · [포트폴리오 주소](docs/ops/portfolio-public-addresses.md) · [구독 폴백](docs/ops/codex-subscription-fallback.md) |
 | 연구실 | [통합 인계](docs/lab/lab-handoff.md) · [코드 격리 실행 설계안](docs/lab/lab-code-sandbox-design.md) · [뉴스레터 디자인](docs/lab/newsletter-design.md) |
 | 야구선수 키우기 | [밸런스](docs/rookie/rookie-balance-v2.md) · [MLB 계약](docs/rookie/rookie-mlb-contracts.md) · [경기 환경](docs/rookie/rookie-environment.md) · [시리즈 전광판](docs/rookie/rookie-series-board.md) · [특성 기획안](docs/rookie/rookie-traits-proposal.md) · [정식 모드 기획](docs/rookie/rookie-full-remake-proposal.md) · [4시즌 계획](docs/rookie/rookie-season4-plan.md) · [이미지 제작 기록](docs/rookie/art/) |
-| 삼국지 | [규칙서](docs/samguk/samguk-design.md) · [전역](docs/samguk/samguk-campaign.md) · [천하도와 영지전](docs/samguk/samguk-social-war.md) · [장수 스킬](docs/samguk/samguk-skills-97.md) · [일기토](docs/samguk/samguk-duel-v9.md) · [대집결](docs/samguk/samguk-rally.md) |
+| 삼국지 | [규칙서](docs/samguk/samguk-remake.md) · [전투 규칙](docs/samguk/samguk-melee.md) · [장수 패시브](docs/samguk/samguk-passives.md) · [대집결](docs/samguk/samguk-rally.md) · 개편 전 기록: [매일 모드](docs/samguk/samguk-design.md), [전역](docs/samguk/samguk-campaign.md), [천하도와 영지전](docs/samguk/samguk-social-war.md), [장수 스킬](docs/samguk/samguk-skills-97.md), [일기토](docs/samguk/samguk-duel-v9.md) |
 | 일정 앱 | [schedule/README.md](schedule/README.md) |
 
 ---
