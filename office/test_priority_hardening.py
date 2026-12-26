@@ -5,6 +5,7 @@ import uuid
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
+from unittest import skipIf
 from unittest.mock import patch
 from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
@@ -79,6 +80,17 @@ class AssetIntegrityTests(TestCase):
             self.assertNotEqual(first, second)
             self.assertEqual(Path(folder, first).read_bytes(), b'first')
             self.assertEqual(store_chart(b'first'), first)
+
+    @skipIf(os.name == 'nt', 'POSIX 파일 권한')
+    def test_public_chart_stays_readable_under_restrictive_umask(self):
+        from .artifacts import store_chart
+        with tempfile.TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            previous = os.umask(0o077)
+            try:
+                chart = store_chart(b'chart')
+            finally:
+                os.umask(previous)
+            self.assertEqual(Path(folder, chart).stat().st_mode & 0o777, 0o644)
 
 
 class ExecutionBoundaryTests(TestCase):
