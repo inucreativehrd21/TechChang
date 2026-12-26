@@ -29,26 +29,27 @@ class PrivacyNoticeTests(TestCase):
         return self.client.get(path, HTTP_USER_AGENT=ua).content.decode()
 
     def test_notice_window_runs_from_announcement_to_two_weeks_after_effective(self):
-        info = legal.info('privacy', '20270107')
-        self.assertIsNone(legal.privacy_notice(date(2026, 12, 9)))
-        self.assertEqual(legal.privacy_notice(info['announced'])['key'], '20270107')
-        self.assertIsNotNone(legal.privacy_notice(date(2027, 1, 21)))
-        self.assertIsNone(legal.privacy_notice(date(2027, 1, 22)))
+        info = legal.info('privacy', '20270108')
+        self.assertGreaterEqual(info['effective'] - info['announced'], timedelta(days=7))   # 처리방침 15조
+        self.assertIsNone(legal.privacy_notice(info['announced'] - timedelta(days=1)))
+        self.assertEqual(legal.privacy_notice(info['announced'])['key'], '20270108')
+        self.assertIsNotNone(legal.privacy_notice(date(2027, 1, 22)))
+        self.assertIsNone(legal.privacy_notice(date(2027, 1, 23)))
 
     def test_home_shows_notice_with_summary_on_pc_and_mobile(self):
-        with on(date(2026, 12, 10)):
+        with on(date(2027, 1, 2)):
             for ua in (PC, MOBILE):
                 with self.subTest(ua=ua):
                     html = self.page(ua=ua)
                     self.assertIn(NOTICE, html)
-                    self.assertIn('data-version="20270107"', html)
-                    self.assertIn('2027년 1월 7일부터', html)
-                    self.assertIn('/privacy/20270107/', html)
+                    self.assertIn('data-version="20270108"', html)
+                    self.assertIn('2027년 1월 8일부터', html)
+                    self.assertIn('/privacy/20270108/', html)
                     self.assertIn('js/site-popups.js', html)
 
     def test_legal_and_login_pages_stay_quiet(self):
-        with on(date(2026, 12, 10)):
-            for path in ('/privacy/', '/privacy/20270107/', '/terms/', '/common/login/'):
+        with on(date(2027, 1, 2)):
+            for path in ('/privacy/', '/privacy/20270108/', '/terms/', '/common/login/'):
                 with self.subTest(path=path):
                     self.assertNotIn(NOTICE, self.page(path))
 

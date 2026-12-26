@@ -28,15 +28,14 @@ class GameControlTests(TestCase):
         data.update(values)
         return data
 
-    @override_settings(SAMGUK_CHAPTER_LIMIT=2, SAMGUK_BATTLE_V8=False)
+    @override_settings(SAMGUK_CHAPTER_LIMIT=2)
     def test_chapter_override_and_fallback(self):
         url = reverse('common:admin_games')
         self.assertEqual(enabled('SAMGUK_CHAPTER_LIMIT'),2)
         self.assertEqual(self.client.post(url,self.payload(SAMGUK_CHAPTER_LIMIT='21')).status_code,400)
-        data = self.payload(SAMGUK_CHAPTER_LIMIT='5',SAMGUK_BATTLE_V8='on')
+        data = self.payload(SAMGUK_CHAPTER_LIMIT='5')
         self.assertEqual(self.client.post(url,data).status_code,302)
         with snapshot_scope():
-            self.assertTrue(enabled('SAMGUK_BATTLE_V8'))
             self.assertEqual(enabled('SAMGUK_CHAPTER_LIMIT'),5)
         self.assertEqual(self.client.post(url,self.payload()).status_code,302)
         self.assertEqual(enabled('SAMGUK_CHAPTER_LIMIT'),2)

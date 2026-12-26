@@ -79,9 +79,9 @@ class SecurityMiddleware:
     
     # 실제 플레이 화면과 액션만 게임 한도를 적용해요. UA 검사는 그대로 유지해요.
     SAMGUK_PLAY = {
-        'GET': frozenset(('/samguk/', '/samguk/campaign/', '/samguk/tutorial/',
+        'GET': frozenset(('/samguk/', '/samguk/campaign/', '/samguk/campaign/chat/', '/samguk/tutorial/',
                           '/samguk/manor/', '/samguk/inn/', '/samguk/codex/')),
-        'POST': frozenset(('/samguk/campaign/command/', '/samguk/act/', '/samguk/start/',
+        'POST': frozenset(('/samguk/campaign/command/', '/samguk/campaign/chat/', '/samguk/act/', '/samguk/start/',
                            '/samguk/faction/', '/samguk/quest/recruit/', '/samguk/tutorial/choice/',
                            '/samguk/tutorial/act/', '/samguk/manor/do/', '/samguk/inn/pick/')),
     }
@@ -107,14 +107,20 @@ class SecurityMiddleware:
             if is_operator(getattr(request, 'user', None)) and _admin_otp_session_ok(request):
                 return None
 
-        game_limits = is_game_path or (
+        samguk = (
             request.path in self.SAMGUK_PLAY.get(request.method, ())
             and getattr(getattr(request, 'user', None), 'is_authenticated', False)
         )
+        game_limits = is_game_path or samguk
+        # 로그인해야 하는 삼국지는 회원마다 세요. 같은 학교 망이나 공유기를 쓰는 다른 회원까지 막지 않아요.
+        player = f'user-{request.user.pk}' if samguk else client_ip
         # 2. Rate Limiting 확인 (게임 경로는 더 관대한 제한)
         if game_limits:
-            if self.is_game_rate_limited(client_ip):
-                self.block_ip(client_ip, "Game rate limit exceeded")
+            # 채팅 새 글 확인(5초마다)은 시간당 횟수에 넣지 않아요. 분당 한도는 아래에서 그대로 걸려요.
+            polling = request.method == 'GET' and request.path == '/samguk/campaign/chat/'
+            if not polling and self.is_game_rate_limited(player):
+                if not samguk:
+                    self.block_ip(client_ip, "Game rate limit exceeded")
                 logger.warning(f"Game rate limit exceeded for IP: {client_ip}")
                 return HttpResponse("너무 빠르게 플레이하고 있습니다. 잠시 후 다시 시도해주세요.", status=429)
         else:
@@ -125,7 +131,7 @@ class SecurityMiddleware:
 
         # 3. DDoS 패턴 감지 (게임 경로는 더 관대한 임계값)
         if game_limits:
-            if self.detect_game_ddos_pattern(client_ip):
+            if self.detect_game_ddos_pattern(player):
                 self.block_ip(client_ip, "Game DDoS pattern detected")
                 logger.warning(f"Game DDoS pattern detected from IP: {client_ip}")
                 return HttpResponse("비정상적인 게임 플레이가 감지되었습니다.", status=403)
