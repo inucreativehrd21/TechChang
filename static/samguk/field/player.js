@@ -75,12 +75,12 @@ export class Player{
   this.tags.forEach((g,i)=>{const a=W.A[i],s=a.s,rg=this.raging(i,r.t),gone=!s||a.gone<r.t||a.wets?.some(w=>r.t>w[1]&&r.t<w[2]),off=gone||r.flat>0||r.fury>.3&&!rg||a.dead<r.t+.02||r.t>W.end;let c=null,talk=null;
    if(!gone&&!(r.flat>0))for(const m of W.says)if(m.i==i&&r.t>=m.t&&r.t<m.end){if(m.kind=='talk')talk=m;else if(m.kind=='tag'&&(!c||(m.pri||0)>=(c.pri||0)))c=m}
    g.d.hidden=off;g.say.hidden=!talk;if(off&&!talk)return;
-   const J=a.J,x=S.X(s.x+J.head.o[0]*a.dir*S.scale(s.y))*k,y=(S.Y(s.y)-(J.head.o[1]+24)*S.scale(s.y)*S.cam.z)*k;let w=38,h=18;
+   const o=a.J.head.o,[x,y]=S.at(a,[o[0],o[1]+24]).map(v=>v*k);let w=38,h=18;
    if(!off){const v=q?q[i][2]/this.P.units[i].max:1,bt=W.bits(i,r.t);g.d.classList.toggle('rage',!!rg);g.d.classList.toggle('low',!rg&&v<=.25);g.i.style.transform=`scaleX(${rg?(rg.t1-r.t)/(rg.t1-rg.t0):max(0,v)})`;
     const st=rg?[['u','불사 '+Math.ceil(rg.t1-r.t)]]:STATE.filter(s=>bt&s[0]&&(!small||s[0]==128)).slice(0,2).map(s=>[s[2],s[1]]),key=st.join();if(g.key!==key){g.key=key;g.st.hidden=!key;g.st.replaceChildren(...st.map(([c,t])=>el('em',c,t)))}
     const text=c?c.text+(c.han||''):'';if(g.text!==text){g.text=text;g.cap.hidden=!text;g.cap.className='cap'+(c?.pas?' pas p'+c.pas:'');g.cap.textContent=c?c.text:'';if(c?.han){const h=el('i',0,c.han);h.lang='zh-Hant';g.cap.append(h)}}
     const wide=c?.pas==2;w=max(38,text?text.length*(wide?small?13:19:12)+14:0);h=text?wide?46:36:18;on.push({g,x,y:max(h+4,y),w,h})}
-   if(talk){if(g.line!==talk.text){g.line=talk.text;g.say.textContent=talk.text;g.sw=0}const sw=g.sw||=g.say.offsetWidth,sh=g.sh=g.say.offsetHeight,X=clamp(x,sw/2+5,W1-sw/2-5),Y=max(sh+6,y-(off?4:h+(small?4:8)));g.at=[X,Y,sw,sh,clamp(x-X,-sw/2+12,sw/2-12)]}else g.at=null});
+   if(talk){if(g.line!==talk.text){g.line=talk.text;g.say.textContent=talk.text;g.sw=0}const sw=g.sw||=g.say.offsetWidth,sh=g.sh=g.say.offsetHeight,X=clamp(x,sw/2+5,W1-sw/2-5),Y=max(sh+6+(this.verdict&&r.t>W.end&&this.k==this.rounds.length-1?88*k:0),y-(off?4:h+(small?4:8)));g.at=[X,Y,sw,sh,clamp(x-X,-sw/2+12,sw/2-12)]}else g.at=null});
   // 이름표가 겹치면 뒤에 선 쪽을 위로 올려요.
   on.sort((a,b)=>b.y-a.y).forEach((a,i)=>{for(const b of on.slice(0,i))if(abs(a.x-b.x)<(a.w+b.w)/2&&a.y>b.y-b.h&&a.y-a.h<b.y)a.y=b.y-b.h});
   const ease=(g,x,y)=>{g.x=lerp(g.x??x,x,abs((g.x??x)-x)>40?1:.5);g.y=lerp(g.y??y,y,abs((g.y??y)-y)>40?1:.5)};for(const{g,x,y}of on){ease(g,x,y);g.d.style.transform=`translate(${g.x.toFixed(1)}px,${g.y.toFixed(1)}px)`}

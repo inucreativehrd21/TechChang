@@ -11,14 +11,16 @@ const mixc=(a,b,t)=>{const q=(x,s)=>x>>>s&255;return(0xff000000|round(lerp(q(a,1
 export const TONE={guanyu:['#d9f0d2','#3f8f5f','#173f2c'],zhangfei:['#f3dfc2','#7a5344','#241a1c'],lubu:['#ffd9c2','#c4301c','#4a1016'],zhugeliang:['#f4f8f6','#93abb4','#38485a'],zhangliao:['#d6e4f7','#3f66b0','#17224a'],zhouyu:['#ffe2a0','#d8632a','#5a1a14']};for(const k in TONE)TONE[k]=TONE[k].map(hex);
 
 export class Stage{
- constructor(w,h,bg,ss=2){this.w=w;this.h=h;this.bg=bg;this.fb=new Uint32Array(w*h);this.out=new Uint8ClampedArray(this.fb.buffer);this.k=bg.k||1;this.cam={x:bg.w/2/this.k,y:bg.h/2/this.k,z:this.k};this.R=new Dots(600,430,ss);this.ss=ss;this.xi=new Int32Array(w)}
+ constructor(w,h,bg,ss=2){this.w=w;this.h=h;this.bg=bg;this.fb=new Uint32Array(w*h);this.out=new Uint8ClampedArray(this.fb.buffer);this.k=bg.k||1;this.cam={x:bg.w/2/this.k,y:bg.h/2/this.k,z:this.k};this.R=new Dots(600,430,ss);this.ss=ss;this.xi=new Int32Array(w);this.who=new Uint8Array(w*h);this.see=0}
  X(x){return(x-this.cam.x)*this.cam.z+this.w/2} Y(y){return(y-this.cam.y)*this.cam.z+this.h/2}
  // 배경. dim=어둡게(0~1), paper=한지로 덮는 정도(0~1)
- back(dim=0,paper=0,sheet=PAPER){const{w,h,fb,bg,cam,xi}=this,k=1-dim,z=cam.z,q=this.k;for(let x=0;x<w;x++)xi[x]=clamp(floor(((x+.5-w/2)/z+cam.x)*q),0,bg.w-1);
+ back(dim=0,paper=0,sheet=PAPER){this.who.fill(0);const{w,h,fb,bg,cam,xi}=this,k=1-dim,z=cam.z,q=this.k;for(let x=0;x<w;x++)xi[x]=clamp(floor(((x+.5-w/2)/z+cam.x)*q),0,bg.w-1);
   const px=bg.px,K=round(k*256),add=round(20*dim)<<16|round(13*dim)<<8|round(14*dim);let pr=-1;for(let y=0;y<h;y++){const r=clamp(floor(((y+.5-h/2)/z+cam.y)*q),0,bg.h-1)*bg.w,o=y*w;if(r==pr)fb.copyWithin(o,o-w,o);else if(!dim)for(let x=0;x<w;x++)fb[o+x]=px[r+xi[x]];else for(let x=0;x<w;x++){const c=px[r+xi[x]];fb[o+x]=(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)+((c&0xff00)*K>>>8&0xff00)+add)>>>0}pr=r}
   if(paper>0)for(let y=0;y<h;y++){const o=y*w,by=(y&3)*4;for(let x=0;x<w;x++)if(B4[by+(x&3)]<paper)fb[o+x]=sheet}}
- px(x,y,c){x=floor(x);y=floor(y);if(x>=0&&y>=0&&x<this.w&&y<this.h)this.fb[y*this.w+x]=c}
- dt(x,y,c,a){x=floor(x);y=floor(y);if(x>=0&&y>=0&&x<this.w&&y<this.h&&B4[(y&3)*4+(x&3)]<a)this.fb[y*this.w+x]=c}
+ // see: 0보다 크면 장수의 무릎 위를 덮는 점을 그만큼만 남겨서, 무엇에 가려도 장수가 비쳐 보여요.
+ px(x,y,c){x=floor(x);y=floor(y);if(x>=0&&y>=0&&x<this.w&&y<this.h&&!this.thin(x,y))this.fb[y*this.w+x]=c}
+ dt(x,y,c,a){x=floor(x);y=floor(y);if(x>=0&&y>=0&&x<this.w&&y<this.h&&B4[(y&3)*4+(x&3)]<a&&!this.thin(x,y))this.fb[y*this.w+x]=c}
+ thin(x,y){return this.see>0&&this.who[y*this.w+x]&&B4[(y&3)*4+(x&3)]>=this.see}
  rect(x,y,w,h,c,a=1){x=round(x);y=round(y);for(let j=0;j<h;j++)for(let i=0;i<w;i++)a>=1?this.px(x+i,y+j,c):this.dt(x+i,y+j,c,a)}
  line(x0,y0,x1,y1,c,wd=1,a=1,taper=0){const n=max(1,ceil(max(abs(x1-x0),abs(y1-y0))));for(let i=0;i<=n;i++){const u=i/n,q=max(1,round(wd*(taper?1-taper*abs(u*2-1):1)));this.rect(lerp(x0,x1,u)-q/2,lerp(y0,y1,u)-q/2,q,q,c,typeof a=='function'?a(u):a)}}
  disc(x,y,rx,ry,c,a=1){for(let j=-ceil(ry);j<=ry;j++){const w=rx*Math.sqrt(max(0,1-j*j/(ry*ry)));for(let i=-floor(w);i<=w;i++)this.dt(x+i,y+j,c,a)}}
@@ -29,13 +31,17 @@ export class Stage{
  // 멀리 선 사람은 조금 작게
  scale(y){return lerp(.92,1.08,clamp((y-240)/390))}
  // 세워 둔 물건(나무·바위·천막)과 병사: 도트 그림을 그대로 찍어요. a는 솎기, tint는 덮을 색
- sprite(im,x,y,{flip=false,k=1,a=1,tint=0,dim=0}={}){const z=this.cam.z/this.k*k,w=im.w*z,h=im.h*z,X=round(this.X(x)-(flip?im.w-im.ax:im.ax)*z),Y=round(this.Y(y)-im.ay*z);if(X>this.w||X+w<0||Y>this.h||Y+h<0)return;const{fb,w:W}=this,K=256-round(dim*256);for(let j=max(0,-Y);j<h&&Y+j<this.h;j++){const r=min(im.h-1,floor(j/z))*im.w,o=(Y+j)*W,by=((Y+j)&3)*4;for(let i=max(0,-X);i<w&&X+i<W;i++){let u=min(im.w-1,floor(i/z));if(flip)u=im.w-1-u;const c=im.px[r+u];if(!(c>>>24)||a<1&&B4[by+((X+i)&3)]>=a)continue;fb[o+X+i]=tint||(dim?(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)|((c&0xff00)*K>>>8&0xff00))>>>0:c)}}}
- under(A){const f=A.s.P;return this.X(A.s.x+(f.px*.9+(f.frx+f.flx-f.px*2)*.2)*A.dir)}
+ sprite(im,x,y,{flip=false,k=1,a=1,tint=0,dim=0}={}){const z=this.cam.z/this.k*k,w=im.w*z,h=im.h*z,X=round(this.X(x)-(flip?im.w-im.ax:im.ax)*z),Y=round(this.Y(y)-im.ay*z);if(X>this.w||X+w<0||Y>this.h||Y+h<0)return;const{fb,w:W}=this,K=256-round(dim*256);for(let j=max(0,-Y);j<h&&Y+j<this.h;j++){const r=min(im.h-1,floor(j/z))*im.w,o=(Y+j)*W,by=((Y+j)&3)*4;for(let i=max(0,-X);i<w&&X+i<W;i++){let u=min(im.w-1,floor(i/z));if(flip)u=im.w-1-u;const c=im.px[r+u];if(!(c>>>24)||a<1&&B4[by+((X+i)&3)]>=a||this.see&&this.thin(X+i,Y+j))continue;fb[o+X+i]=tint||(dim?(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)|((c&0xff00)*K>>>8&0xff00))>>>0:c)}}}
+ // 동작이 몸을 옮긴 거리. s.x 는 동작을 시작한 자리라서, 길게 달리면 몸은 수백 칸 앞에 있어요.
+ ran(A,s=A.s){return s.P.px-A.g.px}
+ // 몸의 한 점 [앞, 위] → 화면
+ at(A,p,s=A.s){const d=s.dir||A.dir,k=this.ran(A,s),z=this.cam.z*this.scale(s.y);return[this.X(s.x+k*d)+(p[0]-k)*z*d,this.Y(s.y)-p[1]*z]}
+ under(A){const f=A.s.P,k=this.ran(A);return this.X(A.s.x+(k+(f.px-k)*.9+(f.frx+f.flx-f.px*2)*.2)*A.dir)}
  shadow(A){const s=A.s,z=this.cam.z*this.scale(s.y),f=s.P,cx=this.under(A),y=this.Y(s.y)+1.5*z,lift=clamp(max(0,min(f.fry,f.fly))/40),w=(20+abs(f.flx-f.frx)*.36)*z*(1-lift*.5);this.disc(cx,y,w,5.2*z,INK,.55-lift*.25);this.disc(cx,y,w*.72,3.4*z,INK,.8-lift*.4)}
  // 장수 한 명. tint=[r,g,b,세기], veil=점을 솎아 흐리게, wl=물 높이(그 아래는 물에 잠겨 안 보여요)
- officer(A,{tint=null,veil=1,keep=false,line,wl=1e9,under=null}={}){const s=A.s,z=this.cam.z*this.scale(s.y),R=this.R,sx=this.X(s.x),sy=this.Y(s.y),ax=300,ay=350,d=A.dir;const sq=s.turn??1;R.clear();if(sx<-160*z||sx>this.w+160*z)return null;
-  const ox=d>0?ax+sx-floor(sx):ax+ceil(sx)-sx,oy=ay+sy-floor(sy),qx=d>0?floor(sx)-ax:round(sx+ox),qy=floor(sy)-ay;A.p.draw(R,z,ox,oy);const o=new Uint32Array(R.finish({tint,...(line?{line}:{})}).buffer),[x0,y0,x1,y1]=R.box,{fb,w,h}=this,RW=R.w;let img=null;if(keep||under){img={w:max(0,x1-x0),h:max(0,y1-y0),d:new Uint8Array(max(0,(x1-x0)*(y1-y0))),wx:s.x,wy:s.y,z,x:0,y:y0-ay,dir:d,x0:x0-ax};for(let y=y0;y<min(y1,wl-qy);y++)for(let x=x0;x<x1;x++)if(o[y*RW+x]>>>24)img.d[(y-y0)*img.w+x-x0]=1;if(under)under(img)}
-  for(let y=max(y0,-qy);y<min(y1,h-qy,wl-qy);y++){const r=y*RW,by=((y+qy)&3)*4,fo=(y+qy)*w;for(let x=x0;x<x1;x++){const c=o[r+x];if(!(c>>>24))continue;let X=d>0?x+qx:qx-x-1;if(sq<1){X=round(sx+(X-sx)*sq)}if(X<0||X>=w)continue;if(veil<1&&B4[by+(X&3)]>=veil)continue;fb[fo+X]=c}}
+ officer(A,{tint=null,veil=1,keep=false,line,wl=1e9,under=null}={}){const s=A.s,z=this.cam.z*this.scale(s.y),R=this.R,d=A.dir,k=this.ran(A),wx=s.x+k*d,sx=this.X(wx),sy=this.Y(s.y),ax=300,ay=350,knee=sy-20*z;const sq=s.turn??1;R.clear();if(sx<-160*z||sx>this.w+160*z)return null;
+  const ox=d>0?ax+sx-floor(sx):ax+ceil(sx)-sx,oy=ay+sy-floor(sy),qx=d>0?floor(sx)-ax:round(sx+ox),qy=floor(sy)-ay;A.p.draw(R,z,ox-k*z,oy);const o=new Uint32Array(R.finish({tint,...(line?{line}:{})}).buffer),[x0,y0,x1,y1]=R.box,{fb,w,h,who}=this,RW=R.w;let img=null;if(keep||under){img={w:max(0,x1-x0),h:max(0,y1-y0),d:new Uint8Array(max(0,(x1-x0)*(y1-y0))),wx,wy:s.y,z,x:0,y:y0-ay,dir:d,x0:x0-ax};for(let y=y0;y<min(y1,wl-qy);y++)for(let x=x0;x<x1;x++)if(o[y*RW+x]>>>24)img.d[(y-y0)*img.w+x-x0]=1;if(under)under(img)}
+  for(let y=max(y0,-qy);y<min(y1,h-qy,wl-qy);y++){const r=y*RW,by=((y+qy)&3)*4,fo=(y+qy)*w,up=y+qy<knee?1:0;for(let x=x0;x<x1;x++){const c=o[r+x];if(!(c>>>24))continue;let X=d>0?x+qx:qx-x-1;if(sq<1){X=round(sx+(X-sx)*sq)}if(X<0||X>=w)continue;if(veil<1&&B4[by+(X&3)]>=veil)continue;fb[fo+X]=c;who[fo+X]=up}}
   return img}
  // 지나간 자리에 남는 그림자(잔상)
  ghost(g,c,a){const sx=this.X(g.wx),sy=this.Y(g.wy),k=this.cam.z*this.scale(g.wy)/g.z;for(let y=0;y<g.h*k;y++){const r=min(g.h-1,floor(y/k))*g.w;for(let x=0;x<g.w*k;x++)if(g.d[r+min(g.w-1,floor(x/k))]){const lx=g.x0*k+x;this.dt(g.dir>0?sx+lx:sx-lx-1,sy+g.y*k+y,c,a)}}}
@@ -43,7 +49,7 @@ export class Stage{
  stamp(m,x,y,c,edge=INK,a=1){x=round(x-m.w/2);y=round(y-m.h/2);const on=(i,j)=>i>=0&&j>=0&&i<m.w&&j<m.h&&m.d[j*m.w+i];for(let j=-2;j<m.h+2;j++)for(let i=-2;i<m.w+2;i++){if(on(i,j))a>=1?this.px(x+i,y+j,c):this.dt(x+i,y+j,c,a);else if(edge&&(on(i-1,j)||on(i+1,j)||on(i,j-1)||on(i,j+1)||on(i-1,j-1)||on(i+1,j+1)||on(i-1,j+1)||on(i+1,j-1)||on(i,j-2)||on(i,j+2)||on(i-2,j)||on(i+2,j)))a>=1?this.px(x+i,y+j,edge):this.dt(x+i,y+j,edge,a)}}
 }
 // 무기 날의 두 끝을 화면 좌표로. 휘두른 자국은 이 값으로만 그려서 몸동작과 어긋나지 않아요.
-export function bladeAt(S,A,t,ext=0){const s=A.sample(t),J=solve(s.P,A.p.B,A.p.ends),z=S.cam.z*S.scale(s.y),b=A.k.blade,q=v=>{const p=[0,1,2].map(i=>J.W.o[i]+J.W.d[i]*v);return[S.X(s.x)+p[0]*z*(s.dir||A.dir),S.Y(s.y)-p[1]*z+p[2]*z*.1]};return[q(b[0]),q(b[1]+ext),z]}
+export function bladeAt(S,A,t,ext=0){const s=A.sample(t),J=solve(s.P,A.p.B,A.p.ends),z=S.cam.z*S.scale(s.y),b=A.k.blade,q=v=>{const p=[0,1,2].map(i=>J.W.o[i]+J.W.d[i]*v),a=S.at(A,p,s);return[a[0],a[1]+p[2]*z*.1]};return[q(b[0]),q(b[1]+ext),z]}
 // 휘두른 자국: 붓이 지나간 초승달
 export function trail(S,A,t,[t0,t1],o={}){const life=o.life||.15,a=max(t0,t-life),b=min(t1,t);if(b<=a+.001)return;const c=o.tone||TONE[A.code],n=max(4,ceil((b-a)/.007)),P=[];for(let i=0;i<=n;i++){const tt=lerp(a,b,i/n),q=bladeAt(S,A,tt,o.ext||0);P.push([q[0],q[1],clamp((t-tt)/life),q[2]])}
  if(o.thrust){const L=P.at(-1),F=P[0],z=L[3];for(const[k,w,col]of[[0,5,c[1]],[0,2,c[0]],[-7,1,c[0]],[6,1,c[2]]])S.line(F[1][0],F[1][1]+k*z,L[1][0]-(k?14*z*A.dir:0),L[1][1]+k*z,col,max(1,round(w*z)),u=>.15+u*.95);return}
@@ -124,7 +130,7 @@ export function embers(S,t,e){const k=smooth((t-e.t0)/.2)*(1-smooth((t-e.t1)/.6)
 
 // ── 장비: 함성 ────────────────────────────────────────────
 // 소리의 벽: 붓으로 그은 두꺼운 초승달이 겹겹이 밀려나가고, 훑고 간 땅에서 흙이 뒤집혀요.
-export function roar(S,t,e){const{A,t0,t1}=e;if(t<t0||t>t1+.5)return;const J=A.J,z=S.cam.z*S.scale(A.s.y),o=J.head.o,d=A.dir,x=S.X(A.s.x)+(o[0]+J.head.F.f[0]*9)*z*d,y=S.Y(A.s.y)-(o[1]+3)*z,C=[INK,PAPER,hex('#a33a26'),hex('#4a1a18')];
+export function roar(S,t,e){const{A,t0,t1}=e;if(t<t0||t>t1+.5)return;const J=A.J,z=S.cam.z*S.scale(A.s.y),o=J.head.o,d=A.dir,[x,y]=S.at(A,[o[0]+J.head.F.f[0]*9,o[1]+3]),C=[INK,PAPER,hex('#a33a26'),hex('#4a1a18')];
  for(let i=0;i<9;i++){const b=t0+i*.14;if(b>t1)break;const u=(t-b)/.72;if(u<0||u>1)continue;const r=(18+300*(1-(1-u)**1.7))*z,w=max(2,(i%2?13:31)*(1-u*.7)*z),n=ceil(r*1.75);
   for(let j=0;j<=n;j++){const v=j/n*2-1,g=v*.8,r2=r+(noise(v*120+i*40,u*60)-.45)*30*z*(.3+u),ed=1-abs(v)**5,W=w*(.3+.7*ed),br=.62+.75*noise(v*170+i*9,i*31);for(let k=0;k<W;k++){const q=k/W;S.dt(x+cos(g)*(r2-k)*d,y+sin(g)*(r2-k)*.92,C[q<.14?0:q<.52?1:q<.8?2:3],(1.3-u*1.1)*ed*br*(q>.8?.6:1))}}
   for(let k=0;k<6;k++)puff(S,x+d*(r*.97-k*7*z),S.Y(A.s.y-14+k*8),(7+13*u)*z,k%2?hex('#e6cf9f'):hex('#a98b5e'),(1-u)*1.05,i*3+k)}
