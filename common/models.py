@@ -14,6 +14,7 @@ class VisitObservation(models.Model):
     id = models.CharField(primary_key=True, max_length=32)
     date = models.DateField(db_index=True)
     visible = models.BooleanField(default=False)
+    # shortcut: 아래 map_* 는 더 이상 쓰지 않아요. 2026-12 방문 수 정정 여부를 정한 뒤 마이그레이션으로 지워요.
     map_agent = models.CharField(max_length=32, null=True)
     map_address = models.CharField(max_length=32, null=True)
     map_filters = models.CharField(max_length=32, null=True)

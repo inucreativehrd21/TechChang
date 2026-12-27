@@ -1,7 +1,6 @@
 """정상 HTML 방문을 한국 시간 기준 세션당 하루 한 번 집계해요."""
 import re
 from datetime import timedelta
-from ipaddress import ip_address
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
@@ -15,43 +14,41 @@ from django.utils.crypto import salted_hmac
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
-from common.login_throttle import client_ip
 from common.models import VisitObservation
 from community.models import DailyVisitor
 
 
 OBSERVATION_DAYS = 7
-MAP_MIN_SESSIONS = 30
-MAP_MIN_ADDRESSES = 20
-MAP_MIN_FILTERS = 20
-CLEAR_MAP_SIGNALS = dict(map_agent=None, map_address=None, map_filters=None)
 
 
 def _daily_digest(day, kind, value):
     return salted_hmac(f'visitor-tracking:{day}:{kind}', value, algorithm='sha256').hexdigest()[:32]
 
 
-def _map_signals(request, day):
-    filters = getattr(request, 'visitor_map_filters', None)
-    if not filters or request.headers.get('Referer'):
-        return {}
-    try:
-        address = ip_address(client_ip(request))
-    except ValueError:
-        return {}
-    if address.is_unspecified:
-        return {}
-    address = getattr(address, 'ipv4_mapped', None) or address
-    return {
-        'map_agent': _daily_digest(day, 'agent', request.headers['User-Agent'].strip()),
-        'map_address': _daily_digest(day, 'address', str(address)),
-        'map_filters': _daily_digest(day, 'filters', repr(filters)),
-    }
+def _needs_visible(request):
+    """분산 수집기가 긁는 진입이에요: 유입 경로 없는 지도 검색 조건 화면과 거기서 따라간 로그인·가입 링크."""
+    if request.headers.get('Referer'):
+        return False
+    return (bool(getattr(request, 'visitor_map_filters', None))
+            or request.GET.get('next', '').startswith('/map/'))
 
 
-def _clear_map_candidate(request, session_key, visit):
-    VisitObservation.objects.filter(pk=visit['id'], map_agent__isnull=False).update(**CLEAR_MAP_SIGNALS)
-    request.session[session_key] = {**visit, 'map_candidate': False}
+def _count_visit(request, day, visible=False):
+    session_key = f'visited_{day}'  # 이전 홈 집계와 호환해 당일 중복을 피해요.
+    browser_session = getattr(request.session, 'session_key', None)
+    visit_id = _daily_digest(day, 'session', browser_session) if browser_session else uuid4().hex
+    with transaction.atomic():
+        observation, created = VisitObservation.objects.get_or_create(
+            pk=visit_id, defaults={'date': day, 'visible': visible},
+        )
+        if created:
+            row, first_visit = DailyVisitor.objects.get_or_create(date=day, defaults={'visitor_count': 1})
+            if not first_visit:
+                DailyVisitor.objects.filter(pk=row.pk).update(visitor_count=F('visitor_count') + 1)
+    request.session[session_key] = {'id': visit_id, 'visible': observation.visible}
+    if created:
+        from community.site_stats import CACHE_KEY
+        cache.delete(CACHE_KEY)
 
 
 @require_POST
@@ -63,34 +60,27 @@ def visit_visible(request):
         session_key = f'visited_{day}'
         visit = request.session.get(session_key)
         if isinstance(visit, dict) and not visit['visible']:
-            VisitObservation.objects.filter(pk=visit['id'], date=day, visible=False).update(
-                visible=True, **CLEAR_MAP_SIGNALS,
-            )
-            request.session[session_key] = {**visit, 'visible': True, 'map_candidate': False}
+            if visit.get('pending'):
+                _count_visit(request, day, visible=True)
+            else:
+                VisitObservation.objects.filter(pk=visit['id'], date=day, visible=False).update(visible=True)
+                request.session[session_key] = {**visit, 'visible': True}
     return HttpResponse(status=204)
 
 
 def recent_visit_counts(today):
     """최근 일별 방문 합계와 관측 신호를 같은 단위의 세션 수로 돌려줘요."""
     first_day = today - timedelta(days=OBSERVATION_DAYS - 1)
-    days = {first_day + timedelta(days=i): dict(observed=0, visible=0, suspected=0)
+    days = {first_day + timedelta(days=i): dict(observed=0, visible=0)
             for i in range(OBSERVATION_DAYS)}
-    groups = (VisitObservation.objects.filter(date__range=(first_day, today))
-              .values('date', 'map_agent')
-              .annotate(sessions=Count('pk'), visible_count=Count('pk', filter=Q(visible=True)),
-                        addresses=Count('map_address', distinct=True),
-                        filters=Count('map_filters', distinct=True)))
+    groups = (VisitObservation.objects.filter(date__range=(first_day, today)).values('date')
+              .annotate(sessions=Count('pk'), visible_count=Count('pk', filter=Q(visible=True))))
     for group in groups:
-        day = days[group['date']]
-        day['observed'] += group['sessions']
-        day['visible'] += group['visible_count']
-        if (group['map_agent'] and group['sessions'] >= MAP_MIN_SESSIONS
-                and group['addresses'] >= MAP_MIN_ADDRESSES and group['filters'] >= MAP_MIN_FILTERS):
-            day['suspected'] += group['sessions'] - group['visible_count']
+        days[group['date']].update(observed=group['sessions'], visible=group['visible_count'])
 
     totals = dict(DailyVisitor.objects.filter(date__range=(first_day, today)).values_list('date', 'visitor_count'))
     return [dict(date=day.strftime('%m/%d'), count=totals.get(day, 0),
-                 unclassified=max(0, totals.get(day, 0) - counts['visible'] - counts['suspected']), **counts)
+                 unclassified=max(0, totals.get(day, 0) - counts['visible']), **counts)
             for day, counts in days.items()]
 
 
@@ -154,34 +144,19 @@ class VisitorTrackingMiddleware:
         session_key = f'visited_{today}'  # 이전 홈 집계와 호환해 당일 중복을 피해요.
         visit = request.session.get(session_key)
         if visit:
-            if (isinstance(visit, dict) and visit['map_candidate']
-                    and (not getattr(request, 'visitor_map_filters', None) or request.headers.get('Referer'))):
-                _clear_map_candidate(request, session_key, visit)
+            # 보류해 둔 방문이 다른 화면으로 이동하면 표시 신호가 없어도 세요.
+            if isinstance(visit, dict) and visit.get('pending') and not _needs_visible(request):
+                _count_visit(request, today)
             return
 
-        browser_session = getattr(request.session, 'session_key', None)
-        visit_id = _daily_digest(today, 'session', browser_session) if browser_session else uuid4().hex
-        signals = _map_signals(request, today)
-        with transaction.atomic():
-            observation, created = VisitObservation.objects.get_or_create(
-                pk=visit_id, defaults={'date': today, **signals},
-            )
-            if created:
-                row, first_visit = DailyVisitor.objects.get_or_create(date=today, defaults={'visitor_count': 1})
-                if not first_visit:
-                    DailyVisitor.objects.filter(pk=row.pk).update(visitor_count=F('visitor_count') + 1)
-        visit = {'id': visit_id, 'visible': observation.visible, 'map_candidate': bool(observation.map_agent)}
-        if visit['map_candidate'] and not signals:
-            _clear_map_candidate(request, session_key, visit)
+        if _needs_visible(request):
+            request.session[session_key] = {'pending': True, 'visible': False}
         else:
-            request.session[session_key] = visit
+            _count_visit(request, today)
         # 날짜별 플래그가 세션에 계속 쌓이지 않게 해요.
         for key in list(request.session.keys()):
             if key.startswith('visited_') and key != session_key:
                 del request.session[key]
-        if created:
-            from community.site_stats import CACHE_KEY
-            cache.delete(CACHE_KEY)
 
     def is_page_visit(self, request, response):
         if response.status_code != 200:

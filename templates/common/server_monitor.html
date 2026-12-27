@@ -276,7 +276,6 @@
                 <th scope="col">날짜</th>
                 <th scope="col" class="text-end">전체</th>
                 <th scope="col" class="text-end">표시 확인</th>
-                <th scope="col" class="text-end">자동 수집 의심</th>
                 <th scope="col" class="text-end">미판정</th>
               </tr>
             </thead>
@@ -287,9 +286,7 @@
                 <td class="text-end">{{ item.count }}</td>
                 {% if item.observed %}
                 <td class="text-end">{{ item.visible }}</td>
-                <td class="text-end">{{ item.suspected }}</td>
                 {% else %}
-                <td class="text-end">—</td>
                 <td class="text-end">—</td>
                 {% endif %}
                 <td class="text-end">{{ item.unclassified }}</td>
@@ -298,7 +295,7 @@
             </tbody>
           </table>
         </div>
-        <p class="ad-muted small mb-0">표시 확인은 브라우저에서 페이지가 보였다는 신호예요. 자동 수집 의심은 칼럼 지도의 반복 검색 패턴을 기준으로 해요.</p>
+        <p class="ad-muted small mb-0">표시 확인은 브라우저에서 페이지가 보였다는 신호예요.</p>
       </div>
 
       <!-- 질문 7일 추이 -->
