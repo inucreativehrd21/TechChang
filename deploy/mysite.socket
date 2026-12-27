@@ -1,0 +1,14 @@
+# 파일 위치: /etc/systemd/system/mysite.socket (설치 방법은 mysite.service 머리말)
+# 8000 포트를 systemd 가 잡고 있어서, mysite 를 재시작하는 동안 온 요청은 거절되지 않고 기다려요.
+# 사이트를 멈춰 둘 때는 소켓도 함께: sudo systemctl stop mysite.socket mysite
+# (mysite 만 멈추면 다음 요청이 다시 깨워요)
+
+[Unit]
+Description=TechChang Gunicorn socket
+
+[Socket]
+ListenStream=127.0.0.1:8000
+Backlog=2048
+
+[Install]
+WantedBy=sockets.target

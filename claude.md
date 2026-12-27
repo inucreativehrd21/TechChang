@@ -78,8 +78,8 @@ python scripts/test_groups.py all --slow # 배포 전: 전체 (= manage.py test,
 
 ## 배포 참고
 
-- **저장소의 설정 사본**: `deploy/nginx.conf`, `deploy/mysite.service` (`gunicorn.conf.py`는 서비스가 읽으므로 루트 유지)
-- **서비스**: `/etc/systemd/system/mysite.service`
+- **저장소의 설정 사본**: `deploy/nginx.conf`, `deploy/mysite.service`, `deploy/mysite.socket` (`gunicorn.conf.py`는 서비스가 읽으므로 루트 유지)
+- **서비스**: `/etc/systemd/system/mysite.service` + `mysite.socket`(8000 포트). 멈춰 둘 때는 `sudo systemctl stop mysite.socket mysite` — 서비스만 멈추면 다음 요청이 다시 깨워요
 - **Nginx**: `/etc/nginx/sites-available/techchang`
 - **로그**: `sudo journalctl -u mysite -n 50`, `logs/django.log`
 - **정적파일**: `python manage.py collectstatic --clear`
