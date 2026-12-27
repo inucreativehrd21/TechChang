@@ -5,9 +5,9 @@
 .sgp-hud{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
 .sgp-team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
 .sgp-man{display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 8px;align-content:center;align-items:center;min-width:0;border:solid transparent;border-width:8px 10px 11px 9px;border-image:url(../realm/ui/btn_dark.webp) 20 24 28 fill/9px 11px 12px}
-.sgp-man canvas{grid-row:1/4;width:46px;height:46px;image-rendering:pixelated;border:2px solid #140a07;outline:2px solid var(--brass);outline-offset:-4px}
+.sgp .sgp-man .face{grid-row:1/4;width:46px;height:46px;border-color:#140a07}
 .sgp-man b{font-size:15px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff3d3}
-.sgp-man small{line-height:1.3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sgp-man small{contain:strict;height:1.3em;line-height:1.3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sgp-man.bench{opacity:.75}
 .sgp-man.out{opacity:.45;filter:grayscale(1)}
 .sgp-bar{position:relative;height:12px;border:solid #140a07;border-width:2px 5px;background:#140a07;box-shadow:inset 3px 0 #140a07}
@@ -17,13 +17,14 @@
 .r .sgp-bar i{background:var(--theirs)}
 .sgp .sgp-bar i.lag{background:#f7e6c280}
 .sgp-clock{display:grid;justify-items:center;text-align:center;line-height:1.25}
-.sgp-clock b{display:grid;place-content:center;width:62px;height:62px;padding-bottom:3px;font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff3d3;text-shadow:0 2px #4a0e08;background:url(../realm/ui/medal.webp) 50%/100%}
+.sgp-clock b{contain:strict;display:grid;place-content:center;width:62px;height:62px;padding-bottom:3px;font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff3d3;text-shadow:0 2px #4a0e08;background:url(../realm/ui/medal.webp) 50%/100%}
 .sgp-clock small{font-weight:700}
 .sgp-screen{position:relative;overflow:hidden;cursor:pointer}
 .sgp-screen::after{content:"";position:absolute;inset:0;border:12px solid transparent;border-image:url(../realm/ui/frame.webp) 24/12px;pointer-events:none}
 .sgp-screen canvas{display:block;width:100%;aspect-ratio:16/9;image-rendering:auto;clip-path:polygon(10px 2px,calc(100% - 10px) 2px,calc(100% - 2px) 10px,calc(100% - 2px) calc(100% - 10px),calc(100% - 10px) calc(100% - 2px),10px calc(100% - 2px),2px calc(100% - 10px),2px 10px)}
 .sgp .sgp-wait{position:absolute;inset:4px;display:grid;place-content:center;text-align:center;padding:16px;background:#140a07;color:#d5bb8b}
-.sgp-tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+/* 글자와 막대가 바뀌어도 바깥 배치를 다시 셈하지 않도록 자리마다 가둬 둬요(contain). */
+.sgp-tags{position:absolute;inset:0;pointer-events:none;contain:strict}
 .sgp-tag{position:absolute;left:0;top:0;width:0;will-change:transform}
 .sgp-tag>*{position:absolute;transform:translateX(-50%)}
 .sgp-tag :is(b,em),.sgp-tag .cap{font-weight:800;white-space:nowrap;color:#fff;text-shadow:var(--edge)}
@@ -42,10 +43,10 @@
 .sgp-tag.rage .hp i,.sgp-man.rage .sgp-bar i.hp{background:linear-gradient(#ffd0a0 34%,#ff5a34 34% 72%,#b3200e 72%)}
 .sgp-man.rage{border-image-source:url(../realm/ui/btn_red.webp)}
 .sgp .sgp-say{position:absolute;left:0;top:0;max-width:min(15em,44%);width:max-content;padding:4px 11px 5px;background:#fbf0d3;color:#2a1913;border:2px solid #1c0f0a;border-radius:3px;font-size:14.5px;line-height:19px;font-weight:700;text-align:center;word-break:keep-all;z-index:2;will-change:transform}
-.sgp-say::before,.sgp-say::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));top:100%;margin-left:-8px;border:8px solid transparent;border-bottom:0;border-top-color:#1c0f0a}
+.sgp-say::before,.sgp-say::after{content:"";position:absolute;left:50%;top:100%;margin-left:-8px;transform:translateX(var(--tail,0px));border:8px solid transparent;border-bottom:0;border-top-color:#1c0f0a}
 .sgp-say::after{margin:-1px 0 0 -5px;border-width:5px;border-bottom:0;border-top-color:#fbf0d3}
 .sgp-ctl{display:flex;gap:6px;align-items:center}
-.sgp-ctl input[type=range]{flex:1 1 120px;min-width:60px}
+.sgp-ctl input[type=range]{flex:1 1 120px;min-width:60px;contain:strict}
 .sgp-ctl button[aria-pressed=true]{border-image-source:url(../realm/ui/btn_red.webp);color:#fff3d3}
 .sgp-play{min-width:96px}
 .sgp-rounds{display:flex;flex-wrap:wrap;gap:4px}
@@ -54,11 +55,11 @@
 /* 장면이 좁으면 장수 칸의 얼굴을 줄이고, 더 좁으면 병종 이름 없이 수만 보여요. */
 @container (min-width:730px) and (max-width:1040px){
 .sgp-man{grid-template-columns:36px minmax(0,1fr);gap:0 6px}
-.sgp-man canvas{width:36px;height:36px}
+.sgp .sgp-man .face{width:36px;height:36px}
 .sgp-man b{font-size:14px}
 }
 @container (min-width:730px) and (max-width:930px){
-.sgp .sgp-man small{font-size:0;line-height:16px}
+.sgp .sgp-man small{font-size:0;height:16px;line-height:16px}
 .sgp-man small span{font-size:13px}
 }
 @media(max-width:760px),(max-height:480px){
@@ -66,9 +67,9 @@
 .sgp-hud{gap:4px}
 .sgp-team{grid-template-columns:1fr;gap:0}
 .sgp-man{grid-template-columns:32px minmax(0,1fr);gap:0 6px;border-width:5px 7px 7px 6px;border-image-width:7px 9px 9px}
-.sgp-man canvas{width:32px;height:32px;outline-width:1px;outline-offset:-3px}
+.sgp .sgp-man .face{width:32px;height:32px;outline-width:1px;outline-offset:-3px}
 .sgp-man b{font-size:13.5px;line-height:1.2}
-.sgp .sgp-man small{font-size:12px;line-height:1.2;letter-spacing:-.02em}
+.sgp .sgp-man small{font-size:12px;height:1.2em;line-height:1.2}
 .sgp-bar{height:9px;border-width:2px 4px}
 .sgp-clock b{width:50px;height:50px;font-size:15px}
 .sgp .sgp-clock small{font-size:12px}

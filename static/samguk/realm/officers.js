@@ -27,7 +27,8 @@ const view = {tab: 'all', group: '', sort: 'power', page: 0, q: ''}
 const SORT = {power: ['전력 높은 순', (a, b) => strength(b)-strength(a)], star: ['성급 높은 순', (a, b) => starOf(b)-starOf(a) || strength(b)-strength(a)], limit: ['돌파 높은 순', (a, b) => limitOf(b)-limitOf(a) || strength(b)-strength(a)],
   recent: ['최근 영입 순', (a, b) => app.S.owned.indexOf(b)-app.S.owned.indexOf(a)], name: ['이름 순', (a, b) => unit(a).name.localeCompare(unit(b).name, 'ko')]}
 const TABS = {all: ['전체', () => true], duty: ['맡은 일 있음', c => duty(c)], ready: ['승급·돌파 가능', c => growth(c).ready || canLimit(c)]}
-const cols = () => innerWidth < 760 ? 2 : innerWidth < 1080 ? 3 : 4, per = () => cols()*(innerWidth < 760 ? 4 : 1)
+// innerWidth 를 읽으면 그때마다 화면 배치를 다시 셈해서, 너비는 미디어 질의로 물어요.
+const [small, mid] = [760, 1080].map(w => matchMedia(`(max-width:${w-.02}px)`)), cols = () => small.matches ? 2 : mid.matches ? 3 : 4, per = () => cols()*(small.matches ? 4 : 1)
 function chosen(){
   const all = app.S.owned.filter(c => (!view.group || unit(c).group === view.group) && (!view.q || unit(c).name.includes(view.q)))
   return all.filter(TABS[view.tab][1]).sort(SORT[view.sort][1])

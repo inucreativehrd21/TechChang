@@ -1,3 +1,4 @@
+import os
 from contextlib import contextmanager
 from ipaddress import ip_address
 from pathlib import Path
@@ -7,6 +8,7 @@ from zlib import crc32
 
 from django.conf import settings
 from django.core.cache import caches
+from django.core.cache.backends.filebased import FileBasedCache
 from django.core.files import locks
 from django.db import DatabaseError
 
@@ -21,6 +23,29 @@ TEMPORARY_KEYS = (
 _THREAD_LOCKS = tuple(Lock() for _ in range(64))
 
 
+class ThrottleCache(FileBasedCache):
+    """요청 제한 기록용 파일 캐시.
+
+    Django 는 값을 쓸 때마다 폴더의 파일을 모두 세고, 기한이 지난 파일은 스스로 지우지 않아요. 기록이 쌓일수록
+    모든 요청이 느려져서, 워커마다 10분에 한 번만 살피며 기한이 지난 기록부터 지워요.
+    """
+    _next_sweep = 0
+
+    def _cull(self):
+        now = time()
+        if now < ThrottleCache._next_sweep:
+            return
+        ThrottleCache._next_sweep = now + 600
+        for entry in list(os.scandir(self._dir)):
+            try:
+                if entry.name.endswith(self.cache_suffix) and entry.stat().st_mtime < now - self.default_timeout:
+                    with open(entry.path, 'rb') as file:
+                        self._is_expired(file)      # 기한이 지났으면 지워요
+            except FileNotFoundError:               # 다른 워커가 먼저 지웠어요
+                pass
+        super()._cull()                             # 그래도 MAX_ENTRIES 를 넘으면 Django 방식대로 덜어 내요
+
+
 def _canonical_ip(ip):
     if ip.startswith('user-'):                                  # 회원마다 세는 게임 요청(common.middleware)
         return ip
@@ -33,14 +58,13 @@ def _canonical_ip(ip):
 @contextmanager
 def throttle_lock(key):
     stripe = crc32(key.encode('utf-8')) % len(_THREAD_LOCKS)
-    config = settings.CACHES['throttle']
     with _THREAD_LOCKS[stripe]:
-        if config['BACKEND'] != 'django.core.cache.backends.filebased.FileBasedCache':
+        if not isinstance(caches['throttle'], FileBasedCache):
             yield
             return
 
         # shortcut: 파일 캐시라 요청마다 디스크 I/O가 생겨요. 초당 수십 요청을 넘기면 Redis를 검토해요.
-        directory = Path(config['LOCATION']) / '.request-locks'
+        directory = Path(settings.CACHES['throttle']['LOCATION']) / '.request-locks'
         directory.mkdir(parents=True, exist_ok=True)
         with (directory / str(stripe)).open('ab') as lock_file:
             if not locks.lock(lock_file, locks.LOCK_EX):

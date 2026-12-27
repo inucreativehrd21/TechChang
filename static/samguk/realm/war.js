@@ -1,7 +1,7 @@
 // 전역: 장과 전투를 고르고, 편성해서 싸워요. 산채 토벌과 지난 전투 다시 보기도 여기 있어요.
 import {$, app, art, bit, button, face, html, icon, issue, num, on, pop, put, screen, stageNo, stars, starOf, toast, unit, unpop} from './core.js'
 import {armyNow, sendCap} from './estate.js'
-import {TACTIC, TYPE, place, play, rerun} from './battle.js'
+import {TACTIC, TYPE, place, play, prime, rerun} from './battle.js'
 import {Squad, total} from './squad.js'
 import {scene} from './story.js'
 
@@ -33,7 +33,8 @@ function helper(){
   return button('aid', guest ? `지원군 ${unit(guest.envoy).name}` : '지원군 부르기')
 }
 function ready(){
-  const el = $('[data-do=warGo][data-v=go]', host), short = total(squad.plan) > armyNow()
+  const el = $('[data-do=warGo][data-v=go]', host), {team} = squad.plan, short = total(squad.plan) > armyNow()
+  prime(app.R.stages[at].place, [...team, ...rivals(at, team)])
   if (!el || at > app.S.level) return
   el.disabled = short
   put(el, short ? '병사가 모자라요' : '출전')
