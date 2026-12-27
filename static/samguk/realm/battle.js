@@ -1,5 +1,5 @@
 // 전투 보기: 이야기 → 재생 → 결과. 승부는 서버가 이미 정했고 여기서는 보여 주기만 해요.
-import {Player} from '../field/player.js'
+import {Player, ground, officer, troops} from '../field/player.js'
 import {$, $$, app, bar, button, face, growth, html, icon, mine, mute, num, on, pop, put, sfx, sound, sprite, toast, tune, unit, unpop} from './core.js'
 
 const box = $('.rl-battle'), TYPE = ['창병', '방패병', '궁병'], TACTIC = ['돌파', '교란', '수비']
@@ -19,6 +19,17 @@ export function close(){
   player = now = step = null
   show(false)
   box.replaceChildren()
+}
+
+// 편성하는 동안 곧 나올 장수와 전장을 미리 받아 둬요. 전투를 훑어볼 때는 마지막에 멈춘 것만 받아요.
+let soon = 0
+export function prime(map, codes, men = true){
+  clearTimeout(soon)
+  soon = setTimeout(() => {
+    const {field, v} = app.assets
+    tune()
+    Promise.all([ground(field, v, map), men && troops(field, v), ...codes.map(c => officer(field, v, unit(c).rig || c))]).catch(() => {})   // 못 받은 것은 전투를 열 때 다시 받아요
+  }, 400)
 }
 
 // ── 대사 ── 말하는 장수가 크게 나오고, 아무 데나 누르면 다음 말로 넘어가요.

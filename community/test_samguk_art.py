@@ -6,6 +6,7 @@ import subprocess
 from io import StringIO
 from pathlib import Path
 
+from PIL import Image
 from django.conf import settings
 from django.core.management import call_command
 from django.test import SimpleTestCase
@@ -60,6 +61,17 @@ class SamgukScreenTests(SimpleTestCase):
         self.assertLessEqual({n for text in self.code.values() for n in re.findall(r"\b(?:art|bit)\('([\w-]+)'", text)}, set(sheet['THINGS']))
         self.assertLessEqual(set(field.M), set(sheet['TILES']))
         self.assertLessEqual({p['hanja'] for p in [*field.PAS.values(), *field.KIND.values()]}, set(sheet['SEALS']))
+
+    def test_every_officer_has_a_face_cell(self):
+        """얼굴 그림판도 차례로 칸을 찾아요. 장수를 더하고 그림판을 다시 그리지 않으면 엉뚱한 얼굴이 나와요."""
+        field = self.realm.parent/'field'
+        code, css = (field/'faces.js').read_text(encoding='utf-8'), (self.realm/'realm.css').read_text(encoding='utf-8')
+        names, cols = re.search(r"LIST = '([^']+)'", code)[1].split(), int(re.search(r'COLS = (\d+)', code)[1])
+        rows = -(-len(names)//cols)
+        self.assertEqual(names, sorted(p.stem for p in (field/'rigs').glob('*.json')))
+        self.assertIn(f'background-size:{cols}00% {rows}00%;background-position:calc(var(--c)/{cols-1}*100%) calc(var(--r)/{rows-1}*100%)', css)
+        with Image.open(self.realm/'ui/faces.webp') as sheet:
+            self.assertEqual(sheet.size, (cols*48, rows*48))
 
     def test_every_painted_file_is_used(self):
         css = (self.realm/'realm.css').read_text(encoding='utf-8')+(self.realm.parent/'field/player.css').read_text(encoding='utf-8')

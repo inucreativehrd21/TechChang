@@ -57,6 +57,7 @@ export class Land {
     this.base = document.createElement('canvas')
     this.tex = [GRASS, WILD, SAND, WATER].map(speckle)
     this.ready = table(assets).then(() => { this.dirty = true })
+    for (const o of SCENE) this.pic(o.name)
     this.gestures()
     new ResizeObserver(() => this.resize()).observe(canvas)
     this.resize()
@@ -135,20 +136,24 @@ export class Land {
   }
 
   // ── 사람들 ── 장수는 {unit}, 병사는 {troop: 병종}. at 이 있으면 그 자리에 서 있어요.
-  async crowd(list){
+  crowd(list){
     const turn = this.turn = (this.turn || 0)+1
     this.people = this.people.filter(p => list.some(q => q.key === p.key && !q.at === !p.at))
-    for (const q of list) {
+    return Promise.all(list.map(q => {
       const old = this.people.find(p => p.key === q.key)
-      if (old) { Object.assign(old, q.at ? {x: q.at[0], y: q.at[1]} : {}); continue }
-      const [idle, walk] = q.unit ? await Promise.all(['idle', 'walk'].map(k => figure(this.assets, q.unit, k, 1))).catch(() => []) : await soldier(this.assets, q.troop).catch(() => [])
-      if (turn !== this.turn) return
-      if (!idle) continue
-      const p = {...q, idle, walk, dir: 1, t: Math.random()*9, wait: Math.random()*3, k: q.unit ? .44 : .56}
-      if (q.at) [p.x, p.y] = q.at
-      else this.drop(p)
-      this.people.push(p)
-    }
+      if (old) { if (q.at) [old.x, old.y] = q.at; return }
+      // 서 있는 그림이 오는 대로 세우고, 걷는 그림이 마저 오면 걸어요.
+      const come = (idle, walk) => {
+        if (turn !== this.turn) return
+        const p = {...q, idle, walk, dir: 1, t: Math.random()*9, wait: Math.random()*3, k: q.unit ? .44 : .56}
+        if (q.at) [p.x, p.y] = q.at
+        else this.drop(p)
+        this.people.push(p)
+        return p
+      }
+      const move = p => { if (p && !q.at) figure(this.assets, q.unit, 'walk', 1, 2).then(walk => { p.walk = walk }).catch(() => {}) }
+      return (q.unit ? figure(this.assets, q.unit).then(idle => move(come(idle))) : soldier(this.assets, q.troop).then(set => { come(...set) })).catch(() => {})
+    }))
   }
   drop(p){
     for (let i = 0; i < 60; i++) { const x = floor(Math.random()*LOT), y = floor(Math.random()*LOT); if (!this.blocked?.[y*LOT+x]) { p.x = x+.5; p.y = y+.5; break } }
@@ -170,7 +175,7 @@ export class Land {
       p.t += dt
       if (p.say && p.t > p.till) p.say = null
       if (p.at) continue
-      if (p.wait > 0) { p.wait -= dt; continue }
+      if (p.wait > 0 || !(p.walk?.n > 1)) { p.wait -= dt; continue }
       if (!p.path.length) { p.path = this.route(p); if (!p.path.length) p.wait = 5; continue }
       const [x, y] = p.path[0], d = hypot(x-p.x, y-p.y), v = p.unit ? 1.15 : 1.5, step = min(d, v*dt), sx = (x-p.x)-(y-p.y)
       if (abs(sx) > .01) p.dir = sx > 0 ? 1 : -1
@@ -180,7 +185,7 @@ export class Land {
     }
   }
   body(g, p){
-    const moving = !p.at && p.wait <= 0, set = moving ? p.walk : p.idle, f = set[floor(p.t*(moving ? p.unit ? 13 : 10 : 3.3))%set.length], z = this.cam.z*p.k, [x, y] = this.screen(p.x, p.y)
+    const moving = !p.at && p.wait <= 0 && p.walk?.n > 1, set = moving ? p.walk : p.idle, f = set[floor(p.t*(moving ? p.unit ? 13 : 10 : 3.3))%set.n], z = this.cam.z*p.k, [x, y] = this.screen(p.x, p.y)
     g.fillStyle = '#1c2a1a55'
     g.beginPath(); g.ellipse(x, y, 13*this.cam.z, 5*this.cam.z, 0, 0, 7); g.fill()
     g.save()
@@ -320,7 +325,7 @@ export class Land {
       if (!this.on) return
       this.raf = requestAnimationFrame(tick)
       const dt = (t-last)/1000
-      if (document.hidden || dt < (this.dirty || this.drag ? .012 : .03)) return
+      if (document.hidden || this.canvas.closest('[inert]') || dt < (this.dirty || this.drag ? .012 : .03)) return   // 전투가 덮고 있으면 쉬어요
       last = t
       this.frame(min(dt, .1))
     }

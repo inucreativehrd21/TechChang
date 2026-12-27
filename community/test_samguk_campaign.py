@@ -102,9 +102,18 @@ class ShellTests(CampaignCase):
 
     def test_module_addresses_carry_a_version(self):
         """정적 파일은 1년 동안 간직되니, 모듈끼리 부르는 주소도 빠짐없이 버전이 붙어야 해요."""
-        from .views.samguk_campaign_views import scripts
+        from .views.samguk_campaign_views import first_scripts, scripts
         table, static = scripts(), settings.BASE_DIR/'static'
-        self.assertTrue(all(url.endswith(f'?v={settings.STATIC_VERSION}') for url in table.values()))
+        self.assertTrue(all(url.endswith(f'?v={settings.SAMGUK_CODE_VERSION}') for url in table.values()))
+        # 첫 화면이 쓰는 모듈은 미리 받고, 나중에 여는 화면은 미리 받지 않아요.
+        first = first_scripts()
+        self.assertLessEqual({table[settings.STATIC_URL+f'samguk/{name}.js'] for name in ('realm/main', 'realm/core', 'field/player', 'field/styles')}, set(first))
+        self.assertLessEqual(set(first), set(table.values()))
+        self.assertNotIn(table[settings.STATIC_URL+'samguk/realm/war.js'], first)
+        self.login(self.staff)
+        page = self.client.get(self.home).content.decode()
+        self.assertLess(page.index('type="importmap"'), page.index('rel="modulepreload"'))
+        self.assertEqual(page.count('rel="modulepreload"'), len(first))
         called = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.[^'"]+)['"]""")
         for folder in ('realm', 'field'):
             for path in (static/'samguk'/folder).glob('*.js'):

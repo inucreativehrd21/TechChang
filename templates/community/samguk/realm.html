@@ -1,9 +1,13 @@
 {% extends shell %}{% load static %}
 {% block title %}테크창 삼국지{% endblock %}
 {% block extra_css %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'samguk/field/player.css' %}?v={{ STATIC_VERSION }}">
-<link rel="stylesheet" href="{% static 'samguk/realm/realm.css' %}?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="{% static 'samguk/field/player.css' %}?v={{ version }}">
+<link rel="stylesheet" href="{% static 'samguk/realm/realm.css' %}?v={{ version }}">
 <script type="importmap" nonce="{{ csp_nonce }}">{{ scripts|safe }}</script>
+{# 모듈이 모듈을 차례로 부르며 기다리지 않도록 한꺼번에 받아요. 주소표(importmap)보다 뒤에 있어야 해요. #}
+{% for url in modules %}<link rel="modulepreload" href="{{ url }}" nonce="{{ csp_nonce }}">
+{% endfor %}<link rel="preload" as="fetch" href="{{ data.rules }}" crossorigin>
+<link rel="preload" as="fetch" href="{{ data.assets.realm }}land/art.json?v={{ data.assets.v }}" crossorigin>
 {% endblock %}
 {% block content %}
 <div id="realm" class="rl">
@@ -12,8 +16,8 @@
   <div class="rl-hud"><div class="rl-plate"></div><div class="pills"></div></div>
   <div class="rl-tip"></div>
   <div class="rl-quick"></div>
-  <div class="rl-tools"></div>
   <div class="rl-act" hidden></div>
+  <div class="rl-tools"></div>
   <section class="rl-panel" hidden><header></header><div class="rl-body"></div></section>
   <nav class="rl-nav" aria-label="삼국지 메뉴"></nav>
   <section class="rl-battle" aria-label="전투" hidden></section>
@@ -21,8 +25,13 @@
   <dialog id="rl-pop" class="rl-pop"></dialog>
   <div id="rl-toast" role="status" popover="manual"></div>
   {{ data|json_script:"rl-data" }}
+  {# 화면 코드를 받는 동안 첫 상태를 미리 물어봐요(core.js boot). async 모듈이라 스타일을 기다리지 않아요. #}
+  <script type="module" async nonce="{{ csp_nonce }}">
+    window.rlFirst = fetch(JSON.parse(document.getElementById('rl-data').textContent).command, {method: 'POST', credentials: 'same-origin', cache: 'no-store', body: '{"op":"sync"}',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': document.querySelector('#realm [name=csrfmiddlewaretoken]').value}})
+  </script>
 </div>
 {% endblock %}
 {% block script %}{{ block.super }}
-<script type="module" src="{% static 'samguk/realm/main.js' %}?v={{ STATIC_VERSION }}"></script>
+<script type="module" src="{% static 'samguk/realm/main.js' %}?v={{ version }}"></script>
 {% endblock %}

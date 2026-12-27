@@ -1,5 +1,6 @@
 // 화면 묶음의 뼈대: 서버 요청과 상태, 안전한 HTML 조각, 창 여닫기, 자주 쓰는 셈.
 import {stand} from './figure.js'
+import {seat} from '../field/faces.js'
 
 export const $ = (selector, root = document) => root.querySelector(selector)
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)]
@@ -41,9 +42,10 @@ export const changed = () => watchers.forEach(fn => fn())
 
 export class Refused extends Error {}
 let chain = Promise.resolve()
-async function post(url, body){
-  const response = await fetch(url, {method: 'POST', credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(body),
-    headers: {'Content-Type': 'application/json', 'X-CSRFToken': $('#realm [name=csrfmiddlewaretoken]').value}})
+// sent: 이미 보내 둔 요청이 있으면 그 답을 써요.
+async function post(url, body, sent){
+  const response = await (sent || fetch(url, {method: 'POST', credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(body),
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': $('#realm [name=csrfmiddlewaretoken]').value}}))
   if (response.redirected || !response.headers.get('content-type')?.includes('application/json'))
     throw Object.assign(Error(response.status === 429 ? '요청이 많았어요. 잠시 뒤 다시 눌러 주세요.' : '로그인을 다시 확인해 주세요.'), {status: response.status})
   const data = await response.json()
@@ -204,17 +206,12 @@ export const passiveOf = code => {
   return g.passive || (g.tier && starOf(code) >= app.R.growth.kindStar ? app.R.kinds[g.skill] : null)
 }
 
-// ── 그림 ── put() 이 붙인 조각에서 장수 자리를 찾아 그려요.
+// ── 그림 ── 서 있는 장수는 put() 이 붙인 조각에서 자리를 찾아 그려요. 얼굴은 미리 그려 둔 그림판의 한 칸이에요.
 export const sprite = (code, z = 1.5, cls = '') => html`<canvas class="unit ${cls}" data-unit="${code}" data-z="${z}" role="img" aria-label="${unit(code).name}"></canvas>`
-function draw(el){
-  if (el.dataset.unit) return stand(app.assets, el, unit(el.dataset.unit), +el.dataset.z, calm)
-  const u = unit(el.dataset.face)
-  import('../field/player.js').then(m => m.face(el, app.assets.field, app.assets.v, u.rig || u.code, u.group)).catch(() => {})
-}
 // 화면에 보이는 자리만 그려요.
-const seen = new IntersectionObserver(rows => rows.forEach(row => { if (row.isIntersecting) { seen.unobserve(row.target); draw(row.target) } }), {rootMargin: '80px'})
-export const dress = root => $$('canvas:is([data-unit],[data-face])', root).forEach(el => seen.observe(el))
-export const face = (code, cls = '') => html`<canvas class="face ${cls} g-${unit(code).group}" data-face="${code}" role="img" aria-label="${unit(code).name}"></canvas>`
+const seen = new IntersectionObserver(rows => rows.forEach(({isIntersecting, target: el}) => { if (isIntersecting) { seen.unobserve(el); stand(app.assets, el, unit(el.dataset.unit), +el.dataset.z, calm) } }), {rootMargin: '80px'})
+export const dress = root => $$('canvas[data-unit]', root).forEach(el => seen.observe(el))
+export const face = code => { const u = unit(code), [c, r] = seat(u.rig || u.code); return html`<i class="face g-${u.group}" style="--c:${c};--r:${r}" role="img" aria-label="${u.name}"></i>` }
 export const land = name => `${app.assets.realm}land/${name}.webp?v=${app.assets.v}`
 
 // ── 소리 ──
@@ -226,12 +223,13 @@ export function mute(){
 }
 const clips = new Map()
 let audio = null
-// 휴대폰은 한 번 누른 뒤에야 소리를 낼 수 있어요.
-function wake(){
-  if (sound.off || !window.AudioContext) return
-  audio ||= new AudioContext()
-  if (audio.state !== 'running') audio.resume().catch(() => {})
+// 소리 장치를 여는 데 오래 걸리는 기기가 많아서(느린 휴대폰은 0.3초) 한가할 때 미리 열어 둬요.
+export function speaker(){
+  if (!sound.off && window.AudioContext) audio ||= new AudioContext()
+  return audio
 }
+// 휴대폰은 한 번 누른 뒤에야 소리를 낼 수 있어요.
+function wake(){ if (!sound.off && speaker()?.state !== 'running') audio?.resume().catch(() => {}) }
 for (const type of ['pointerup', 'keydown']) addEventListener(type, wake)
 function clip(name){
   if (!clips.has(name)) clips.set(name, fetch(`${app.assets.rpg}sounds/${name}.wav?v=${app.assets.v}`).then(r => { if (!r.ok) throw Error(name); return r.arrayBuffer() }).then(b => audio.decodeAudioData(b)).catch(() => null))
@@ -255,11 +253,13 @@ export function tune(){
   if (audio && !sound.off) ['loose', 'sweep', 'drop'].forEach(clip)
 }
 
+// 첫 상태는 페이지가 이 코드를 받는 동안 미리 물어봐 뒀어요(realm.html 의 rlFirst).
 export async function boot(link){
   app.link = link
   app.assets = link.assets
-  const [rules] = await Promise.all([fetch(link.rules, {credentials: 'same-origin'}).then(r => { if (!r.ok) throw Error('rules'); return r.json() }),
-    post(link.command, {op: 'sync'}).then(data => { app.first = data })])
+  const sent = window.rlFirst
+  window.rlFirst = null
+  const [rules, first] = await Promise.all([fetch(link.rules, {credentials: 'same-origin'}).then(r => { if (!r.ok) throw Error('rules'); return r.json() }), post(link.command, {op: 'sync'}, sent)])
   app.R = rules
-  take(app.first)
+  take(first)
 }

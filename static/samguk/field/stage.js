@@ -10,12 +10,14 @@ const mixc=(a,b,t)=>{const q=(x,s)=>x>>>s&255;return(0xff000000|round(lerp(q(a,1
 // 장수마다 획의 색: [밝은 획, 가운데, 먹]
 export const TONE={guanyu:['#d9f0d2','#3f8f5f','#173f2c'],zhangfei:['#f3dfc2','#7a5344','#241a1c'],lubu:['#ffd9c2','#c4301c','#4a1016'],zhugeliang:['#f4f8f6','#93abb4','#38485a'],zhangliao:['#d6e4f7','#3f66b0','#17224a'],zhouyu:['#ffe2a0','#d8632a','#5a1a14']};for(const k in TONE)TONE[k]=TONE[k].map(hex);
 
+// 장수를 찍는 판(한 장에 10MB)이에요. 한 명을 찍고 바로 옮겨 담으니 모든 무대가 나눠 써요.
+const SHEET={};export const dots=ss=>SHEET[ss]||=new Dots(600,430,ss);
 export class Stage{
- constructor(w,h,bg,ss=2){this.w=w;this.h=h;this.bg=bg;this.fb=new Uint32Array(w*h);this.out=new Uint8ClampedArray(this.fb.buffer);this.k=bg.k||1;this.cam={x:bg.w/2/this.k,y:bg.h/2/this.k,z:this.k};this.R=new Dots(600,430,ss);this.ss=ss;this.xi=new Int32Array(w);this.who=new Uint8Array(w*h);this.see=0}
+ constructor(w,h,bg,ss=2){this.w=w;this.h=h;this.bg=bg;this.fb=new Uint32Array(w*h);this.out=new Uint8ClampedArray(this.fb.buffer);this.k=bg.k||1;this.cam={x:bg.w/2/this.k,y:bg.h/2/this.k,z:this.k};this.R=dots(ss);this.ss=ss;this.xi=new Int32Array(w);this.who=new Uint8Array(w*h);this.see=0}
  X(x){return(x-this.cam.x)*this.cam.z+this.w/2} Y(y){return(y-this.cam.y)*this.cam.z+this.h/2}
  // 배경. dim=어둡게(0~1), paper=한지로 덮는 정도(0~1)
  back(dim=0,paper=0,sheet=PAPER){this.who.fill(0);const{w,h,fb,bg,cam,xi}=this,k=1-dim,z=cam.z,q=this.k;for(let x=0;x<w;x++)xi[x]=clamp(floor(((x+.5-w/2)/z+cam.x)*q),0,bg.w-1);
-  const px=bg.px,K=round(k*256),add=round(20*dim)<<16|round(13*dim)<<8|round(14*dim);let pr=-1;for(let y=0;y<h;y++){const r=clamp(floor(((y+.5-h/2)/z+cam.y)*q),0,bg.h-1)*bg.w,o=y*w;if(r==pr)fb.copyWithin(o,o-w,o);else if(!dim)for(let x=0;x<w;x++)fb[o+x]=px[r+xi[x]];else for(let x=0;x<w;x++){const c=px[r+xi[x]];fb[o+x]=(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)+((c&0xff00)*K>>>8&0xff00)+add)>>>0}pr=r}
+  const px=bg.px,K=round(k*256),add=round(20*dim)<<16|round(13*dim)<<8|round(14*dim);const whole=!dim&&xi[w-1]-xi[0]==w-1;let pr=-1;for(let y=0;y<h;y++){const r=clamp(floor(((y+.5-h/2)/z+cam.y)*q),0,bg.h-1)*bg.w,o=y*w;if(r==pr)fb.copyWithin(o,o-w,o);else if(whole)fb.set(px.subarray(r+xi[0],r+xi[0]+w),o);else if(!dim)for(let x=0;x<w;x++)fb[o+x]=px[r+xi[x]];else for(let x=0;x<w;x++){const c=px[r+xi[x]];fb[o+x]=(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)+((c&0xff00)*K>>>8&0xff00)+add)>>>0}pr=r}
   if(paper>0)for(let y=0;y<h;y++){const o=y*w,by=(y&3)*4;for(let x=0;x<w;x++)if(B4[by+(x&3)]<paper)fb[o+x]=sheet}}
  // see: 0보다 크면 장수의 무릎 위를 덮는 점을 그만큼만 남겨서, 무엇에 가려도 장수가 비쳐 보여요.
  px(x,y,c){x=floor(x);y=floor(y);if(x>=0&&y>=0&&x<this.w&&y<this.h&&!this.thin(x,y))this.fb[y*this.w+x]=c}
@@ -31,7 +33,10 @@ export class Stage{
  // 멀리 선 사람은 조금 작게
  scale(y){return lerp(.92,1.08,clamp((y-240)/390))}
  // 세워 둔 물건(나무·바위·천막)과 병사: 도트 그림을 그대로 찍어요. a는 솎기, tint는 덮을 색
- sprite(im,x,y,{flip=false,k=1,a=1,tint=0,dim=0}={}){const z=this.cam.z/this.k*k,w=im.w*z,h=im.h*z,X=round(this.X(x)-(flip?im.w-im.ax:im.ax)*z),Y=round(this.Y(y)-im.ay*z);if(X>this.w||X+w<0||Y>this.h||Y+h<0)return;const{fb,w:W}=this,K=256-round(dim*256);for(let j=max(0,-Y);j<h&&Y+j<this.h;j++){const r=min(im.h-1,floor(j/z))*im.w,o=(Y+j)*W,by=((Y+j)&3)*4;for(let i=max(0,-X);i<w&&X+i<W;i++){let u=min(im.w-1,floor(i/z));if(flip)u=im.w-1-u;const c=im.px[r+u];if(!(c>>>24)||a<1&&B4[by+((X+i)&3)]>=a||this.see&&this.thin(X+i,Y+j))continue;fb[o+X+i]=tint||(dim?(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)|((c&0xff00)*K>>>8&0xff00))>>>0:c)}}}
+ sprite(im,x,y,{flip=false,k=1,a=1,tint=0,dim=0}={}){const z=this.cam.z/this.k*k,w=im.w*z,h=im.h*z,X=round(this.X(x)-(flip?im.w-im.ax:im.ax)*z),Y=round(this.Y(y)-im.ay*z);if(X>this.w||X+w<0||Y>this.h||Y+h<0)return;const{fb,w:W,who,see,xi}=this,K=256-round(dim*256),i0=max(0,-X),px=im.px,plain=a>=1&&!tint&&!dim&&!(see>0);
+  let n=0;for(let i=i0;i<w&&X+i<W;i++){const u=min(im.w-1,floor(i/z));xi[n++]=flip?im.w-1-u:u}
+  for(let j=max(0,-Y);j<h&&Y+j<this.h;j++){const r=min(im.h-1,floor(j/z))*im.w,by=((Y+j)&3)*4;let o=(Y+j)*W+X+i0;if(plain){for(let i=0;i<n;i++,o++){const c=px[r+xi[i]];if(c>>>24)fb[o]=c}continue}
+   for(let i=0;i<n;i++,o++){const c=px[r+xi[i]];if(!(c>>>24))continue;const q=B4[by+((X+i0+i)&3)];if(q>=a||see>0&&q>=see&&who[o])continue;fb[o]=tint||(dim?(0xff000000|((c&0xff00ff)*K>>>8&0xff00ff)|((c&0xff00)*K>>>8&0xff00))>>>0:c)}}}
  // 동작이 몸을 옮긴 거리. s.x 는 동작을 시작한 자리라서, 길게 달리면 몸은 수백 칸 앞에 있어요.
  ran(A,s=A.s){return s.P.px-A.g.px}
  // 몸의 한 점 [앞, 위] → 화면
@@ -46,8 +51,10 @@ export class Stage{
  // 지나간 자리에 남는 그림자(잔상)
  ghost(g,c,a){const sx=this.X(g.wx),sy=this.Y(g.wy),k=this.cam.z*this.scale(g.wy)/g.z;for(let y=0;y<g.h*k;y++){const r=min(g.h-1,floor(y/k))*g.w;for(let x=0;x<g.w*k;x++)if(g.d[r+min(g.w-1,floor(x/k))]){const lx=g.x0*k+x;this.dt(g.dir>0?sx+lx:sx-lx-1,sy+g.y*k+y,c,a)}}}
  // 1비트 글자
- stamp(m,x,y,c,edge=INK,a=1){x=round(x-m.w/2);y=round(y-m.h/2);const on=(i,j)=>i>=0&&j>=0&&i<m.w&&j<m.h&&m.d[j*m.w+i];for(let j=-2;j<m.h+2;j++)for(let i=-2;i<m.w+2;i++){if(on(i,j))a>=1?this.px(x+i,y+j,c):this.dt(x+i,y+j,c,a);else if(edge&&(on(i-1,j)||on(i+1,j)||on(i,j-1)||on(i,j+1)||on(i-1,j-1)||on(i+1,j+1)||on(i-1,j+1)||on(i+1,j-1)||on(i,j-2)||on(i,j+2)||on(i-2,j)||on(i+2,j)))a>=1?this.px(x+i,y+j,edge):this.dt(x+i,y+j,edge,a)}}
+ stamp(m,x,y,c,edge=INK,a=1){x=round(x-m.w/2);y=round(y-m.h/2);const lay=(L,c)=>{for(let k=0;k<L.length;k+=2)a>=1?this.px(x+L[k],y+L[k+1],c):this.dt(x+L[k],y+L[k+1],c,a)},[body,rim]=m.dots||=split(m);lay(body,c);if(edge)lay(rim,edge)}
 }
+// 글자의 획과 테두리가 찍힐 자리. 글자마다 한 번만 찾아요.
+function split(m){const on=(i,j)=>i>=0&&j>=0&&i<m.w&&j<m.h&&m.d[j*m.w+i],A=[],B=[];for(let j=-2;j<m.h+2;j++)for(let i=-2;i<m.w+2;i++)if(on(i,j))A.push(i,j);else if(on(i-1,j)||on(i+1,j)||on(i,j-1)||on(i,j+1)||on(i-1,j-1)||on(i+1,j+1)||on(i-1,j+1)||on(i+1,j-1)||on(i,j-2)||on(i,j+2)||on(i-2,j)||on(i+2,j))B.push(i,j);return[A,B]}
 // 무기 날의 두 끝을 화면 좌표로. 휘두른 자국은 이 값으로만 그려서 몸동작과 어긋나지 않아요.
 export function bladeAt(S,A,t,ext=0){const s=A.sample(t),J=solve(s.P,A.p.B,A.p.ends),z=S.cam.z*S.scale(s.y),b=A.k.blade,q=v=>{const p=[0,1,2].map(i=>J.W.o[i]+J.W.d[i]*v),a=S.at(A,p,s);return[a[0],a[1]+p[2]*z*.1]};return[q(b[0]),q(b[1]+ext),z]}
 // 휘두른 자국: 붓이 지나간 초승달

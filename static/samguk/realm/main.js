@@ -1,5 +1,5 @@
 // 첫 화면: 영지 위에 머리 막대와 메뉴를 얹고, 주소 뒤 #이름 에 맞는 판을 열어요.
-import {$, $$, app, art, bar, bit, boot, button, go, html, icon, issue, mute, now, num, on, pop, put, screens, setup, sfx, sound, strength, toast, unpop, watch, wire} from './core.js'
+import {$, $$, app, art, bar, bit, boot, button, go, html, icon, issue, mute, now, num, on, pop, put, screens, setup, sfx, sound, speaker, strength, toast, unpop, watch, wire} from './core.js'
 import {armyCap, armyNow, chatter, grainCap, hands, lv, mount, refresh, schedule} from './estate.js'
 
 const root = $('#realm'), panel = $('.rl-panel', root), body = $('.rl-body', panel), E = () => app.S.estate
@@ -109,13 +109,16 @@ function frame(){
 }
 async function start(){
   put($('.rl-wait', root), html`<p>성문을 여는 중이에요.</p>`)
-  try { await boot(JSON.parse($('#rl-data').textContent)) } catch (error) {
+  try {
+    const ready = boot(JSON.parse($('#rl-data').textContent))
+    map ||= mount($('canvas', root), $('.rl-act', root))          // 상태를 기다리는 동안 땅과 숲 그림을 먼저 받아요
+    await ready
+  } catch (error) {
     console.error(error)
     return put($('.rl-wait', root), html`<p>${error.status ? error.message : '성문이 열리지 않았어요. 연결을 확인하고 다시 눌러 주세요.'}</p>${button('retry', '다시 열기', {cls: 'gold'})}`)
   }
   frame()
-  map = mount($('canvas', root), $('.rl-act', root))
-  watch(() => { hud(); refresh(); schedule(); if (current !== 'home') screens.get(current)?.update?.(body) })
+  watch(() => { hud(); schedule(); current === 'home' ? refresh() : screens.get(current)?.update?.(body) })   // 영지는 돌아올 때 새로 그려요
   hud(); refresh(); schedule()
   root.classList.add('is-ready')
   addEventListener('hashchange', route)
@@ -136,10 +139,12 @@ async function start(){
   issue('events').then(r => { app.rally = r.events; put($('.rl-quick', root), quick()) }).catch(() => {})
   setTimeout(warm, 1500)
 }
-// 판을 처음 열 때 틀과 그림이 늦게 뜨지 않도록, 스타일이 쓰는 그림을 미리 받아 둬요.
-function warm(){
+// 판을 처음 열 때 틀과 그림이 늦게 뜨지 않도록, 스타일이 쓰는 그림과 화면 코드를 미리 받고 소리 장치를 열어 둬요.
+async function warm(){
   const css = [...document.styleSheets].find(s => s.href?.includes('/samguk/realm/realm.'))
   for (const url of new Set([...css?.cssRules || []].flatMap(r => r.cssText.match(/[^"(]*ui\/\w+\.webp/g) || []))) new Image().src = new URL(url, css.href)
+  for (const file of new Set(Object.values(FILES))) await import(file).catch(() => {})
+  speaker()
 }
 on('retry', start)
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#rl-pop').open && current !== 'home') go('home') })

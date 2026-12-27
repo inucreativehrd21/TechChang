@@ -13,8 +13,8 @@ export function cues(W){
   else if(e.type=='art'&&e.one)add(e.t0+.6,'sweep',.3,1.25)}
  for(const h of W.holds)if(h.kind=='sig'){const[n,r]=SIG[W.A[h.on[0]].q.s]||['clash1',1];add(h.t,n,.5,r);add(h.t+.05,'impact2',.3,.8)}else if(h.kind=='rage'){add(h.t,'impact0',.6,.45);add(h.t+.06,'impact2',.4,.6)}
  for(const d of W.dead)if(d<1e8)add(d,'impact2',.45,.65);
- // 병사들: 날이 부딪치는 소리와 활시위 소리를 작게 깔아요. 진군할 때는 발굽 소리도 들려요.
- if(W.men){for(let k=0;k<6;k++)add(.25+k*.2,'hoof'+k%3,.2,.9);for(const m of W.men.men)for(const p of m.P)if(m.typ<2&&p[4]>0)add(p[4]+.2,'clash'+m.k%3,.07,.9+hash(p[4]+m.k)*.35);for(const s of W.men.shots)add(s.t0,'loose',.08,1.1)}
+ // 진군하는 발굽 소리. 병사들이 싸우는 소리(men.js 의 din)는 재생기가 작게 깔아요.
+ if(W.men)for(let k=0;k<6;k++)add(.25+k*.2,'hoof'+k%3,.2,.9);
  // 한꺼번에 겹치는 소리는 가장 큰 것 하나만 남겨요.
- const out=[];for(const c of L.sort((a,b)=>a.t-b.t||b.v-a.v)){const q=out.findLast(q=>q.n.slice(0,4)==c.n.slice(0,4));if(!q||c.t-q.t>(c.v<.1?.16:.06))out.push(c);else if(c.v>q.v)Object.assign(q,c)}
+ const out=[];for(const c of L.sort((a,b)=>a.t-b.t||b.v-a.v)){const q=out.findLast(q=>q.n.slice(0,4)==c.n.slice(0,4));if(!q||c.t-q.t>.06)out.push(c);else if(c.v>q.v)Object.assign(q,c)}
  return out}

@@ -154,14 +154,15 @@ html.is-game-window .rl{top:44px}
 .rl h4{font-size:16px;font-weight:800}
 .rl h4 em{font-size:13px;color:var(--hot);margin-left:4px}
 
-/* 별, 얼굴, 네 칸, 숫자 */
+/* 별, 얼굴(그림판 ui/faces.webp 의 한 칸), 네 칸, 숫자 */
 .rl .stars{display:inline-flex}
 .rl .stars i{width:18px;height:18px;margin-right:-1px;background:url(ui/star.webp) 100% 0/300% 100%}
 .rl .stars i.on{background-position:0 0}
 .rl .stars i.up{background-position:50% 0}
 .rl :is(.trio3,.foes,.album,.ten) .stars{padding:1px 3px;background:var(--ink)}
 .rl .g-wei{--g:var(--wei)}.rl .g-shu{--g:var(--shu)}.rl .g-wu{--g:var(--wu)}.rl .g-qun{--g:var(--qun)}.rl .g-yi{--g:var(--yi)}.rl :is(.g-gaiden,.g-giyeon){--g:#a5752f}
-.rl .face{width:52px;height:52px;flex:none;background:color-mix(in srgb,var(--g,#7a5f86) 78%,#fff3d0);border:2px solid var(--ink);outline:2px solid var(--brass);outline-offset:-4px;image-rendering:pixelated}
+.rl .face{display:inline-block;width:52px;height:52px;flex:none;background:color-mix(in srgb,var(--g,#7a5f86) 78%,#fff3d0);border:2px solid var(--ink);outline:2px solid var(--brass);outline-offset:-4px;image-rendering:pixelated}
+.rl .face:not(.none){background-image:url(ui/faces.webp);background-repeat:no-repeat;background-size:1900% 1800%;background-position:calc(var(--c)/18*100%) calc(var(--r)/17*100%)}
 .rl .face.none{display:grid;place-content:center}
 .rl .face.none .art{width:44px;height:44px}
 .rl canvas.unit{display:block;opacity:0;transition:opacity .25s}
@@ -697,7 +698,7 @@ html.is-game-window .rl{top:44px}
 .rl-nav span{margin-top:11px}
 .rl-nav button[aria-current]::before{inset:7px 1px 3px}
 .rl-act{left:18px;right:18px;bottom:calc(var(--nav) + 34px);translate:none;width:auto;max-width:none;padding:4px 6px}
-.rl:has(.rl-act:not([hidden])) .rl-tools{visibility:hidden}
+.rl-act:not([hidden])~.rl-tools{visibility:hidden}
 .rl-panel>header{flex-wrap:wrap;gap:0;height:96px;padding:0 10px 12px;background:url(ui/beam.webp) 50% 100%/320px 60px repeat-x,linear-gradient(#2b1712,#3c211b 34px)}
 .rl-panel>header .back{margin-top:2px}
 .rl :is(.rl-panel h1,.rl-pop h2){min-width:140px;height:52px;line-height:21px;font-size:18px;border-width:19px 36px 12px;border-image-width:19px 36px 12px}

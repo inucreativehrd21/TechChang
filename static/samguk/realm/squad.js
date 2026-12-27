@@ -2,7 +2,7 @@
 import {$, $$, app, button, face, go, html, icon, issue, num, on, pop, put, screen, sprite, starOf, stars, toast, unit, unpop} from './core.js'
 import {armyNow, sendCap} from './estate.js'
 import {emblem, pairList, pick} from './officers.js'
-import {TACTIC, TYPE, place} from './battle.js'
+import {TACTIC, TYPE, place, prime} from './battle.js'
 
 const {min, max, floor, ceil, round} = Math, clamp = (v, a, b) => max(a, min(b, v))
 // 서버(samguk_campaign_battle.spread)와 같은 나누기: 백 명씩, 남는 몫은 앞에서부터
@@ -112,6 +112,7 @@ const muster = {title: '편성', back: 'world', cls: 'warroom', open(el){
 screen('muster', muster)
 function ready(){
   const el = $('[data-do=musterGo]'), short = job.army && total(job.squad.plan) > armyNow()
+  if (job.map) prime(job.map, [...job.squad.plan.team, ...job.foes.team], job.kind === 'war')
   if (!el) return
   el.disabled = short
   put(el, short ? '병사가 모자라요' : job.label)

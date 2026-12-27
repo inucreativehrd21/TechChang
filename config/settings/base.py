@@ -239,6 +239,18 @@ def _git_head_version():
 # nginx 가 /static/ 을 1년 immutable 로 캐시하므로, 이 값이 바뀌어야 재방문자도 새 CSS/JS 를 받는다.
 STATIC_VERSION = os.environ.get('STATIC_VERSION') or _git_head_version() or 'dev'
 
+
+def _newest(*patterns):
+    """그 파일들 가운데 가장 나중에 바뀐 때. git pull 은 바뀐 파일만 새로 써요."""
+    times = [path.stat().st_mtime for pattern in patterns for path in (BASE_DIR / 'static/samguk').glob(pattern)]
+    return f'{int(max(times, default=0)):x}'
+
+
+# 삼국지는 받을 파일이 많아서(첫 화면 1.7MB) 배포할 때마다가 아니라 코드나 그림이 바뀌었을 때만 새로 받게 해요.
+# 워커가 아니라 여기서 정해야, git pull 과 재시작 사이에 새 주소가 옛 파일에 붙어 1년 동안 남는 일이 없어요.
+SAMGUK_CODE_VERSION = _newest('field/*.js', 'field/*.css', 'realm/*.js', 'realm/*.css')
+SAMGUK_ART_VERSION = _newest('field/rigs/*', 'field/maps/*', 'realm/land/*', 'rpg/*/*')
+
 # 정적 파일 파인더 설정 (성능 향상)
 STATICFILES_FINDERS = [
     'django.contrib.staticfiles.finders.FileSystemFinder',
