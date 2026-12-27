@@ -42,7 +42,9 @@ class Route:
     def kwargs(self) -> dict:
         result = {'model': self.model}
         if self.provider:
-            result.update(provider=self.provider, reasoning_effort=self.effort)
+            result['provider'] = self.provider
+        if self.provider or self.effort:
+            result['reasoning_effort'] = self.effort
         return result
 
 
@@ -61,5 +63,7 @@ def route_for(agent: str, *, stage: str = '', purpose: str = '') -> Route:
             return Route('gpt-6.1-sol', 'codex', 'high')
         if agent in ('research', 'charter'):
             return Route('gpt-6.1-sol', 'codex', 'medium')
-        return Route('claude-opus-5-5', 'claude')
-    return Route('claude-sonnet-5-5' if agent == 'charter' else 'claude-opus-5-5')
+        return Route('claude-sonnet-5-6', 'claude', 'high')
+    if agent == 'charter':
+        return Route('claude-sonnet-5-5')
+    return Route('claude-sonnet-5-6', effort='high')     # 5.6 은 effort 기본값이 medium 이라 명시해요

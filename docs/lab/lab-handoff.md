@@ -156,7 +156,7 @@
 | 모델·기능·예산 | [model_router.py](../../office/model_router.py), [switches.py](../../office/switches.py), [run_context.py](../../office/run_context.py) |
 | 대기열·실행 권한·환경 | [jobs.py](../../office/jobs.py), [execution.py](../../office/execution.py), [environment.py](../../office/environment.py) |
 
-기능 스위치와 과거 계획의 표현이 다르면 **현행 코드·실제 설정**을 우선해요. A의 역할별 모델은 코드상 기획·집필·검증·편집 Opus 5.5, 도판 Sonnet 5.5예요. 사이트 공통 기본 모델과 연구실 라우팅은 별개예요. B는 선택형으로 남아 있으며 구조 변경·과거 파일럿을 이유로 자동 승격하지 않아요.
+기능 스위치와 과거 계획의 표현이 다르면 **현행 코드·실제 설정**을 우선해요. A의 역할별 모델은 코드상 기획·집필·검증·편집 Sonnet 5.6(effort high, 2026-12-27 Opus 5.5에서 변경), 도판 Sonnet 5.5예요. 사이트 공통 기본 모델과 연구실 라우팅은 별개예요. B는 선택형으로 남아 있으며 구조 변경·과거 파일럿을 이유로 자동 승격하지 않아요.
 
 ## 7. 승인·운영·감사에서 유지할 계약
 

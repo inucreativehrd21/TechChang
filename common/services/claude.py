@@ -49,6 +49,7 @@ class ClaudeModel(str, Enum):
     # thinking 이 기본 adaptive 로 켜지고 effort 기본값이 high 라, 출력 예산이 작으면 본문이
     # 비어 돌아올 수 있다 — ask() 가 빈 응답이면 예산을 늘려 한 번 더 부른다.
     SONNET_5_5 = 'claude-sonnet-5-5'
+    SONNET_5_6 = 'claude-sonnet-5-6'   # 연구실 집필·검증(office.model_router)
     OPUS_5_5 = 'claude-opus-5-5'
     # ── 이하 구버전: 코드에서 더 쓰지 않는다(기록·비교용으로만 남김)
     SONNET_5 = 'claude-sonnet-5'
@@ -119,6 +120,7 @@ def ask(
     호출마다 경로·시간·토큰을 track_calls() 기록기에 남기고, 폴백은 관리자에게 메일로 알린다.
     tools: CLI 경로에서만 켜는 Claude Code 내장 도구(예: ('WebSearch', 'WebFetch')).
            API 폴백에서는 쓰지 않는다 — 웹 검색은 API 에서 별도 과금이라 비용 정책상 막는다.
+    reasoning_effort: Claude CLI(--effort)와 provider='codex' 에 적용. API 경로와 한도 폴백에는 쓰지 않는다.
     """
     rec = {'model': str(model), 'requested_model': str(model), 'requested_provider': provider or 'claude',
            'reasoning_effort': reasoning_effort, 'attempts': [],
@@ -132,6 +134,8 @@ def ask(
     cli_extra = {'timeout': timeout} if timeout else {}
     if tools:
         cli_extra['tools'] = tuple(tools)
+    if reasoning_effort:
+        cli_extra['effort'] = reasoning_effort
     try:
         if provider is not None:
             if provider == 'codex' and not allow_codex:
@@ -355,7 +359,7 @@ class CliUnavailable(ProviderUnavailable):
 
 
 def _cli_ask(prompt: str, *, system: str, model: ClaudeModel | str,
-             timeout: int | None = None, tools: tuple = ()) -> tuple[str, dict]:
+             timeout: int | None = None, tools: tuple = (), effort: str | None = None) -> tuple[str, dict]:
     """
     `claude -p` 로 1회 호출. Claude Code 기본 시스템 프롬프트·도구·설정·MCP 를 모두 끄고
     빈 임시 디렉터리에서 돌려, API 호출과 같은 '시스템+사용자 메시지 1턴'만 남긴다.
@@ -381,6 +385,8 @@ def _cli_ask(prompt: str, *, system: str, model: ClaudeModel | str,
         cmd += ['--allowedTools', *allowed]
     if 'WebFetch' in allowed:
         cmd += ['--disallowedTools', *(f'WebFetch(domain:{h})' for h in CLI_DENY_FETCH_HOSTS)]
+    if effort:
+        cmd += ['--effort', effort]
     if system:
         cmd += ['--system-prompt', system]
 

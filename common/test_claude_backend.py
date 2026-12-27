@@ -35,6 +35,16 @@ class CliBackendTests(SimpleTestCase):
         self.assertEqual(cmd[cmd.index('--model') + 1], 'claude-sonnet-5-5')
         self.assertEqual(run.call_args.kwargs['input'], '수도는?')
 
+    def test_effort_is_passed_to_cli_only_when_requested(self):
+        for provider in (None, 'claude'):
+            with cli_env(), mock.patch('common.services.claude.subprocess.run', return_value=cli_result()) as run, \
+                    mock.patch('common.services.subscriptions._invoke', side_effect=lambda _p, primary, *_a: primary()[0]):
+                claude.ask('q', provider=provider, reasoning_effort='high')
+                claude.ask('q', provider=provider)
+            first, second = (c.args[0] for c in run.call_args_list)
+            self.assertEqual(first[first.index('--effort') + 1], 'high')
+            self.assertNotIn('--effort', second)
+
     def test_api_key_is_never_passed_to_cli(self):
         # 키가 보이면 CLI 가 구독 대신 API 로 과금한다
         with cli_env(), mock.patch('common.services.claude.subprocess.run', return_value=cli_result()) as run:

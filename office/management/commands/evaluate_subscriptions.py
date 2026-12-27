@@ -80,7 +80,8 @@ class Command(BaseCommand):
                                                     model=model, reasoning_effort=effort)
                     else:
                         text, usage = claude._cli_ask(case['prompt'], system=role, model=model,
-                                                     timeout=opts['timeout'], tools=tuple(case.get('tools', [])))
+                                                     timeout=opts['timeout'], tools=tuple(case.get('tools', [])),
+                                                     effort=effort)
                     row.update(ok=True, text=text, usage=usage, issues=check(case, text),
                                manual_review=case.get('manual_review', []))
                     if backend == 'codex' and case.get('tools') and not usage.get('web_search_calls'):
