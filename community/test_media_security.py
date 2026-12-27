@@ -1,11 +1,23 @@
+import re
+
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
 
 from .models import (Answer, Category, CollectionProject, Comment, Portfolio,
                      PortfolioAsset, PortfolioCollection, Project, Question)
+
+
+class NginxConfigTests(SimpleTestCase):
+    def test_new_server_config_guards_private_folders(self):
+        """새 서버는 이 파일을 복사해서 만들어요. 권한 확인이 빠지면 비공개 첨부가 그대로 열려요."""
+        conf = (settings.BASE_DIR/'deploy/nginx.conf').read_text(encoding='utf-8')
+        guarded = re.findall(r'location \^~ /media/(\w+)/ \{\s*alias \S+/media/\1/;\s*auth_request /_media_auth;', conf)
+        self.assertEqual(set(guarded), {'question_files', 'questions', 'answers', 'comments', 'portfolio'})
+        self.assertRegex(conf, r'location = /_media_auth \{\s*internal;\s*proxy_pass http://127\.0\.0\.1:8000/media/_authorize/;')
 
 
 class MediaAuthorizationTests(TestCase):

@@ -1,7 +1,8 @@
 # 비공개 미디어 접근제어 (2026-11-07)
 
 운영 Nginx 설정 파일 `/etc/nginx/sites-available/techchang`에는 다음 경로를
-일반 `/media/` alias보다 앞에 별도 `^~` location으로 둔다.
+일반 `/media/` alias보다 앞에 별도 `^~` location으로 둔다. 새 서버에 복사하는
+`deploy/nginx.conf`에도 같은 내용이 있으니 한쪽을 고치면 다른 쪽도 고친다.
 
 - `/media/question_files/`
 - `/media/questions/`

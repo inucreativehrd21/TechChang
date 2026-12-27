@@ -108,12 +108,22 @@ class SamgukRequestTests(SimpleTestCase):
             self.assertIsNone(self.security.check_security(self.request))
         self.assertEqual(len(self.store.get('window:game_rate_limit:user-7')), 400)
         # 동일한 시각에 200번을 더 보내면 분당 제한에도 걸리므로 시간을 나눠요.
-        for n in range(1, 226):
+        for n in range(1, 563):
             clock.return_value = 699 * 9 + n
             self.assertIsNone(self.security.check_security(self.request))
         self.assertEqual(self.security.check_security(self.request).status_code, 429)
         self.request.user.pk = 8                                # 같은 IP를 쓰는 다른 회원은 그대로 놀 수 있어요
         self.assertIsNone(self.security.check_security(self.request))
+
+    @patch('common.request_throttle.time')
+    def test_baseball_uses_the_game_limit(self, clock):
+        # 라이트는 한 번 누를 때 요청이 두 번이라, 일반 한도(300회)로는 한 시간도 못 하고 막혔어요.
+        request = RequestFactory().post('/rookie/lite/act/', HTTP_USER_AGENT='Mozilla/5.0')
+        request.user = SimpleNamespace(is_authenticated=False)
+        for n in range(900):
+            clock.return_value = n * 3
+            self.assertIsNone(self.security.check_security(request))
+        self.assertEqual(self.security.check_security(request).status_code, 429)
 
     def test_members_behind_one_address_are_counted_apart(self):
         self.request.path, self.request.method = '/samguk/campaign/chat/', 'GET'

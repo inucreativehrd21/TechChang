@@ -113,6 +113,7 @@ sudo ln -sf /etc/nginx/sites-available/techchang /etc/nginx/sites-enabled/ && su
 sudo certbot --nginx -d techchang.com -d www.techchang.com
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot renew --dry-run
+curl -sI https://techchang.com/media/question_files/x | head -1   # 403 이어야 해요. 404 나 200 이면 비공개 첨부가 열려 있어요
 ```
 
 인증서 전에 IP 로 HTTP 검증이 필요하면 `.env` 에 `DJANGO_SECURE_SSL_REDIRECT=false` 를 잠시 두고(검증 후 삭제) 재시작합니다.
