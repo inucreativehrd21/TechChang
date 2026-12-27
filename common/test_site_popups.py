@@ -96,7 +96,11 @@ class FeedbackPopupTests(TestCase):
         self.assertNotIn(FEEDBACK, self.page('/common/login/'))
         self.assertIn(FEEDBACK, self.page())
 
-    def test_game_entry_shows_feedback_on_pc_and_mobile(self):
+    def test_game_entry_shows_feedback_to_members_only_on_pc_and_mobile(self):
+        for ua in (PC, MOBILE):
+            with self.subTest(guest=ua):
+                self.assertNotIn(FEEDBACK, self.page(reverse('community:lite_home'), ua=ua))
+        self.client.force_login(self.member)
         for ua in (PC, MOBILE):
             with self.subTest(ua=ua):
                 html = self.page(reverse('community:lite_home'), ua=ua)
