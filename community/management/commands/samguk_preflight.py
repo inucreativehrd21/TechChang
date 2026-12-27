@@ -38,6 +38,8 @@ class Command(BaseCommand):
         for path in [*field.glob('*.js'), *realm.glob('*.js')]:
             for module in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"](\.[^'"]+\.js)['"]""", path.read_text(encoding='utf-8')):
                 files.add((path.parent / module).resolve())
+        for path in (field / 'player.css', realm / 'realm.css'):
+            files.update((path.parent / name).resolve() for name in re.findall(r'url\(([^)]+)\)', path.read_text(encoding='utf-8')))
         files.update(rpg / 'sounds' / (clip+'.wav') for clip in
                      'clash0 clash1 clash2 impact0 impact1 impact2 hoof0 hoof1 hoof2 loose sweep drop'.split())
         files.add(rpg / 'sounds/CREDITS.txt')

@@ -11,30 +11,21 @@ const flat = v => v instanceof Raw ? v.text : Array.isArray(v) ? v.map(flat).joi
 export const html = (parts, ...values) => new Raw(parts.reduce((out, part, i) => out+flat(values[i-1])+part))
 export const put = (el, content) => { el.innerHTML = flat(content); dress(el); return el }
 
+// 조작 표시: 붓으로 눌러 찍은 듯 끝이 뾰족한 채움 그림이에요.
 const ICONS = {
-  home: 'M3 10l9-7 9 7M5 9v12h14V9M10 21v-6h4v6',
-  war: 'M4 4l11 11M20 4L9 15M4 20l5-5M20 20l-5-5M12 17l5 5M12 17l-5 5',
-  map: 'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
-  arena: 'M5 22V3M5 4q4-2 8 0t8 0v10q-4 2-8 0t-8 0M2 22h7',
-  officer: 'M4 12V9a8 8 0 0 1 16 0v3M2 12h20M5 12l-2 7 5 2v-9m8 0v9l5-2-2-7M9 18l3 4 3-4M12 3v5',
-  inn: 'M3 10h18l-4-5H7zM8 5V3h8v2M5 10v10h14V10M10 20v-6h4v6M3 21h18',
-  mission: 'M6 3h12v18l-6-4-6 4zM9 8h6M9 12h4',
-  mail: 'M3 6h18v13H3zM3 7l9 7 9-7',
-  gift: 'M4 11v10h16V11M2 7h20v4H2zM12 7v14M12 7C3 7 4 1 8 2q3 1 4 5 1-4 4-5c4-1 5 5-4 5',
-  scroll: 'M6 4h12a2 2 0 0 1 2 2v2h-4M6 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V6M8 9h5M8 13h5',
-  menu: 'M4 6h16M4 12h16M4 18h16',
-  build: 'M14 4l6 6-3 3-6-6zM12 8L3 17l4 4 9-9M14 4l-3-1-3 3',
-  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
-  people: 'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM2 20v-2q1-4 7-4t7 4v2M16 5q6 3 0 6M18 14q4 1 4 5',
-  chat: 'M4 4h16v12H10l-5 4v-4H4zM8 9h8M8 12h5',
-  close: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
-  move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3', up: 'M12 20V5M5 12l7-7 7 7', check: 'M4 12l6 6L20 6',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-  sound: 'M4 9v6h4l6 5V4L8 9zM17 9q2 3 0 6M20 6q4 6 0 12', mute: 'M4 9v6h4l6 5V4L8 9zM17 9l5 6M22 9l-5 6', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4',
-  play: 'M7 4l13 8-13 8z', flag: 'M5 22V3h13l-3 5 3 5H5', shield: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM9 9a3 3 0 1 1 5 2l-2 2v1M12 17v.1',
-  lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4', fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', more: 'M5 12h.1M12 12h.1M19 12h.1',
+  left: 'M16 3 5 12l11 9-3.500-9z', right: 'M8 3l11 9-11 9 3.500-9z', up: 'M3 16 12 5l9 11-9-3.500z', plus: 'M9.500 3.500l5-.5.3 6.200 6.200.3v5l-6.200.3-.3 6.200h-5l-.3-6.200L3 14.500v-5l6.200-.3z', minus: 'M3 9.500 21 9v5.500L3 15z',
+  close: 'M5 2.500 12 9l7-6.500L21.500 5 15 12l6.500 7-2.500 2.500-7-6.500-7 6.500L2.500 19 9 12 2.500 5z', check: 'M2.500 13 7 9.500l4 4.500Q14.500 7.500 21.500 3 15.500 10.500 12 21q-4-5-9.500-8z', play: 'M6 3 21 12 6 21 8 12z',
+  fit: 'M3 3h7v3.500H6.500V10H3zM14 3h7v7h-3.500V6.500H14zM3 14h3.500v3.500H10V21H3zM17.500 14H21v7h-7v-3.500h3.500z', sound: 'M3 8.500h4.500L13 3.500v17l-5.500-5H3zM15.500 7.500q5 4.500 0 9l1.800 2q7.200-6.500 0-13z', mute: 'M3 8.500h4.500L13 3.500v17l-5.500-5H3zM15 8.500l2-2 2.500 3.300L22 6.500l1.500 2-2.200 3.500 2.200 3.500-1.500 2-2.500-3.300-2.500 3.300-2-2 2.300-3.500z',
 }
 export const icon = name => new Raw(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`)
+// 그린 물건들: 그림판(ui/*.webp)에서 이름의 차례에 맞는 한 칸을 보여 줘요. 차례는 그림판과 같아야 해요.
+const sheet = (cls, names, cols) => { const list = names.split(' '); return name => { const i = list.indexOf(name); return i < 0 ? '' : new Raw(`<i class="${cls}" style="--c:${i%cols};--r:${Math.floor(i/cols)}" aria-hidden="true"></i>`) } }
+export const THINGS = 'home war map arena officer inn rice troop build token mission gift mail scroll menu shield people gate ticket honor letter tally lesson jade sword drop horse ship fan bow spear axe flag lock'
+export const TILES = 'slash multi charge thrust daggers wave volley snipe fire bolt siege ambush bagua roar moon poison wall shields supply bloom talisman duel'
+export const SEALS = '望梅止渴 隱忍自重 遼來遼來 先見 王佐之才 拔矢啖睛 六日千里 樊城死守 長驅直入 巧變 古之惡來 裸衣 十二奇策 毒士 陰平險路 野心 十面埋伏 擡棺決戰 禪讓 沈着 陳倉死守 桃園結義 五關斬將 萬人之敵 單騎救主 空城計 錦馬超 百發百中 連環計 恩怨分明 九伐中原 子午谷 破陣 背後一刀 父子協攻 斷頭將軍 街亭收兵 先登 破竹之勢 決斷 延燒 以逸待勞 白衣渡江 百騎劫營 雙矢 孫劉同盟 苦肉之計 西陵對峙 身被十二創 三世老將 疑城 雪中短兵 東興堤 人中呂布 四世三公 徵發 符水 美人計 濮陽火計 河北上將 復讐 白馬義從 陷陣營 西涼鐵騎 直言 持久戰 汜水關 汴水伏兵 落鳳坡 長社火攻 七縱七擒 飛刀回收 靑囊書 水鏡知人 木牛流馬 遁甲 占候 怨魂 丸都再起 決死隊 詐降 賑貸法 沙道之風 律令 鬼道 佯退 安市城 五千決死 花郞世俗五戒 永樂大業 龜州大捷 必死則生 間合 鵯越 車懸 風林火山 赤備突擊 先驅 馳突 正中 順流 火種 先着 堡壘 分糧 德望 威名 奇襲 固守'
+export const art = sheet('art', THINGS, 6), bit = sheet('art s', THINGS, 6), tile = sheet('tile', TILES, 6)   // 큰 물건, 작은 물건, 기술 그림
+const seal = sheet('carve', SEALS, 11)
+export const carved = hanja => seal(hanja) || html`<i class="carve live" lang="zh-Hant" aria-hidden="true">${hanja}</i>`
 // 단추: 누르면 on(이름) 으로 등록한 일을 해요. 요청이 끝날 때까지 같은 단추를 두 번 누를 수 없어요.
 export const button = (name, label, {v = '', cls = '', off = false, title = '', style = '', pressed} = {}) => html`<button type="button" class="${cls}"${style ? html` style="${style}"` : ''} data-do="${name}" data-v="${
   typeof v === 'string' ? v : JSON.stringify(v)}"${off ? html` disabled` : ''}${title ? html` aria-label="${title}" title="${title}"` : ''}${
@@ -135,7 +126,6 @@ export function pop(title, content, {cls = '', done} = {}){
   box.className = 'rl-pop '+cls
   put(box, html`<header><h2>${title}</h2>${button('unpop', icon('close'), {cls: 'x', title: '닫기'})}</header><div class="rl-pop-body">${content}</div>`)
   if (!box.open) box.showModal()
-  box.scrollTop = 0
   return $('.rl-pop-body', box)
 }
 // 닫은 뒤 처리를 바로 해요. close 소식은 늦게 와서, 이어서 연 새 창을 비워 버릴 수 있어요.
@@ -145,7 +135,7 @@ on('unpop', unpop)
 export function ask(title, text, yes, no = '그만두기'){
   return new Promise(done => {
     let answer = false
-    pop(title, html`<p>${text}</p><div class="split end">${button('unpop', no, {cls: 'soft'})}${button('answer', yes, {cls: 'gold'})}</div>`, {cls: 'slim', done: () => done(answer)})
+    pop(title, html`<p>${text}</p><div class="split end">${button('unpop', no)}${button('answer', yes, {cls: 'gold'})}</div>`, {cls: 'slim', done: () => done(answer)})
     on('answer', () => { answer = true; unpop() })
   })
 }

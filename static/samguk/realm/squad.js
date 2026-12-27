@@ -1,7 +1,7 @@
 // 편성판: 장수 셋, 병종과 병사 나누기, 전술, 대표 장수. 전역·공성·수비·결투장이 함께 써요.
 import {$, $$, app, button, face, go, html, icon, issue, num, on, pop, put, screen, sprite, starOf, stars, toast, unit, unpop} from './core.js'
 import {armyNow, sendCap} from './estate.js'
-import {CLASS, pairList, pick} from './officers.js'
+import {emblem, pairList, pick} from './officers.js'
 import {TACTIC, TYPE, place} from './battle.js'
 
 const {min, max, floor, ceil, round} = Math, clamp = (v, a, b) => max(a, min(b, v))
@@ -37,16 +37,16 @@ export class Squad {
   draw(){
     const p = this.plan, war = this.kind === 'war', relay = this.kind === 'relay', chief = p.captain || (relay ? null : this.style === null ? null : autoChief(p.team, this.style)), sum = war && total(p)
     const seg = (name, names, now, v, cls = '') => html`<span class="seg ${cls}">${names.map((t, i) => button(name, t, {v: v === undefined ? i : [v, i], pressed: i === now}))}</span>`
-    put(this.host, html`<div class="mates">${p.team.map((c, i) => html`<div class="mate g-${unit(c).group}"><div class="frame">
-        <button type="button" class="pose" data-do="sqPick" data-v="${i}" aria-label="${unit(c).name} 바꾸기">${relay ? html`<em class="turn">${i+1}</em>` : ''}${sprite(c, 1.35)}<span class="name">${unit(c).name}</span>${stars(starOf(c), unit(c).tier)}<span class="cls">${CLASS[unit(c).troop]}</span></button>${
-          relay ? i < 2 ? button('sqSwap', icon('right'), {v: i, title: '다음 차례와 바꾸기', cls: 'swap'}) : '' : button('sqChief', html`${icon('flag')}대표${!p.captain && c === chief ? ' 예정' : ''}`, {v: c, pressed: p.captain === c, cls: 'chief'+(c === chief ? ' on' : '')})}</div>
+    put(this.host, html`<div class="mates">${p.team.map((c, i) => html`<div class="mate g-${unit(c).group}"><div class="port">
+        <button type="button" class="pose" data-do="sqPick" data-v="${i}" aria-label="${unit(c).name} 바꾸기">${sprite(c, 1.35)}</button>${emblem(unit(c).troop)}${relay ? html`<em class="turn">${i+1}</em>` : ''}${stars(starOf(c), unit(c).tier)}<b class="plate">${unit(c).name}</b>${
+          relay ? i < 2 ? button('sqSwap', icon('right'), {v: i, title: '다음 차례와 바꾸기', cls: 'swap'}) : '' : ''}</div>${relay ? '' : button('sqChief', `대표${!p.captain && c === chief ? ' 예정' : ''}`, {v: c, pressed: p.captain === c, cls: 'chief'+(c === chief ? ' on' : '')})}
         ${war ? html`${seg('sqType', ['창', '방패', '궁'], p.types[i], i, 'kinds')}<label class="men"><b>${num(p.men[i])}명</b><input type="range" min="${max(100, ceil((sum-500)/600)*100)}" max="${floor((sum+100)/200)*100}" step="100" value="${p.men[i]}" data-men="${i}" aria-label="${unit(c).name}의 병사"></label>` : ''}
         ${relay ? seg('sqTact', TACTIC, p.t[i], i, 'kinds') : ''}
       </div>`)}</div>
-      ${war && this.guard ? html`<div class="total guard"><b>수비 병력</b><small>${num(this.cap)}명이 늘 지켜요. 본채 단계로 정해지고 병영의 병사를 쓰지 않아요.</small></div>` : war ? html`<div class="total"><b>출전 병력</b><input type="range" min="300" max="${max(300, this.cap)}" step="100" value="${sum}" data-total aria-label="출전 병력"><output>${num(sum)} / ${num(this.cap)}명</output>${button('sqMax', '모두', {cls: 'soft', off: sum >= this.cap})}${this.foe ? button('sqTip', '추천대로', {cls: 'soft'}) : ''}</div>` : ''}
-      ${relay ? '' : html`<div class="tact"><b>전술</b>${seg('sqTact', TACTIC, p.t)}<small>${this.hint()}</small>${war && !this.guard ? button('sqKeep', '저장한 편성', {cls: 'soft'}) : ''}</div>`}
+      ${war && this.guard ? html`<div class="total guard"><b>수비 병력</b><small>${num(this.cap)}명이 늘 지켜요. 본채 단계로 정해지고 병영의 병사를 쓰지 않아요.</small></div>` : war ? html`<div class="total"><b>출전 병력</b><input type="range" min="300" max="${max(300, this.cap)}" step="100" value="${sum}" data-total aria-label="출전 병력"><output>${num(sum)} / ${num(this.cap)}명</output>${button('sqMax', '모두', {off: sum >= this.cap})}${this.foe ? button('sqTip', '추천대로') : ''}</div>` : ''}
+      ${relay ? '' : html`<div class="tact"><b>전술</b>${seg('sqTact', TACTIC, p.t)}<small>${this.hint()}</small>${war && !this.guard ? button('sqKeep', '저장한 편성') : ''}</div>`}
       ${this.style !== null && !relay ? html`<p class="note">오늘의 겨루기는 ${app.R.styles[this.style]}. ${this.weigh()} 높은 대표가 개전 일합에서 유리해요.</p>` : ''}
-      ${this.guard ? html`<div class="ground"><img src="${place(p.map)}" alt=""><div><b>지킬 전장 · ${app.R.places[p.map].name}</b><small>${app.R.places[p.map].text}</small></div>${button('sqPlace', '전장 바꾸기', {cls: 'soft'})}</div>` : ''}
+      ${this.guard ? html`<div class="ground"><img src="${place(p.map)}" alt=""><div><b>지킬 곳은 ${app.R.places[p.map].name}</b><small>${app.R.places[p.map].text}</small></div>${button('sqPlace', '전장 바꾸기')}</div>` : ''}
       <ul class="pairs mini">${pairList(p.team.map(c => unit(c).troop))}${new Set(p.team.map(c => unit(c).troop)).size < 2 ? html`<li><small>병과가 다른 장수를 함께 내보내면 조합 효과를 받아요.</small></li>` : ''}</ul>`)
     for (const el of $$('[data-men]', this.host)) { el.oninput = () => this.pour(+el.dataset.men, +el.value); el.onchange = () => this.touch() }
     const all = $('[data-total]', this.host)
@@ -91,7 +91,7 @@ on('sqPlace', () => {
 on('sqKeep', () => {
   const me = live, row = n => {
     const p = app.S.presets[n]
-    return html`<li><b>${n+1}</b><div class="faces">${p ? p.team.map(c => face(c)) : html`<small>비어 있어요</small>`}</div>${p ? button('sqLoad', '부르기', {v: n, cls: 'gold'}) : ''}${button('sqSave', '지금 편성 담기', {v: n, cls: 'soft'})}</li>`
+    return html`<li><b>${n+1}</b><div class="faces">${p ? p.team.map(c => face(c)) : html`<small>비어 있어요</small>`}</div>${p ? button('sqLoad', '부르기', {v: n, cls: 'gold'}) : ''}${button('sqSave', '지금 편성 담기', {v: n})}</li>`
   }
   pop('저장한 편성', html`<ol class="keeps">${[0, 1, 2].map(row)}</ol>`, {cls: 'mid'})
   on('sqLoad', n => { const p = structuredClone(app.S.presets[n]); Object.assign(me.plan, p); me.size(min(me.cap, total(p))); unpop(); me.touch() })
@@ -104,7 +104,7 @@ let job = null
 const muster = {title: '편성', back: 'world', cls: 'warroom', open(el){
   if (!job) return go('world')
   const j = job
-  put(el, html`<section class="field muster">${j.map ? html`<div class="scene"><img src="${place(j.map)}" alt=""><div class="shade"><small>${j.small}</small><h2>${j.head}</h2>${j.text ? html`<p>${icon('flag')}${j.text}</p>` : ''}</div>${j.foes ? html`<ul class="foes">${j.foes.team.map((c, i) => html`<li class="g-${unit(c).group}${c === j.foes.captain ? ' chief' : ''}">${face(c)}<b>${unit(c).name}</b>${j.foes.stars ? stars(j.foes.stars[i], unit(c).tier) : ''}${j.foes.types ? html`<small>${TYPE[j.foes.types[i]]} ${num(j.foes.men[i])}</small>` : ''}</li>`)}</ul>` : ''}</div>` : ''}
+  put(el, html`<section class="field muster">${j.map ? html`<div class="scene"><img src="${place(j.map)}" alt=""><div class="shade"><small>${j.small}</small><h2>${j.head}</h2>${j.text ? html`<p>${j.text}</p>` : ''}</div>${j.foes ? html`<ul class="foes">${j.foes.team.map((c, i) => html`<li class="g-${unit(c).group}${c === j.foes.captain ? ' chief' : ''}">${face(c)}<b>${unit(c).name}</b>${j.foes.stars ? stars(j.foes.stars[i], unit(c).tier) : ''}${j.foes.types ? html`<small>${TYPE[j.foes.types[i]]} ${num(j.foes.men[i])}</small>` : ''}</li>`)}</ul>` : ''}</div>` : ''}
     <div class="squad"></div><div class="gofight"><p>${j.note}</p>${j.extra || ''}${button('musterGo', '', {cls: 'gold go'})}</div></section>`)
   j.squad = new Squad($('.squad', el), {...j, change: ready})
   ready()

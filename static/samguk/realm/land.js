@@ -1,6 +1,7 @@
 // 등각 영지 그리개: 땅과 성벽, 건물, 숲을 겹치는 순서대로 그리고 사람들을 걷게 해요. 규칙과 요청은 estate.js 가 맡아요.
 // 칸 (x, y) 는 화면에서 오른쪽 아래와 왼쪽 아래로 뻗어요. 한 칸은 64×32, 그림은 두 배 크기로 찍어 두었어요.
 import {figure, soldier} from './figure.js'
+import {THINGS} from './core.js'
 
 export const LOT = 20
 const W = 32, H = 16, SEG = 20/3, {floor, min, max, round, hypot, abs} = Math
@@ -91,7 +92,7 @@ export class Land {
     let p = pics.get(name)
     if (!p) {
       p = new Image()
-      p.src = `${this.assets.realm}land/${name}.webp?v=${this.assets.v}`
+      p.src = `${this.assets.realm}land/${name}.webp${name[0] === '.' ? '' : '?v='+this.assets.v}`   // ui 그림은 스타일과 같은 주소라야 두 번 받지 않아요
       p.onload = () => { p.ok = true; this.dirty = true }
       pics.set(name, p)
     }
@@ -280,33 +281,34 @@ export class Land {
       const [x, y] = this.screen(m.x, m.y, m.h || 0)
       if (m.kind === 'job') {
         const w = clamp(74*this.cam.z, 56, 96), p = m.part()
-        g.fillStyle = '#242239e6'; box(g, x-w/2, y-11, w, 22, 6); g.fill()
-        g.fillStyle = '#ffffff30'; g.fillRect(x-w/2+5, y+3, w-10, 4)
-        g.fillStyle = '#ffcf70'; g.fillRect(x-w/2+5, y+3, (w-10)*p, 4)
-        font(11); g.fillStyle = '#fffaf0'; g.fillText(m.text(), x, y-4)
+        g.fillStyle = INK; g.fillRect(x-w/2-2, y, w+4, 10)
+        g.fillStyle = '#6b3a24'; g.fillRect(x-w/2, y+2, w, 6)
+        g.fillStyle = '#e9ab3a'; g.fillRect(x-w/2, y+2, w*p, 6)
+        g.fillStyle = '#ffe28f'; g.fillRect(x-w/2, y+2, w*p, 2)
+        for (const s of [-1, 1]) { g.fillStyle = INK; g.fillRect(x+s*(w/2+2)-4, y-2, 8, 14); g.fillStyle = '#dcae54'; g.fillRect(x+s*(w/2+2)-2, y, 4, 10) }
+        font(13); outline(g, m.text(), x, y-10)
         m.box = [x-w/2, y-11, w, 22]
       } else if (!m.when || m.when()) {
-        const r = clamp(17*this.cam.z, 15, 24), b = Math.sin(performance.now()/420+m.x)*2.5
-        g.fillStyle = '#242239'; g.beginPath(); g.moveTo(x-6, y+r-2+b); g.lineTo(x+6, y+r-2+b); g.lineTo(x, y+r+7+b); g.fill()
-        g.beginPath(); g.arc(x, y+b, r+2.5, 0, 7); g.fill()
-        g.fillStyle = m.full?.() ? '#ff9a5a' : m.color || '#ffcf70'; g.beginPath(); g.arc(x, y+b, r, 0, 7); g.fill()
-        font(r*.95, 900); g.fillStyle = '#3a2420'; g.fillText(m.glyph, x, y+b+1)
-        m.box = [x-r-6, y-r-6, 2*r+12, 2*r+18]
+        // 거둘 때가 된 물건이 건물 위에서 가볍게 들썩여요. 가득 차면 더 크게 보여요.
+        const r = clamp(24*this.cam.z, 20, 34)*(m.full?.() ? 1.2 : 1), b = Math.abs(Math.sin(performance.now()/420+m.x))*-5, sheet = this.pic('../ui/things'), n = THINGS.split(' ').indexOf(m.pic)
+        g.fillStyle = '#1c2a1a55'; g.beginPath(); g.ellipse(x, y+r*.92, r*.62, r*.2, 0, 0, 7); g.fill()
+        if (sheet) g.drawImage(sheet, n%6*112, floor(n/6)*112, 112, 112, x-r, y-r+b, 2*r, 2*r)
+        m.box = [x-r-4, y-r-8, 2*r+8, 2*r+14]
       } else m.box = null
     }
     for (const p of this.people) if (p.say) {
       const [x, y] = this.screen(p.x, p.y), s = 13, lines = p.say
       font(s, 700)
       const w = max(...lines.map(t => g.measureText(t).width))+18, h = lines.length*18+10, X = clamp(x, w/2+6, this.w-w/2-6), Y = y-60*this.cam.z-h/2
-      g.fillStyle = '#242239'; box(g, X-w/2-2, Y-h/2-2, w+4, h+4, 9); g.fill()
-      g.beginPath(); g.moveTo(x-6, Y+h/2); g.lineTo(x+6, Y+h/2); g.lineTo(x, Y+h/2+8); g.fill()
-      g.fillStyle = '#fffaf0'; box(g, X-w/2, Y-h/2, w, h, 7); g.fill()
-      g.fillStyle = '#2b2030'; lines.forEach((t, i) => g.fillText(t, X, Y-h/2+14+i*18))
+      g.fillStyle = INK; box(g, X-w/2-2, Y-h/2-2, w+4, h+4, 4); g.fill()
+      g.beginPath(); g.moveTo(x-7, Y+h/2+1); g.lineTo(x+7, Y+h/2+1); g.lineTo(x+1, Y+h/2+10); g.fill()
+      g.fillStyle = '#f5e7c7'; box(g, X-w/2, Y-h/2, w, h, 2.5); g.fill()
+      g.fillStyle = INK; lines.forEach((t, i) => g.fillText(t, X, Y-h/2+14+i*18))
     }
     this.floats = this.floats.filter(f => (f.t += dt) < 1.5)
     for (const f of this.floats) {
       const [x, y] = this.screen(f.x, f.y, f.h || 1.4)
-      font(17, 900); g.globalAlpha = min(1, (1.5-f.t)*2); g.lineWidth = 4; g.strokeStyle = '#3a2420'; g.strokeText(f.text, x, y-f.t*34); g.fillStyle = f.color || '#ffe08a'; g.fillText(f.text, x, y-f.t*34); g.globalAlpha = 1
+      font(17, 900); g.globalAlpha = min(1, (1.5-f.t)*2); outline(g, f.text, x, y-f.t*34, f.color || '#ffe28f'); g.globalAlpha = 1
     }
   }
   float(o, text, color){ this.floats.push({x: o.x+o.w/2, y: o.y+o.d/2, text, color, t: 0}) }
@@ -413,7 +415,9 @@ export class Land {
   let_go(){ this.ghost = null; this.dirty = true }
 }
 
+const INK = '#2a1913'
 function box(g, x, y, w, h, r){ g.beginPath(); g.roundRect(x, y, w, h, r) }
+function outline(g, text, x, y, color = '#fff8e6'){ g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = INK; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y) }
 
 // 겹쳐 보이는 것끼리 뒤에 있는 것부터 그리도록 줄을 세워요.
 function sort(list){
