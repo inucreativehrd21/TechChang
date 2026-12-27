@@ -6,7 +6,7 @@
 |------|------|
 | 프로젝트 | `/home/ubuntu/projects/mysite` |
 | 가상환경 | `/home/ubuntu/venvs/mysite` (프로젝트 밖) |
-| 서비스 | `/etc/systemd/system/mysite.service` ([mysite.service](../../deploy/mysite.service)) — `ubuntu` 계정, `EnvironmentFile=.env` |
+| 서비스 | `/etc/systemd/system/mysite.service` ([mysite.service](../../deploy/mysite.service)) — `ubuntu` 계정, `EnvironmentFile=.env`. 8000 포트는 [mysite.socket](../../deploy/mysite.socket) 이 잡아요 |
 | Nginx | `/etc/nginx/sites-available/techchang` ([nginx.conf](../../deploy/nginx.conf)) |
 | 로그 | `sudo journalctl -u mysite`, `logs/django.log`, `logs/gunicorn_*.log`, `/var/log/nginx/techchang_*.log` |
 | 백업 | `backups/db_<ts>.sql.gz` (`manage.py backup_db`, cron 매일 03:00 / 주 1회 메일) |
@@ -23,6 +23,9 @@ export DJANGO_SETTINGS_MODULE=config.settings.prod
 ```
 
 > 재시작 전 `check` 를 꼭 돌립니다. 2026-11-16 01:20 URL 이 없는 뷰를 가리킨 커밋을 그대로 재시작해 gunicorn 이 4번 기동에 실패했고(약 40초 502), `check` 는 이 오류를 재시작 전에 잡습니다. CI(GitHub Actions)가 빨간불인 커밋은 배포하지 않습니다.
+
+> 사이트를 멈춰 둘 때는 `sudo systemctl stop mysite.socket mysite` 예요. `mysite` 만 멈추면 다음 요청이 다시 깨워요.
+> 기동에 계속 실패해 `start-limit` 에 걸리면 `sudo systemctl reset-failed mysite mysite.socket && sudo systemctl start mysite`.
 
 > `staticfiles/` 는 `collectstatic` 산출물이므로 저장소에서 추적하지 않습니다(서버에서 생성).
 
@@ -103,8 +106,8 @@ gunzip -c backups/db_YYYYMMDD_HHMMSS.sql.gz | mysql -u techchang -p techchang
 <summary><b>4) Gunicorn(systemd) · Nginx · SSL</b></summary>
 
 ```bash
-sudo cp deploy/mysite.service /etc/systemd/system/mysite.service
-sudo systemctl daemon-reload && sudo systemctl enable --now mysite
+sudo cp deploy/mysite.service deploy/mysite.socket /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now mysite.socket mysite
 
 sudo cp deploy/nginx.conf /etc/nginx/sites-available/techchang
 sudo ln -sf /etc/nginx/sites-available/techchang /etc/nginx/sites-enabled/ && sudo rm -f /etc/nginx/sites-enabled/default

@@ -63,8 +63,13 @@ limit_request_field_size = 8192
 # 성능 최적화
 enable_stdio_inheritance = True
 
+# systemd 소켓(mysite.socket)을 넘겨받는 값이에요. preload 한 앱이 twisted(daphne)를 불러오면 지워져서,
+# 설정을 읽을 때 보관했다가 gunicorn 이 확인하기 직전에 되돌려요. 없으면 bind 를 새로 잡다가 기동에 실패해요.
+_listen_env = {k: os.environ[k] for k in ('LISTEN_PID', 'LISTEN_FDS') if k in os.environ}
+
 def on_starting(server):
     """서버 시작시 실행"""
+    os.environ.update(_listen_env)
     server.log.info("Django mysite 서버가 시작됩니다...")
 
 def on_reload(server):

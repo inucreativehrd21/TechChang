@@ -216,7 +216,7 @@ class VisitObservationTests(TestCase):
         for ua in (PC, MOBILE):
             with self.subTest(ua=ua):
                 client = Client(enforce_csrf_checks=True, HTTP_USER_AGENT=ua, HTTP_ACCEPT=HTML_ACCEPT)
-                response = client.get('/map/?q=first')
+                response = client.get('/map/')
                 self.assertContains(response, 'js/visit-visibility.js')
                 self.assertContains(response, f'data-visit-day="{self.today}"')
                 visit_id = client.session[f'visited_{self.today}']['id']
@@ -230,45 +230,51 @@ class VisitObservationTests(TestCase):
                     self.assertEqual(client.post(self.visible_url, **headers).status_code, 204)
                 observation = VisitObservation.objects.get(pk=visit_id)
                 self.assertTrue(observation.visible)
-                self.assertIsNone(observation.map_agent)
                 self.assertNotContains(client.get('/map/?q=again'), 'js/visit-visibility.js')
 
         Client().post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today))
         self.assertEqual(VisitObservation.objects.count(), 2)
         self.assertEqual(DailyVisitor.objects.get(date=self.today).visitor_count, 2)
 
-    def test_distributed_map_searches_are_only_suspected_with_multiple_signals(self):
-        def get_map(number, ua=PC, search=None, **headers):
-            client = Client(HTTP_USER_AGENT=ua, HTTP_ACCEPT=HTML_ACCEPT, REMOTE_ADDR=f'198.51.100.{number}')
-            response = client.get('/map/', {'q': search or f'keyword {number}'}, **headers)
-            self.assertEqual(response.status_code, 200)
-            return client
+    def test_collector_entries_count_only_after_the_page_is_shown(self):
+        def browser(**headers):
+            return Client(HTTP_USER_AGENT=PC, HTTP_ACCEPT=HTML_ACCEPT, **headers)
 
-        clients = [get_map(n) for n in range(1, 29)]
-        self.assertEqual(recent_visit_counts(self.today)[-1]['suspected'], 0)
-        clients += [get_map(n) for n in range(29, 33)]
-        for n in range(33, 63):
-            get_map(n, ua=MOBILE, search='same link')
-        get_map(63, HTTP_REFERER='https://www.google.com/')
-        clients[0].get('/games/')
-        clients[1].post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today))
+        def total():
+            return recent_visit_counts(self.today)[-1]['count']
 
-        counts = recent_visit_counts(self.today)[-1]
-        self.assertEqual((counts['count'], counts['visible'], counts['suspected'], counts['unclassified']),
-                         (63, 1, 30, 32))
+        for url in ('/map/?q=AI', '/common/signup/?next=/map/%3Fq%3DAI'):
+            with self.subTest(url=url):
+                before = total()
+                crawler = browser()
+                self.assertContains(crawler.get(url), 'js/visit-visibility.js')
+                crawler.get(url)
+                self.assertEqual(total(), before)
+                for _ in range(2):
+                    crawler.post(self.visible_url, HTTP_X_VISIT_DAY=str(self.today))
+                self.assertEqual(total(), before + 1)
+
+                no_script = browser()
+                no_script.get(url)
+                no_script.get('/games/', HTTP_REFERER='https://testserver/map/')
+                self.assertEqual(total(), before + 2)
+
+        before = total()
+        browser().get('/map/?q=AI', HTTP_REFERER='https://www.google.com/')
+        browser().get('/map/')
+        self.assertEqual(total(), before + 2)
 
     def test_retry_with_same_existing_session_counts_once(self):
         self.client.defaults.update(HTTP_USER_AGENT=PC, HTTP_ACCEPT=HTML_ACCEPT)
         self.client.session  # 세션 쿠키를 미리 발급해 같은 요청을 다시 보낼 수 있게 해요.
         key = f'visited_{self.today}'
-        self.client.get('/map/?q=once')
+        self.client.get('/map/')
         session = self.client.session
         visit_id = session.pop(key)['id']
         session.save()
         self.client.get('/games/')
         self.assertEqual(self.client.session[key]['id'], visit_id)
         self.assertEqual(DailyVisitor.objects.get(date=self.today).visitor_count, 1)
-        self.assertIsNone(VisitObservation.objects.get(pk=visit_id).map_agent)
 
     def test_purge_removes_expired_signals_and_preserves_daily_total(self):
         expired = self.today - timedelta(days=OBSERVATION_DAYS)
@@ -302,11 +308,10 @@ class VisitObservationTests(TestCase):
         ):
             response = self.client.get(reverse('common:server_monitor'), HTTP_USER_AGENT=MOBILE)
         self.assertContains(response, '표시 확인')
-        self.assertContains(response, '자동 수집 의심')
         self.assertContains(response, '미판정')
         self.assertEqual(response.context['visitor_trend'][-1], {
             'date': self.today.strftime('%m/%d'), 'count': 2, 'observed': 1,
-            'visible': 1, 'suspected': 0, 'unclassified': 1,
+            'visible': 1, 'unclassified': 1,
         })
 
 
