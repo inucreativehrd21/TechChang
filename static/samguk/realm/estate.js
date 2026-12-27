@@ -1,5 +1,5 @@
 // 영지: 빈 부지에 짓고, 옮기고, 올리고, 거두고, 맡겨요. 셈은 서버(samguk_estate.py)가 정하고 여기서는 같은 표로 미리 보여 줘요.
-import {$, app, ask, bar, button, face, growth, html, icon, issue, land, now, num, on, pop, put, sfx, span, stars, toast, unit, unpop, until} from './core.js'
+import {$, app, art, ask, bar, bit, button, face, growth, html, issue, land, now, num, on, pop, put, sfx, span, stars, toast, unit, unpop, until} from './core.js'
 import {Land, lookOf, wallAt} from './land.js'
 import {pick} from './officers.js'
 
@@ -40,9 +40,9 @@ export function refresh(){
   map.layout(e, sizeOf)
   map.marks = [
     ...e.jobs.map(j => { const b = find(j.i), n = RULE(b.k).size; return {kind: 'job', i: b.i, x: b.x+n/2, y: b.y+n/2, h: 1.6, part: () => Math.min(1, (now()-j.at)/(j.end-j.at)), text: () => j.end > now() ? until(j.end) : '다 됐어요'} }),
-    ...e.b.filter(b => b.k === 'farm' && b.l).map(b => ({kind: 'farm', i: b.i, x: b.x+1.5, y: b.y+1.5, h: 1.5, glyph: '米', color: '#ffe08a',
+    ...e.b.filter(b => b.k === 'farm' && b.l).map(b => ({kind: 'farm', i: b.i, x: b.x+1.5, y: b.y+1.5, h: 1.5, pic: 'rice',
       when: () => stock(b) >= Math.max(60, farmRate(b.l)*.5), full: () => stock(b) >= farmRate(b.l)*R().farmHours*.98})),
-    ...e.b.filter(b => b.k === 'yard' && b.l).map(b => ({kind: 'yard', i: b.i, x: b.x+2, y: b.y+1.2, h: 1.9, glyph: e.yard.some(s => !s) ? '+' : '升', color: '#a8e3df',
+    ...e.b.filter(b => b.k === 'yard' && b.l).map(b => ({kind: 'yard', i: b.i, x: b.x+2, y: b.y+1.2, h: 1.9, pic: e.yard.some(s => !s) ? 'lesson' : 'honor',
       when: () => e.yard.some(s => !s) || e.yard.some(s => s && growth(s.c).ready)})),
   ]
   people()
@@ -90,11 +90,11 @@ export function select(what){
   host.hidden = false
   put(host, b ? about(b) : wallBar(what.wall))
 }
-const buy = (cost, minutes) => html`<span class="cost${E().grain < cost ? ' lack' : ''}"><i class="gr"></i>${num(cost)}</span>${minutes ? html`<span class="mins">${span(minutes*60000)}</span>` : ''}`
+const buy = (cost, minutes) => html`<span class="cost${E().grain < cost ? ' lack' : ''}">${bit('rice')}${num(cost)}</span>${minutes ? html`<span class="mins">${span(minutes*60000)}</span>` : ''}`
 function about(b){
   const rule = RULE(b.k), job = E().jobs.find(j => j.i === b.i)
-  if (DECOR(b.k)) return html`<div class="who"><b>${rule.name}</b><span>끌어서 옮길 수 있어요.</span></div><div class="acts">${button('carry', html`${icon('move')}옮기기`, {v: b.i})}${
-    button('raze', html`${icon('trash')}치우기 <small>+${num(Math.floor(rule.price/2))}</small>`, {v: b.i})}</div>`
+  if (DECOR(b.k)) return html`<div class="who"><b>${rule.name}</b><span>끌어서 옮길 수 있어요.</span></div><div class="acts">${button('carry', '옮기기', {v: b.i})}${
+    button('raze', html`치우기 <span class="cost">${bit('rice')}+${num(Math.floor(rule.price/2))}</span>`, {v: b.i})}</div>`
   const [cost, minutes] = b.l < R().max ? price(b) : [], capped = b.k !== 'hall' && b.l >= lv('hall')
   const main = {
     farm: () => button('reap', html`거두기 <small>${num(stock(b))}</small>`, {v: b.i, cls: 'gold'}),
@@ -104,7 +104,7 @@ function about(b){
   return html`<div class="who"><b>${rule.name} <em>${b.l ? b.l+'단계' : '짓는 중'}</em></b><span>${job ? html`${b.l ? '올리는' : '짓는'} 중이에요. ${until(job.end)} 남았어요.` : effect(b.k, b.l)}</span>${
     !job && b.l && b.l < R().max ? html`<span class="next">다음 단계: ${gain(b.k, b.l)}</span>` : ''}</div>
   <div class="acts">${b.l && main ? main() : ''}${job || !b.l ? '' : b.l >= R().max ? html`<span class="done">가장 높은 단계</span>` :
-    button('raise', html`올리기 ${capped ? html`<small>본채 ${b.l+1}단계부터</small>` : buy(cost, minutes)}`, {v: b.i, off: capped})}${button('carry', html`${icon('move')}옮기기`, {v: b.i})}</div>`
+    button('raise', html`올리기 ${capped ? html`<small>본채 ${b.l+1}단계부터</small>` : buy(cost, minutes)}`, {v: b.i, off: capped})}${button('carry', '옮기기', {v: b.i})}</div>`
 }
 function wallBar(n){
   const level = E().walls[n], low = Math.min(...E().walls), many = E().walls.filter(v => v === low).length, top = level >= lv('hall'), c = R().wallCost
@@ -125,9 +125,9 @@ function effect(k, l){
 function gain(k, l){
   const open = Object.values(R().kinds).filter(r => r.hall.includes(l+1)).map(r => r.name)
   return {
-    hall: () => `출전 병력 ${num(sendCap())} → ${num(sendCap()+R().send[1])}${open.length ? `, ${open.join('·')} 지을 자리` : ''}${R().hands.includes(l+1) ? ', 일꾼 +1' : ''}`,
-    farm: () => `한 시간에 ${num(farmRate(l))} → ${num(farmRate(l+1))}`, store: () => `${num(R().store[l-1])} → ${num(R().store[l])}`,
-    yard: () => `한 시간 경험치 ${num(drillRate(l))} → ${num(drillRate(l+1))}${R().slots.includes(l+1) ? ', 자리 +1' : ''}`, clinic: () => `돌아오는 병사 +${R().heal[2]*100}%p`,
+    hall: () => `출전 병력 ${num(sendCap()+R().send[1])}명${open.length ? `, ${open.join(', ')} 지을 자리` : ''}${R().hands.includes(l+1) ? ', 일꾼 한 명 더' : ''}`,
+    farm: () => `한 시간에 군량 ${num(farmRate(l+1))}`, store: () => `군량 ${num(R().store[l])}까지`,
+    yard: () => `한 시간에 경험치 ${num(drillRate(l+1))}${R().slots.includes(l+1) ? ', 자리 하나 더' : ''}`, clinic: () => `돌아오는 병사 +${R().heal[2]*100}%p`,
   }[k]?.() || `병영 +${num(R().army[2])}명, ${TYPE[k]} 피해 +1%`
 }
 
@@ -138,19 +138,19 @@ function shop(tab = 'work'){
   const list = Object.entries(tab === 'work' ? R().kinds : R().decor), decor = E().b.filter(b => DECOR(b.k)).length
   const idle = hands()-E().jobs.length
   pop('짓기', html`<div class="tabs">${button('shop', '건물', {v: 'work', pressed: tab === 'work'})}${button('shop', '꾸미기', {v: 'decor', pressed: tab === 'decor'})}${button('shop', '내 건물', {v: 'mine', pressed: tab === 'mine'})}</div>
-  <p class="note">${tab === 'work' ? `쉬는 일꾼 ${idle}명 · 지은 뒤에도 언제든 옮길 수 있어요.` : tab === 'decor' ? `꾸미는 물건은 바로 놓여요. ${decor}/${R().decorMax}개` : '이름을 누르면 그 건물로 가요.'}</p>
+  <p class="note">${tab === 'work' ? `${idle ? `쉬는 일꾼이 ${idle}명 있어요.` : '일꾼이 모두 일하고 있어요.'} 지은 뒤에도 언제든 옮길 수 있어요.` : tab === 'decor' ? `꾸미는 물건은 바로 놓여요. ${decor}/${R().decorMax}개` : '이름을 누르면 그 건물로 가요.'}</p>
   ${tab === 'mine' ? html`<div class="rows">${E().b.filter(b => !DECOR(b.k)).map(b => button('find', html`<img src="${land(`${b.k}-${lookOf(b.k, b.l || 1)}`)}" alt=""><b>${RULE(b.k).name}</b><small>${b.l ? b.l+'단계' : '짓는 중'}</small>`, {v: b.i, cls: 'line'}))}</div>` :
     html`<div class="shop ${tab}">${list.map(([k, r]) => {
       if (k === 'hall') return button('find', html`<img src="${land('hall-'+lookOf(k, lv(k)))}" alt=""><b>${r.name}</b><small>${USE[k]}</small><small>지금 ${lv(k)}단계</small>`, {v: E().b.find(b => b.k === k).i, cls: 'ware'})
       const n = have(k), full = r.hall && n >= r.hall.length, lock = r.hall && !full && lv('hall') < r.hall[n]
-      return button('hold', html`<img src="${land(r.hall ? k+'-1' : k)}" alt="" loading="lazy"><b>${r.name}</b>${USE[k] ? html`<small>${USE[k]}</small>` : ''}${full ? html`<small>모두 지었어요</small>` : lock ? html`<small>${icon('lock')}본채 ${r.hall[n]}단계</small>` : buy(r.price, r.minutes)}${r.hall ? html`<em>${n}/${r.hall.length}</em>` : n ? html`<em>${n}</em>` : ''}`, {v: k, cls: 'ware', off: full || lock})
+      return button('hold', html`<img src="${land(r.hall ? k+'-1' : k)}" alt="" loading="lazy"><b>${r.name}</b>${USE[k] ? html`<small>${USE[k]}</small>` : ''}${full ? html`<small>모두 지었어요</small>` : lock ? html`<small>${bit('lock')}본채 ${r.hall[n]}단계</small>` : buy(r.price, r.minutes)}${r.hall ? html`<em>${n}/${r.hall.length}</em>` : n ? html`<em>${n}</em>` : ''}`, {v: k, cls: 'ware', off: full || lock})
     })}</div>`}`, {cls: 'wide'})
 }
 function setting(){
   const g = map.ghost, rule = RULE(g.kind)
   host.hidden = false
   put(host, html`<div class="who"><b>${rule.name}${g.i ? ' 옮기기' : ''}</b><span>${g.ok ? '빈자리예요. 끌거나 눌러서 자리를 바꿀 수 있어요.' : '다른 것과 겹쳐요. 빈자리로 옮겨 주세요.'}</span></div>
-  <div class="acts">${button('settle', html`${icon('check')}${g.i ? '여기로' : '여기에 짓기'} ${g.i ? '' : buy(rule.price, rule.minutes)}`, {cls: 'gold', off: !g.ok})}${button('drop', '그만두기', {cls: 'soft'})}</div>`)
+  <div class="acts">${button('settle', html`${g.i ? '여기로' : '여기에 짓기'} ${g.i ? '' : buy(rule.price, rule.minutes)}`, {cls: 'gold', off: !g.ok})}${button('drop', '그만두기')}</div>`)
 }
 function carry(b){ chosen = null; map.hold(b.k, {from: b, moved: setting}); setting() }
 function drop(){ map.let_go(); place = null; select(null) }
@@ -196,12 +196,12 @@ export function yard(){
   const e = E(), l = lv('yard')
   if (!l) return toast('훈련장을 먼저 지어 주세요.')
   pop('훈련장', html`<p>맡겨 두면 한 시간에 경험치 ${num(drillRate(l))}씩 쌓여요. 전투에 나가도 훈련은 이어져요.</p><div class="seats">${[0, 1, 2, 3].map(n => {
-    if (n >= e.yard.length) return html`<div class="seat shut">${icon('lock')}<small>훈련장 ${R().slots[n]}단계</small></div>`
+    if (n >= e.yard.length) return html`<div class="seat shut">${bit('lock')}<small>훈련장 ${R().slots[n]}단계에 열려요</small></div>`
     const s = e.yard[n]
-    if (!s) return button('seat', html`${icon('plus')}<b>장수 맡기기</b>`, {v: n, cls: 'seat empty'})
+    if (!s) return button('seat', html`${bit('lesson')}<b>장수 맡기기</b>`, {v: n, cls: 'seat empty'})
     const g = growth(s.c)
-    return html`<div class="seat">${face(s.c)}<div><b>${unit(s.c).name}</b>${stars(g.star, unit(s.c).tier)}${bar(g.part, g.ready ? 'full' : '')}<small>${g.ready ? '경험치를 다 채웠어요' : `${num(g.exp)} / ${num(g.need)} · ${span((g.need-g.exp)/drillRate(l)*HOUR)}`}</small></div>
-      ${g.ready ? button('promote', '승급', {v: s.c, cls: 'gold'}) : ''}${button('seat', '바꾸기', {v: n, cls: 'soft'})}</div>`
+    return html`<div class="seat">${face(s.c)}<div><b>${unit(s.c).name}</b>${stars(g.star, unit(s.c).tier)}${bar(g.part, g.ready ? 'full' : '')}<small>${g.ready ? '경험치를 다 채웠어요' : `${num(g.exp)} / ${num(g.need)}, ${span((g.need-g.exp)/drillRate(l)*HOUR)} 남음`}</small></div>
+      ${g.ready ? button('promote', '승급', {v: s.c, cls: 'gold'}) : ''}${button('seat', '바꾸기', {v: n})}</div>`
   })}</div>`, {cls: 'mid'})
 }
 on('yard', yard)
@@ -211,7 +211,7 @@ on('seat', n => {
     done: async code => { await issue('train', [n, code]); yard() }})
 })
 function govern(){
-  const [farm, army] = E().gov, [a, b] = E().bonus, line = (n, name, who, text) => html`<div class="seat">${who ? face(who) : html`<span class="face none">${icon('officer')}</span>`}<div><b>${name}</b><small>${who ? `${unit(who).name} · 정치 ${unit(who).pol}` : '비어 있어요'}</small><small>${text}</small></div>${button('office', who ? '바꾸기' : '맡기기', {v: n, cls: who ? 'soft' : 'gold'})}</div>`
+  const [farm, army] = E().gov, [a, b] = E().bonus, line = (n, name, who, text) => html`<div class="seat">${who ? face(who) : html`<span class="face none">${art('officer')}</span>`}<div><b>${name}</b><small>${who ? `${unit(who).name}, 정치 ${unit(who).pol}` : '비어 있어요'}</small><small>${text}</small></div>${button('office', who ? '바꾸기' : '맡기기', {v: n, cls: who ? '' : 'gold'})}</div>`
   pop('벼슬 맡기기', html`<p>정치가 높은 장수에게 맡길수록 효과가 커요. 출전과 훈련을 함께 할 수 있어요.</p><div class="seats">${line(0, '농관', farm, `농장 생산 +${a}%`)}${line(1, '병관', army, `병사가 모이는 속도 +${b}%`)}</div>`, {cls: 'mid'})
 }
 on('govern', govern)

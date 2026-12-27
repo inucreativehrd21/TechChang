@@ -1,5 +1,5 @@
 // 이야기: 전투 앞뒤의 대사를 불러오고, 지나온 장을 책처럼 다시 읽어요.
-import {$, app, button, face, html, icon, on, put, screen, stageNo, unit} from './core.js'
+import {$, app, button, face, html, on, put, screen, stageNo, unit} from './core.js'
 
 const books = new Map()
 export function chapter(n){
@@ -24,7 +24,7 @@ async function draw(){
   const pages = data.episodes.map((ep, i) => [ep, at*10+i]).filter(([, n]) => read(n, 3) || n < S.level)
   put($('.pages', host), html`<h2>${at+1}장 ${data.title}</h2>${pages.length ? pages.map(([ep, n]) => html`<details${n === Math.min(S.level, at*10+9) || pages.length === 1 ? html` open` : ''}><summary><b>${stageNo(n)} ${ep.title}</b><small>${ep.setting}</small></summary>
     <p class="told">${ep.narration}</p><ul class="script">${ep.before.map(line)}</ul>${read(n, 4) ? html`<p class="mark">이긴 뒤</p><ul class="script">${ep.win.map(line)}</ul>` : ''}${read(n, 5) ? html`<p class="mark">물러난 뒤</p><ul class="script">${ep.loss.map(line)}</ul>` : ''}
-    ${n%10 === 9 && S.finals?.[at+1] ? button('replay', html`${icon('play')}이 장의 마지막 전투 다시 보기`, {v: S.finals[at+1], cls: 'soft'}) : ''}</details>`) : html`<p class="empty">이 장의 첫 전투에 나서면 이야기가 적혀요.</p>`}`)
+    ${n%10 === 9 && S.finals?.[at+1] ? button('replay', '이 장의 마지막 전투 다시 보기', {v: S.finals[at+1]}) : ''}</details>`) : html`<p class="empty">이 장의 첫 전투에 나서면 이야기가 적혀요.</p>`}`)
 }
 on('storyAt', n => { at = n; draw() })
 screen('story', {title: '이야기', open(el){ host = el; at = Math.min(19, Math.floor(app.S.level/10)); return draw() }})

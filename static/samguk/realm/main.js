@@ -1,5 +1,5 @@
 // 첫 화면: 영지 위에 머리 막대와 메뉴를 얹고, 주소 뒤 #이름 에 맞는 판을 열어요.
-import {$, $$, app, bar, boot, button, go, html, icon, issue, mute, now, num, on, pop, put, screens, setup, sfx, sound, strength, toast, unpop, watch, wire} from './core.js'
+import {$, $$, app, art, bar, bit, boot, button, go, html, icon, issue, mute, now, num, on, pop, put, screens, setup, sfx, sound, strength, toast, unpop, watch, wire} from './core.js'
 import {armyCap, armyNow, chatter, grainCap, hands, lv, mount, refresh, schedule} from './estate.js'
 
 const root = $('#realm'), panel = $('.rl-panel', root), body = $('.rl-body', panel), E = () => app.S.estate
@@ -11,17 +11,17 @@ let map, current = 'home', turn = 0
 // ── 머리 막대 ──
 export const pills = () => {
   const e = E(), cap = grainCap(), army = armyNow(), most = armyCap(), idle = hands()-e.jobs.length
-  return html`${button('reapAll', html`<i class="gr"></i><b>${num(e.grain)}</b>${bar(e.grain/cap, e.grain >= cap ? 'full' : '')}`, {cls: 'pill', title: `군량 ${num(e.grain)} / ${num(cap)}. 누르면 농장을 모두 거둬요.`})}${
-    button('levy', html`<i class="mn">兵</i><b>${num(army)}</b>${bar(army/most)}`, {cls: 'pill', title: `병사 ${num(army)} / ${num(most)}명. 누르면 징병해요.`})}${
-    button('mission', html`<i class="pt">招</i><b>${num(app.S.points)}</b>`, {cls: 'pill', title: `영입점 ${num(app.S.points)}. 누르면 일일 미션을 봐요.`})}${
-    button('shop', html`${icon('build')}<b>${idle}/${hands()}</b>`, {v: 'work', cls: 'pill hand', title: `쉬는 일꾼 ${idle}명. 누르면 짓기를 열어요.`})}`
+  return html`${button('reapAll', html`${bit('rice')}<b>${num(e.grain)}</b>${bar(e.grain/cap, e.grain >= cap ? 'full' : '')}`, {cls: 'pill', title: `군량 ${num(e.grain)} / ${num(cap)}. 누르면 농장을 모두 거둬요.`})}${
+    button('levy', html`${bit('troop')}<b>${num(army)}</b>${bar(army/most)}`, {cls: 'pill', title: `병사 ${num(army)} / ${num(most)}명. 누르면 징병해요.`})}${
+    button('mission', html`${bit('token')}<b>${num(app.S.points)}</b>`, {cls: 'pill', title: `영입점 ${num(app.S.points)}. 누르면 일일 미션을 봐요.`})}${
+    button('shop', html`${bit('build')}<b>${idle}/${hands()}</b>`, {v: 'work', cls: 'pill hand', title: `쉬는 일꾼 ${idle}명. 누르면 짓기를 열어요.`})}`
 }
 const today = () => new Date(now()+9*3600000).toISOString().slice(0, 10)
 export const due = () => { const w = app.S.welcome || {}; return (w.claimed || 0) < 7 && (w.last || '') < today() || (app.rally?.rows || []).some(r => r.ready) }
 function quick(){
   const ready = app.missions?.game.filter(m => m.ready).length || 0, gifts = due(), mail = app.fort?.pending || 0
-  return html`${button('mission', html`${icon('mission')}<span>미션</span>${ready ? html`<em>${ready}</em>` : ''}`)}${button('go', html`${icon('gift')}<span>행사</span>${gifts ? html`<em class="dot"></em>` : ''}`, {v: 'rally'})}${
-    app.link.world ? button('go', html`${icon('mail')}<span>서신</span>${mail ? html`<em>${mail}</em>` : ''}`, {v: 'mail'}) : ''}${button('go', html`${icon('scroll')}<span>열전</span>${ready4legend() ? html`<em class="dot"></em>` : ''}`, {v: 'legends'})}${button('menu', html`${icon('menu')}<span>메뉴</span>`)}`
+  return html`${button('mission', html`${art('mission')}<span>미션</span>${ready ? html`<em>${ready}</em>` : ''}`)}${button('go', html`${art('gift')}<span>행사</span>${gifts ? html`<em class="dot"></em>` : ''}`, {v: 'rally'})}${
+    app.link.world ? button('go', html`${art('mail')}<span>서신</span>${mail ? html`<em>${mail}</em>` : ''}`, {v: 'mail'}) : ''}${button('go', html`${art('scroll')}<span>열전</span>${ready4legend() ? html`<em class="dot"></em>` : ''}`, {v: 'legends'})}${button('menu', html`${art('menu')}<span>메뉴</span>`)}`
 }
 const ready4legend = () => Object.values(app.S.legends || {}).some(r => r.done && !r.recruited)
 // 처음 온 사람이 무엇을 할지 한 줄로 알려 줘요. 다 해 본 사람에게는 나오지 않아요.
@@ -36,7 +36,7 @@ function hud(){
   put($('.rl-plate', root), button('castle', html`<span class="lvl">${lv('hall')}</span><span><b>${f?.name || '내 성'}</b><small>전력 ${num(app.S.team.reduce((sum, c) => sum+strength(c), 0))}</small></span>`, {title: '내 성 정보'}))
   for (const el of $$('.pills', root)) put(el, pills())
   put($('.rl-quick', root), quick())
-  put($('.rl-tip', root), step ? button(step[1], html`${icon('flag')}<span>${step[0]}</span>`, {v: step[2]}) : '')
+  put($('.rl-tip', root), step ? button(step[1], html`${bit('flag')}<span>${step[0]}</span>`, {v: step[2]}) : '')
 }
 
 // ── 화면 옮기기 ──
@@ -69,10 +69,10 @@ on('zoom', k => k ? map.zoom(k) : (map.fit(), refresh()))
 on('mission', async () => (await import('./quests.js')).missions())
 on('castle', async () => app.link.world ? (await import('./world.js')).castle() : toast('성 이름은 천하도가 열리면 정할 수 있어요.'))
 on('menu', () => {
-  const row = (name, v, ic, label, note) => button(name, html`${icon(ic)}<b>${label}</b><small>${note}</small>`, {v, cls: 'line'})
-  pop('메뉴', html`<div class="rows">${row('go', 'story', 'book', '이야기', '지나온 이야기를 다시 읽어요')}${row('go', 'logs', 'play', '전투 기록', '최근 스무 판을 다시 봐요')}${row('go', 'codex', 'officer', '도감과 인연', '만난 장수와 인연 보상')}${
-    row('go', 'league', 'flag', '연합 토벌', '한 주에 한 연합을 골라 함께 싸워요')}${row('guide', '', 'help', '놀이 방법', '영지, 전투, 성장을 짧게 정리했어요')}${row('feedback', '', 'chat', '의견 보내기', app.S.feedbackRewarded ? '운영자에게 바로 전해져요' : `첫 의견에 영입점 ${app.link.feedbackReward}점을 드려요`)}${
-    row('mute', '', sound.off ? 'mute' : 'sound', '소리', sound.off ? '꺼져 있어요' : '켜져 있어요')}${row('leave', '', 'out', '테크창으로', '게임을 나가요')}</div>`, {cls: 'mid'})
+  const row = (name, v, label, note) => button(name, html`<b>${label}</b><small>${note}</small>`, {v, cls: 'line'})
+  pop('메뉴', html`<div class="rows">${row('go', 'story', '이야기', '지나온 이야기를 다시 읽어요')}${row('go', 'logs', '전투 기록', '최근 스무 판을 다시 봐요')}${row('go', 'codex', '도감과 인연', '만난 장수와 인연 보상')}${
+    row('go', 'league', '연합 토벌', '한 주에 한 연합을 골라 함께 싸워요')}${row('guide', '', '놀이 방법', '영지, 전투, 성장을 짧게 정리했어요')}${row('feedback', '', '의견 보내기', app.S.feedbackRewarded ? '운영자에게 바로 전해져요' : `첫 의견에 영입점 ${app.link.feedbackReward}점을 드려요`)}${
+    row('mute', '', '소리', sound.off ? '꺼져 있어요' : '켜져 있어요')}${row('leave', '', '테크창으로', '게임을 나가요')}</div>`, {cls: 'mid'})
 })
 on('mute', () => { mute(); toast(sound.off ? '소리를 껐어요.' : '소리를 켰어요.'); sfx('drop'); unpop() })
 on('leave', () => { location.href = app.link.exit })
@@ -100,12 +100,12 @@ const news = n => pop('성이 새로워졌어요', html`<dl class="guide"><dt>�
   <dt>병사</dt><dd>창, 방패, 궁으로 나뉘어 있던 병사를 하나로 합쳤어요. 전투마다 세 장수에게 나눠 맡겨요.</dd>
   <dt>장수</dt><dd>훈련장을 지으면 누구나 5성까지 자라요.${n ? ` 돌파했던 장수 ${n}명은 타고난 별로 돌아가고, 그때 쓴 카드는 경험치로 바꿔 뒀어요.` : ''} 남은 카드는 새 한계돌파에 써요.</dd>
   <dt>결투장</dt><dd>장수 셋이 병사 없이 함께 싸우는 삼영전이 생겼어요. 1월 1일 시즌 1은 모두 1,000점에서 시작해요.</dd></dl>
-  <div class="split end">${button('guide', '놀이 방법', {cls: 'soft'})}${button('unpop', '둘러보기', {cls: 'gold'})}</div>`, {cls: 'mid'})
+  <div class="split end">${button('guide', '놀이 방법')}${button('unpop', '둘러보기', {cls: 'gold'})}</div>`, {cls: 'mid'})
 
 // ── 시작 ──
 function frame(){
-  put($('.rl-nav', root), NAV.filter(([k]) => app.link.world || k !== 'world' && k !== 'arena').map(([k, label, ic]) => button('go', html`${icon(ic)}<span>${label}</span>`, {v: k})))
-  put($('.rl-tools', root), html`${button('zoom', icon('plus'), {v: 1.25, title: '크게'})}${button('zoom', icon('minus'), {v: .8, title: '작게'})}${button('zoom', icon('fit'), {v: 0, title: '한눈에 보기'})}${button('shop', html`${icon('build')}<span>짓기</span>`, {v: 'work', cls: 'gold'})}`)
+  put($('.rl-nav', root), NAV.filter(([k]) => app.link.world || k !== 'world' && k !== 'arena').map(([k, label, ic]) => button('go', html`${art(ic)}<span>${label}</span>`, {v: k})))
+  put($('.rl-tools', root), html`${button('zoom', icon('plus'), {v: 1.25, title: '크게'})}${button('zoom', icon('minus'), {v: .8, title: '작게'})}${button('zoom', icon('fit'), {v: 0, title: '한눈에 보기'})}${button('shop', html`${art('build')}<span>짓기</span>`, {v: 'work', cls: 'gold'})}`)
 }
 async function start(){
   put($('.rl-wait', root), html`<p>성문을 여는 중이에요.</p>`)
@@ -134,6 +134,12 @@ async function start(){
   addEventListener('focus', again)
   setInterval(() => { if (Date.now()-last > 170000) again() }, 60000)
   issue('events').then(r => { app.rally = r.events; put($('.rl-quick', root), quick()) }).catch(() => {})
+  setTimeout(warm, 1500)
+}
+// 판을 처음 열 때 틀과 그림이 늦게 뜨지 않도록, 스타일이 쓰는 그림을 미리 받아 둬요.
+function warm(){
+  const css = [...document.styleSheets].find(s => s.href?.includes('/samguk/realm/realm.'))
+  for (const url of new Set([...css?.cssRules || []].flatMap(r => r.cssText.match(/[^"(]*ui\/\w+\.webp/g) || []))) new Image().src = new URL(url, css.href)
 }
 on('retry', start)
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#rl-pop').open && current !== 'home') go('home') })

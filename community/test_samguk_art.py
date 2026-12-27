@@ -1,5 +1,6 @@
 """그림 경로와 도감 공개 상태가 실제 납품 자산과 맞는지 확인해요."""
 import json
+import re
 import shutil
 import subprocess
 from io import StringIO
@@ -9,7 +10,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from community import samguk_data as D, samguk_legends as L
+from community import samguk_data as D, samguk_field as field, samguk_legends as L
 from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
@@ -35,6 +36,34 @@ class SamgukArtTests(SimpleTestCase):
     def test_female_and_hidden_portraits_are_distinct_assets(self):
         for code in ['daqiao', 'xiaoqiao', 'zhenji', 'diaochan', 'huangyueying', 'zhurong', 'himiko']:
             self.assertEqual(_portrait(code)[0], code)
+
+
+class SamgukScreenTests(SimpleTestCase):
+    realm = Path(settings.BASE_DIR)/'static/samguk/realm'
+
+    def setUp(self):
+        self.code = {p.name: p.read_text(encoding='utf-8') for p in self.realm.glob('*.js')}
+
+    def test_every_button_has_exactly_one_deed(self):
+        """두 화면이 같은 이름을 쓰면 나중 것이 앞의 단추를 가로채요. 객잔과 관문이 그랬어요."""
+        deeds = [name for text in self.code.values() for name in re.findall(r"(?<![\w.$])on\('([\w-]+)'", text)]
+        self.assertEqual(sorted(deeds), sorted(set(deeds)))
+        page = (Path(settings.BASE_DIR)/'templates/community/samguk/realm.html').read_text(encoding='utf-8')
+        used = re.findall(r'''button\('([\w-]+)'|data-do="([\w-]+)"''', page+''.join(self.code.values()))
+        self.assertLessEqual({a or b for a, b in used}, set(deeds))
+
+    def test_every_name_has_its_picture(self):
+        """그림판은 이름의 차례로 칸을 찾아요. 이름이 빠지면 빈 칸이 나와요."""
+        sheet = {k: v.split() for k, v in re.findall(r"export const (THINGS|TILES|SEALS) = '([^']+)'", self.code['core.js'])}
+        for names in sheet.values():
+            self.assertEqual(len(names), len(set(names)))
+        self.assertLessEqual({n for text in self.code.values() for n in re.findall(r"\b(?:art|bit)\('([\w-]+)'", text)}, set(sheet['THINGS']))
+        self.assertLessEqual(set(field.M), set(sheet['TILES']))
+        self.assertLessEqual({p['hanja'] for p in [*field.PAS.values(), *field.KIND.values()]}, set(sheet['SEALS']))
+
+    def test_every_painted_file_is_used(self):
+        css = (self.realm/'realm.css').read_text(encoding='utf-8')+(self.realm.parent/'field/player.css').read_text(encoding='utf-8')
+        self.assertEqual({p.name for p in (self.realm/'ui').iterdir()}, set(re.findall(r'ui/([\w-]+\.webp)', css)))
 
 
 # 900칸을 한 번에 달리는 장수를 그려서, 어느 장면에서도 몸이 잘리거나 앞의 나무에 묻히지 않는지 봐요.

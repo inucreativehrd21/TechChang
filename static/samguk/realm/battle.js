@@ -35,7 +35,7 @@ export function talk(lines, {title = '', setting = '', narration = ''} = {}, gro
     step = skip => {
       if (skip || ++i >= all.length) return end()
       const [code, text, tag] = all[i], left = i%2 === 0
-      put(el, html`<header><b>${title}</b><small>${setting}</small>${button('talkSkip', '건너뛰기', {cls: 'soft'})}</header>
+      put(el, html`<header><b>${title}</b><small>${setting}</small>${button('talkSkip', '건너뛰기')}</header>
         <div class="who ${left ? 'l' : 'r'} ${code ? 'g-'+unit(code).group : ''}">${code ? sprite(code, 3) : ''}</div>
         <button type="button" class="words${code ? '' : ' told'}" data-do="talkNext">${code ? html`<b>${unit(code).name}${tag ? html` <em>${tag}</em>` : ''}</b>` : ''}<span>${text}</span><i aria-hidden="true"></i></button>`)
       $('.words', el).focus({preventScroll: true})
@@ -51,7 +51,7 @@ export async function play(a, opts = {}){
   close()
   show(true)
   now = {a, opts}
-  put(box, html`<div class="stage"><header><b>${opts.title || a.title}</b><small>${opts.note || a.objective || ''}</small>${button('battleMute', icon(sound.off ? 'mute' : 'sound'), {cls: 'x', title: '소리 켜고 끄기'})}${button('battleOut', html`${icon('close')}`, {cls: 'x', title: '전투 닫기'})}</header><div class="view"></div></div>`)
+  put(box, html`<div class="stage"><header><b>${opts.title || a.title}</b><small>${opts.note || a.objective || ''}</small>${button('battleMute', icon(sound.off ? 'mute' : 'sound'), {cls: 'x', title: '소리 켜고 끄기'})}${button('battleOut', icon('close'), {cls: 'x', title: '전투 닫기'})}</header><div class="view"></div></div>`)
   const mark = now, me = player = new Player($('.view', box), {base: app.assets.field, v: app.assets.v, sound: sfx, onEnd: () => setTimeout(() => now === mark && finish(), 500)})
   tune()
   const ready = me.open(a.rec, {auto: false, right: !!a.defending, verdict: a.score === undefined})
@@ -78,14 +78,14 @@ const chip = (label, value, cls = '') => html`<li class="${cls}"><small>${label}
 function result(a, {reward = 0, acts = '', kept = '연습이라 병사와 보상은 그대로예요.'}){
   const r = a.report || {}, men = a.kind === 'war', n = a.kind === 'duel' ? 1 : 3, us = a.defending ? 1 : 0, [ours, theirs] = us ? [a.rival, a.tactic] : [a.tactic, a.rival]
   const row = (code, i) => html`<li class="g-${unit(code).group}${a.left[i] ? '' : ' down'}">${face(code)}<div><b>${unit(code).name}</b>${men ? html`<small>${TYPE[a.types[i]]} ${num(a.left[i])} / ${num(a.men[i])}</small>` : html`<small>체력 ${a.left[i]}%</small>`}${bar(men ? a.left[i]/a.men[i] : a.left[i]/100)}${
-    i < n && r.exp && !a.defending && mine(code) ? html`<small class="exp">경험치 +${num(r.exp)}${growth(code).ready ? html` · <strong>승급 가능</strong>` : ''}</small>` : ''}</div></li>`
+    i < n && r.exp && !a.defending && mine(code) ? html`<small class="exp">경험치 +${num(r.exp)}${growth(code).ready ? html` <strong>승급 가능</strong>` : ''}</small>` : ''}</div></li>`
   const chips = [reward && chip('영입점', '+'+num(reward), 'good'), r.grain && chip('군량', '+'+num(r.grain), 'good'), r.lost && chip('쓰러진 병사', num(r.lost)), r.back && chip('돌아온 병사', '+'+num(r.back), 'good'),
     a.score !== undefined && chip('점수', a.score+' / 500'), a.delta !== undefined && chip('레이팅', (a.delta > 0 ? '+' : '')+a.delta, a.delta > 0 ? 'good' : ''), a.robbed && a.defending && chip('빼앗긴 군량', num(a.robbed)), a.back && chip('되찾은 군량', '+'+num(a.back), 'good'),
     a.prize && chip('시즌 보상', `영웅패 ${a.prize.heroes}장, 초빙서 ${a.prize.scrolls}장`, 'good')].filter(Boolean)
   return html`${chips.length ? html`<ul class="chips">${chips}</ul>` : ''}<div class="sides">${[0, 1].map(k => html`<div><h4>${k === us ? '우리' : '상대'}</h4><ul>${a.ids.slice(k*n, k*n+n).map((c, i) => row(c, i+k*n))}</ul></div>`)}</div>
     ${a.kind !== 'relay' ? html`<p class="note">${a.kind === 'duel' ? '' : html`우리 전술 ${TACTIC[ours] || '자유'}, 상대 전술 ${TACTIC[theirs] || '자유'}. `}${[0, 1].includes(a.open) && a.kind !== 'duel' ? `개전 일합은 ${a.open === us ? '우리' : '상대'}가 이겼어요.` : ''}${a.guest ? ` 친구가 보낸 지원군(${unit(a.guest).name})이 함께 싸웠어요.` : ''}${r.practice && a.kind === 'war' && a.score === undefined ? ' '+kept : ''}</p>` : ''}
-    ${a.advice && !us ? html`<p class="advice">${icon('help')}<span>${a.advice}</span></p>` : ''}
-    <div class="split end">${button('battleAgain', '다시 보기', {cls: 'soft'})}${acts}${button('unpop', '확인', {cls: won(a) ? 'gold' : 'soft'})}</div>`
+    ${a.advice && !us ? html`<p class="advice">${a.advice}</p>` : ''}
+    <div class="split end">${button('battleAgain', '다시 보기')}${acts}${button('unpop', '확인', {cls: won(a) ? 'gold' : ''})}</div>`
 }
 
 // 저장해 둔 전투를 불러와 보여 줘요.
