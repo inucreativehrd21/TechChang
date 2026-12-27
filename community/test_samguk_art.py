@@ -64,6 +64,8 @@ class SamgukScreenTests(SimpleTestCase):
     def test_every_painted_file_is_used(self):
         css = (self.realm/'realm.css').read_text(encoding='utf-8')+(self.realm.parent/'field/player.css').read_text(encoding='utf-8')
         self.assertEqual({p.name for p in (self.realm/'ui').iterdir()}, set(re.findall(r'ui/([\w-]+\.webp)', css)))
+        # 예전 사파리는 그림 주소를 변수와 한 줄에 쓰면 페이지를 기준으로 찾아서 그림이 모두 빠져요.
+        self.assertEqual([d for d in re.findall(r'[{;]([\w-]+:[^;{}]*url\([^;{}]*)', css) if d.startswith('--') or 'var(' in d], [])
 
 
 # 900칸을 한 번에 달리는 장수를 그려서, 어느 장면에서도 몸이 잘리거나 앞의 나무에 묻히지 않는지 봐요.

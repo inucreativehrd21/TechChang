@@ -46,7 +46,7 @@
 .sgp-say::after{margin:-1px 0 0 -5px;border-width:5px;border-bottom:0;border-top-color:#fbf0d3}
 .sgp-ctl{display:flex;gap:6px;align-items:center}
 .sgp-ctl input[type=range]{flex:1 1 120px;min-width:60px}
-.sgp-ctl button[aria-pressed=true]{--k:url(../realm/ui/btn_red.webp);color:#fff3d3}
+.sgp-ctl button[aria-pressed=true]{border-image-source:url(../realm/ui/btn_red.webp);color:#fff3d3}
 .sgp-play{min-width:96px}
 .sgp-rounds{display:flex;flex-wrap:wrap;gap:4px}
 .sgp .sgp-rounds button{border-width:12px 14px 14px;border-image:url(../realm/ui/tag0.webp) 24 28 28 fill/12px 14px 14px}
