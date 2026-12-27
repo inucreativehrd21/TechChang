@@ -1,4 +1,7 @@
 """그림 경로와 도감 공개 상태가 실제 납품 자산과 맞는지 확인해요."""
+import json
+import shutil
+import subprocess
 from io import StringIO
 from pathlib import Path
 
@@ -32,3 +35,34 @@ class SamgukArtTests(SimpleTestCase):
     def test_female_and_hidden_portraits_are_distinct_assets(self):
         for code in ['daqiao', 'xiaoqiao', 'zhenji', 'diaochan', 'huangyueying', 'zhurong', 'himiko']:
             self.assertEqual(_portrait(code)[0], code)
+
+
+# 900칸을 한 번에 달리는 장수를 그려서, 어느 장면에서도 몸이 잘리거나 앞의 나무에 묻히지 않는지 봐요.
+RUN = """
+import fs from 'fs';
+const {Show} = await import(process.argv[1]), names = ['guanyu', 'lubu'], res = {};
+for (const c of names) { const def = JSON.parse(fs.readFileSync(`rigs/${c}.json`, 'utf8')), [w, h] = def.atlas; res[c] = {def, atlas: {px: new Uint32Array(w*h).fill(0xff8080ff), w, h}} }
+const LEAF = 0xff00ff00, tree = {px: new Uint32Array(1e4).fill(LEAF), w: 100, h: 100, ax: 50, ay: 100};
+const W = new Show(res, {px: new Uint32Array(720*405), w: 720, h: 405, k: .6, props: [{x: 640, y: 480, im: tree}]}, {ss: 1}), ev = [];
+for (let t = 0; t <= 4; t += .2) ev.push([+t.toFixed(1), 'pos', [[100+900*Math.min(1, t/3), 450, 1, 100, 0], [1080, 450, -1, 100, 0]]]);
+W.fight({units: names.map((code, side) => ({code, side, slot: 0, max: 100, name: code, art: '', group: ''})), ev, t: 4, win: true});
+let least = 1e9, leaf = 0;
+for (let T = .6; T < 4; T += .1) { W.frame(T, .1); const who = W.S.who, a = W.A[0], x = Math.round(W.S.under(a)); let n = 0, k = 0; for (let i = 0; i < who.length; i++) if (who[i] && Math.abs(i%640-x) < 60) { n++; k += W.S.fb[i] === LEAF } least = Math.min(least, n); leaf = Math.max(leaf, k/n) }
+console.log(JSON.stringify({least, leaf}));
+"""
+
+
+class SamgukFieldDrawTests(SimpleTestCase):
+    def test_running_officer_is_never_hidden(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('node 가 없어요')
+        field = Path(settings.BASE_DIR)/'static/samguk/field'
+        done = subprocess.run([node, '--experimental-detect-module', '--input-type=module', '-e', RUN, (field/'show.js').as_uri()],
+                              cwd=field, capture_output=True, text=True, encoding='utf-8', timeout=60)
+        if 'bad option' in done.stderr:
+            self.skipTest('node 가 오래된 판이에요')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        seen = json.loads(done.stdout)
+        self.assertGreater(seen['least'], 700)
+        self.assertLess(seen['leaf'], .4)
