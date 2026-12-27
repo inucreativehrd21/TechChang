@@ -1,3 +1,4 @@
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
@@ -12,7 +13,7 @@ from django.urls import reverse
 
 from common.middleware import SecurityMiddleware
 from common.models import BlockedIP
-from common.request_throttle import MANUAL_BLOCKS_KEY
+from common.request_throttle import MANUAL_BLOCKS_KEY, ThrottleCache
 
 
 class SharedRequestThrottleTests(SimpleTestCase):
@@ -24,7 +25,7 @@ class SharedRequestThrottleTests(SimpleTestCase):
             CACHES={
                 **settings.CACHES,
                 'throttle': {
-                    'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+                    'BACKEND': 'common.request_throttle.ThrottleCache',
                     'LOCATION': directory.name,
                 },
             },
@@ -46,6 +47,19 @@ class SharedRequestThrottleTests(SimpleTestCase):
         for worker in (self.first, self.second, self.first):
             self.assertFalse(worker.is_game_rate_limited(self.ip))
         self.assertTrue(self.second.is_game_rate_limited(self.ip))
+
+    def test_expired_records_are_swept_without_listing_every_write(self):
+        store, old = caches['throttle'], time.time() - 7200
+        for key, timeout in (('gone', -1), ('kept', 9000)):
+            store.set(key, 1, timeout)
+            os.utime(store._key_to_file(key), (old, old))
+        ThrottleCache._next_sweep = 0
+        store.set('new', 1)
+        self.assertEqual([os.path.exists(store._key_to_file(key)) for key in ('gone', 'kept', 'new')], [False, True, True])
+        with patch('common.request_throttle.os.scandir') as listing, patch.object(store, '_list_cache_files') as counting:
+            store.set('again', 1)
+        listing.assert_not_called()
+        counting.assert_not_called()
 
     def test_parallel_login_counts(self):
         from common.login_throttle import _bump, _count

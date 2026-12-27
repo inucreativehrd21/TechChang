@@ -362,7 +362,7 @@ CACHES = {
         'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'unique-snowflake',
         'OPTIONS': {'MAX_ENTRIES': 1000},
     } if 'test' in __import__('sys').argv[1:2] else {
-        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'BACKEND': 'common.request_throttle.ThrottleCache',
         'LOCATION': str(BASE_DIR / 'cache' / 'throttle'),
         'TIMEOUT': 3600,
         'OPTIONS': {'MAX_ENTRIES': 20000},
