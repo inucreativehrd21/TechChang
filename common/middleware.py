@@ -36,16 +36,16 @@ class SecurityMiddleware:
         # 앱이 루트로 옮겨진 뒤에도 '/pybo/...' 만 남아 있어 게임에 완화가 전혀 걸리지 않았고,
         # 관리자 화면 폴링(activity.json)이 시간당 300회에 걸려 운영자 IP가 반복 차단됐다(2026-10-02, 49회).
         self.GAME_EXEMPT_PATHS = [
-            '/baseball/', '/2048/', '/minesweeper/',
+            '/rookie/', '/baseball/', '/2048/', '/minesweeper/',
             '/pybo/baseball/', '/pybo/2048/', '/pybo/minesweeper/', '/pybo/wordchain/',
             '/lab/live.json', '/lab/state.json', '/lab/admin/activity.json',
         ]
         # 요청 수 집계에서 빼는 경로 — 브라우저가 페이지마다 자동으로 보내는 CSP 위반 보고가
         # 시간당 한도를 갉아먹어 정상 사용자가 차단되지 않게 한다(수신 쪽 상한은 common/csp.py).
         self.RATE_LIMIT_EXEMPT_PATHS = frozenset(getattr(settings, 'RATE_LIMIT_EXEMPT_PATHS', ('/csp-report/',)))
-        # 게임용 relaxed rate limits (일반보다 2배 관대)
+        # 게임용 완화 한도
         self.GAME_DDOS_THRESHOLD = 200  # 1분에 200회까지 허용 (일반 120회의 1.67배)
-        self.GAME_RATE_LIMIT_REQUESTS = 600  # 시간당 600회 (일반 300회의 2배)
+        self.GAME_RATE_LIMIT_REQUESTS = 900  # 시간당 900회 (일반 300회의 3배). 빠르게 하는 사람은 한 시간에 600회를 넘겨요
 
         suspicious_patterns = getattr(settings, 'SUSPICIOUS_USER_AGENT_PATTERNS', [
             r'bot', r'crawler', r'spider', r'scraper'
