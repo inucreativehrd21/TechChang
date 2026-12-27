@@ -13,13 +13,13 @@ from office import model_router as R
 class RoutingProfileTests(SimpleTestCase):
     def test_profile_a_upgrades_writers_and_preserves_low_cost_visual_role(self):
         with R.use_profile('a'):
-            self.assertEqual(R.route_for('coding').model, 'claude-opus-5-5')
+            self.assertEqual(R.route_for('coding').kwargs(), {'model': 'claude-sonnet-5-6', 'reasoning_effort': 'high'})
             self.assertEqual(R.route_for('charter').model, 'claude-sonnet-5-5')
             self.assertIsNone(R.route_for('checker').provider)
 
     def test_profile_b_separates_independent_verification(self):
         with R.use_profile('b'):
-            self.assertEqual(R.route_for('coding').provider, 'claude')
+            self.assertEqual(R.route_for('coding'), R.Route('claude-sonnet-5-6', 'claude', 'high'))
             self.assertEqual(R.route_for('checker'), R.Route('gpt-6.1-sol', 'codex', 'high'))
             self.assertEqual(R.route_for('editor', stage='adjudicate').provider, 'codex')
             self.assertEqual(R.route_for('charter').model, 'gpt-6.1-sol')
