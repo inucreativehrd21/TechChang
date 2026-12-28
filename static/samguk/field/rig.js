@@ -54,7 +54,7 @@ const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k],at=(O,F,l)=>[O[0]+F.f[0]*l[0]+F.u[0]*l[1
 export const frames={frame,tilt,at,into};
 // 두 마디 관절: 어깨·엉덩이 S에서 T까지, 팔꿈치·무릎은 pole 쪽으로 접혀요.
 export function ik(S,T,a,b,pole){let d=sub(T,S),L=len(d);const R=(a+b)*.998,over=max(0,L-R);if(over)L=R;const n=norm(d);L=max(L,abs(a-b)+.5);const x=(a*a-b*b+L*L)/(2*L),h=sqrt(max(0,a*a-x*x));let p=sub(pole,mul(n,dot(pole,n)));p=norm(p);return{j:add(add(S,n,x),p,h),e:add(S,n,L),over}}
-export const STAND={px:0,py:0,pz:0,yaw:48,roll:0,tw:0,lean:4,side:0,hy:30,hp:0,hr:0, frx:-15,frz:9,fry:0,fra:55,frp:0, flx:15,flz:-7,fly:0,fla:12,flp:0, gf:0,gu:0,gr:0,az:0,el:60,edge:0,hR:0,hL:-26,onR:1,onL:1, rf:0,ru:-30,rr:4,lf:0,lu:-30,lr:-4, wind:1,gw:0,pl:0,ga:0,wx:0,wy:60,wz:16};
+export const STAND={px:0,py:0,pz:0,yaw:48,roll:0,tw:0,lean:4,side:0,hy:30,hp:0,hr:0, frx:-15,frz:9,fry:0,fra:55,frp:0, flx:15,flz:-7,fly:0,fla:12,flp:0, gf:0,gu:0,gr:0,az:0,el:60,edge:0,hR:0,hL:-26,onR:1,onL:1, rf:0,ru:-30,rr:4,lf:0,lu:-30,lr:-4, wind:1,gw:0,pl:0,ga:0,wx:0,wy:60,wz:16,tum:0,vl:0};// tum=앞으로 구른 각도, vl=사라진 정도(0~1)
 export function solve(P,B,W){
  const J={P},pel=frame(P.yaw),pr=tilt(pel,P.lean*.25+(P.pl||0),P.roll||0);
  let o=[P.px,B.hip+P.py,P.pz];const foot={};
@@ -75,7 +75,10 @@ export function solve(P,B,W){
  const e0=[sin(e)*cos(a),-cos(e),sin(e)*sin(a)],e1=[-sin(a),0,cos(a)],g=(P.edge||0)*D;// 날이 서는 방향: 0 내려치기, 180 올려치기, ±90 가로 베기
  J.W={o:G,d,e:norm(add(mul(e0,cos(g)),e1,sin(g)))};
  for(const s of['r','l']){const on=P[s=='r'?'onR':'onL'],free=at(C,ch,s=='r'?[P.rf,P.ru,P.rr+B.shoW]:[P.lf,P.lu,P.lr-B.shoW]),t=on>=1?add(G,d,P[s=='r'?'hR':'hL']):on>0?mix(free,add(G,d,P[s=='r'?'hR':'hL']),on):free,S=sho(s,t),k=hw[s],pole=add(add(mul(ch.u,-.8),ch.r,.62*k),ch.f,-.34),q=ik(S,t,B.up,B.fore,pole);J['sho'+s]=S;J['elb'+s]=q.j;J['hand'+s]=q.e;J['on'+s]=on;J.armOver=max(J.armOver||0,q.over)}
- return J}
+ if(P.tum)roll(J,P.tum);return J}
+// 공중제비와 구르기: 다 푼 관절을 골반을 축으로 통째로 돌려요
+function roll(J,deg){const c=cos(deg*D),s=sin(deg*D),O=J.pel.o,v=a=>[a[0]*c+a[1]*s,a[1]*c-a[0]*s,a[2]],p=a=>add(O,v(sub(a,O))),F=f=>({f:v(f.f),u:v(f.u),r:v(f.r)});
+ J.pel={o:O,F:F(J.pel.F)};for(const k of['chest','head'])J[k]={o:p(J[k].o),F:F(J[k].F)};J.waist=p(J.waist);J.neck=J.head.o;J.W={o:p(J.W.o),d:v(J.W.d),e:v(J.W.e)};for(const s of['r','l']){for(const k of['hip','knee','ank','sho','elb','hand'])J[k+s]=p(J[k+s]);const f=J['foot'+s];J['foot'+s]={...f,A:p(f.A),F:F(f.F)}}}
 
 // ── 천과 끈 ─────────────────────────────────────────────────
 const G=330;// 천이 가볍게 보이도록 실제 중력보다 조금 느려요(키 100 = 1.9m면 516).
@@ -152,7 +155,7 @@ export class Puppet{
   // 다리
   for(const s of['r','l']){const n=s=='r'?.96:.8,ft=J['foot'+s],front=ft.F.f[2]>.8,sw=ft.F.f[0]>=0?1:-1;
    const lb=d.tubes?.skirt?(d.robe?-10:s=='r'?-5:-4):0;seg('thigh',J['hip'+s],J['knee'+s],a.thigh[0],a.thigh[1],{r:3,f:n,bias:lb});seg('shin',J['knee'+s],J['ank'+s],a.shin[0],a.shin[1],{r:2.4,f:n,flip:front?1:sw,bias:lb*.6});
-   const sh=sub(J['ank'+s],J['knee'+s]);pin(front?'footF':'footS',J['ank'+s],front?a.footF:a.footS,front?0:ft.p*D*sw,{flip:front?1:sw,sx:front?1:max(.55,abs(ft.F.f[0])),bias:1.5,f:n})}
+   const sh=sub(J['ank'+s],J['knee'+s]);pin(front?'footF':'footS',J['ank'+s],front?a.footF:a.footS,(front?0:ft.p*D*sw)+(J.P.tum||0)*D,{flip:front?1:sw,sx:front?1:max(.55,abs(ft.F.f[0])),bias:1.5,f:n})}
   // 무기: 날이 움직이는 쪽을 앞세우고, 옆으로 누우면 너무 얇아지지 않게 폭을 지켜요.
   const w=d.weapon;if(w&&T.weapon){const t=T.weapon,L=lv(t),o=J.W.o,dv=J.W.d,e=this.cheat(J.W.e,dv),P=(x,y)=>{const[s,g]=this.shaft(x,y),p=add(add(o,dv,s),e,g);return vert(p,x-t.x,y-t.y,w.bias||0)};const n=8;for(let i=0;i<n;i++){const y0=t.y+t.h*i/n,y1=t.y+t.h*(i+1)/n;R.quad(P(t.x,y0),P(t.x+t.w,y0),P(t.x+t.w,y1),P(t.x,y1),L)}}
   // 팔

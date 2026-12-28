@@ -11,7 +11,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from community import samguk_data as D, samguk_field as field, samguk_legends as L
+from community import samguk_campaign_battle as battle, samguk_data as D, samguk_field as field, samguk_legends as L
 from community.templatetags.samguk_art import _portrait, sg_portrait
 
 
@@ -94,18 +94,77 @@ for (let T = .6; T < 4; T += .1) { W.frame(T, .1); const who = W.S.who, a = W.A[
 console.log(JSON.stringify({least, leaf}));
 """
 
+# 고유 장수의 기술 동작이 규칙의 시각과 거리를 지키고 겨눔 자세로 돌아오는지 재고, 여포가 도약하는 판을 끝까지 그려요.
+ACT = """
+import fs from 'fs';
+const [{Actor}, {Show}, {GESTURE}] = await Promise.all(['actor.js', 'show.js', 'forms.js'].map(f => import(new URL(f, process.argv[1])))), {codes, recs} = JSON.parse(fs.readFileSync(0, 'utf8')), [rec] = recs;
+const load = c => { const def = JSON.parse(fs.readFileSync(`rigs/${c}.json`, 'utf8')), [w, h] = def.atlas; return {def, atlas: {px: new Uint32Array(w*h), w, h}} };
+const acts = {}, bad = [], fine = (P, why) => Object.values(P).every(Number.isFinite) || bad.push(why);
+for (const c of codes) { const {def, atlas} = load(c), A = new Actor(def, atlas, def.style, {code: c}), m = A.m.sig, P = m.at(m.dur);
+  for (let t = 0; t <= m.dur; t += .05) fine(m.at(t), c);
+  if (GESTURE[c] && !['trail', 'rush'].includes(GESTURE[c])) { A.gesture(GESTURE[c], 1); for (let t = .9; t < 2.6; t += .05) fine(A.sample(t).P, c + ' ' + GESTURE[c]); }
+  acts[c] = {hit: m.hit, dx: m.dx || 0, off: Math.max(...['px', 'py', 'lean', 'frx', 'fry', 'flx', 'fly', 'gf', 'gu', 'gr'].map(k => Math.abs(P[k]-A.g[k]-(['px', 'frx', 'flx'].includes(k) ? m.dx || 0 : 0))))}; }
+const res = {}; for (const u of rec.units) res[u.rig || u.code] = load(u.rig || u.code);
+const show = rec => new Show(res, {px: new Uint32Array(720*405), w: 720, h: 405, k: .6}, {ss: 1}).fight(rec), W = show(rec);
+for (let T = 0; T < W.len; T += .15) { W.frame(T, .15); for (const a of W.A) fine(a.s.P, a.code + ' ' + T.toFixed(1)); }
+const [, , i, , , , x, , land] = rec.ev.find(e => e[1] === 'leap');
+const over = says => { const big = says.find(s => s.kind === 'word'); return says.filter(s => s.kind === 'talk' && s.i !== big.i && s.t < big.end && s.end > big.t).length };
+console.log(JSON.stringify({acts, bad, gap: Math.abs(W.A[i].posAt(W.TM(land)).x - x), over: recs.map(r => over(show(r).says)), extra: Object.keys(GESTURE).filter(c => !codes.includes(c))}));
+"""
+
+# 고유 장수마다 상징 그림을 때를 나눠 그리고, 찍힌 점을 세요. me 기술을 쓰는 장수, aid 도움을 받는 장수, left 끝난 뒤에 남은 점
+SIGNS = """
+import fs from 'fs';
+const [{Show, SIG}, {SIGN, sign}, {sample}] = await Promise.all(['show.js', 'signs.js', 'sample.js'].map(f => import(new URL(f, process.argv[1])))), {codes} = JSON.parse(fs.readFileSync(0, 'utf8')), dots = {};
+const load = c => { const def = JSON.parse(fs.readFileSync(`rigs/${c}.json`, 'utf8')), [w, h] = def.atlas; return {def, atlas: {px: new Uint32Array(w*h), w, h}} }, foe = load('caoren');
+for (const c of Object.keys(SIGN)) { const me = load(c), W = new Show({[c]: me, caoren: foe}, {px: new Uint32Array(720*405), w: 720, h: 405, k: .6}, {ss: 1}).fight(sample({code: c}, {code: 'caoren'}, me.def.style)), S = W.S; W.frame(1, .1);
+  const count = (e, t) => { S.fb.fill(0); sign(S, t, e, -1); sign(S, t, e, 1); return S.fb.reduce((n, v) => n + (v !== 0), 0) }, L = W.fx.filter(e => e.type === 'sign');
+  const most = ally => Math.max(0, ...L.filter(e => !!e.ally === ally).flatMap(e => [.1, .3, .5, .7, .9, 1.1, 1.3, 1.6].map(t => count(e, e.t0 + t))));
+  dots[c] = {me: most(false), aid: SIG[me.def.style.s].aid ? most(true) : null, left: L.reduce((n, e) => n + count(e, e.end + .01), 0)}; }
+console.log(JSON.stringify({dots, bare: codes.filter(c => !SIGN[c])}));
+"""
+
 
 class SamgukFieldDrawTests(SimpleTestCase):
-    def test_running_officer_is_never_hidden(self):
+    def node(self, script, given=''):
         node = shutil.which('node')
         if not node:
             self.skipTest('node 가 없어요')
-        field = Path(settings.BASE_DIR)/'static/samguk/field'
-        done = subprocess.run([node, '--experimental-detect-module', '--input-type=module', '-e', RUN, (field/'show.js').as_uri()],
-                              cwd=field, capture_output=True, text=True, encoding='utf-8', timeout=60)
+        folder = Path(settings.BASE_DIR)/'static/samguk/field'
+        done = subprocess.run([node, '--experimental-detect-module', '--input-type=module', '-e', script, (folder/'show.js').as_uri()],
+                              cwd=folder, input=given, capture_output=True, text=True, encoding='utf-8', timeout=60)
         if 'bad option' in done.stderr:
             self.skipTest('node 가 오래된 판이에요')
         self.assertEqual(done.returncode, 0, done.stderr)
-        seen = json.loads(done.stdout)
+        return json.loads(done.stdout)
+
+    def test_every_signature_keeps_the_rule_clock(self):
+        """안무는 보는 맛일 뿐이라, 맞는 때와 나아간 거리가 규칙과 다르면 안 돼요."""
+        side = lambda *team: dict(team=[*team], types=[0]*3, men=[1500]*3, t=0, captain=None)
+        fights = [battle.melee(side('lubu', 'liaohua', 'zhoucang'), side('zhangfei', 'guanyu', 'zhaoyun'), seed=n, place='wuzhang', title='시험')['rec'] for n in range(16)]
+        seen = self.node(ACT, json.dumps(dict(codes=[*field.PAS], recs=[r for r in fights if any(e[1] == 'leap' for e in r['ev'])])))
+        self.assertEqual((seen['bad'], seen['extra']), ([], []))
+        self.assertLess(seen['gap'], 3)
+        self.assertEqual(sum(seen['over']), 0)                      # 이름을 크게 띄우는 동안은 그 장수만 말해요
+        for code, act in seen['acts'].items():
+            rule = field.M[battle.MOTIF[code]]
+            with self.subTest(code=code):
+                self.assertIn(rule['cast'], act['hit'])
+                self.assertEqual(act['dx'], rule.get('dx', 0))
+                self.assertLess(act['off'], 1.5)
+
+    def test_every_signature_brings_its_own_picture(self):
+        """고유 기술에는 장수마다 다른 상징이 함께 나와요. 관우의 청룡과 제갈량의 비바람은 따로 그려요."""
+        seen = self.node(SIGNS, json.dumps(dict(codes=[*field.PAS])))
+        self.assertEqual(sorted(seen['bare']), ['guanyu', 'zhugeliang'])
+        self.assertLessEqual(set(seen['dots']), set(field.PAS))
+        for code, dots in seen['dots'].items():
+            with self.subTest(code=code):
+                self.assertGreater(dots['me'], 1000)
+                self.assertTrue(dots['aid'] is None or dots['aid'] > 1000, dots)
+                self.assertEqual(dots['left'], 0)
+
+    def test_running_officer_is_never_hidden(self):
+        seen = self.node(RUN)
         self.assertGreater(seen['least'], 700)
         self.assertLess(seen['leaf'], .4)

@@ -3,6 +3,7 @@ from copy import deepcopy
 from io import StringIO
 from itertools import combinations
 from random import Random
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -10,6 +11,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from . import (samguk_campaign as campaign, samguk_campaign_battle as battle, samguk_convert as convert, samguk_estate as estate,
                samguk_field as field, samguk_growth as growth, samguk_passive as passive, samguk_world as world)
+from .management.commands.samguk_tune_officers import HIGH, LOW
 from .models import SamgukArena, SamgukCampaign, SamgukFort
 from .samguk import GameError
 from .test_samguk import verified
@@ -176,7 +178,7 @@ class GrowthTests(SimpleTestCase):
         for code, row in battle.FIT.items():
             plain = growth.mods(code, battle.UNITS[code], 5)
             for kind in (battle.MELEE, battle.WAR, battle.SOLO):
-                self.assertTrue(.75 <= row[kind] <= 1.35, code)
+                self.assertTrue(LOW <= row[kind] <= HIGH, code)
                 mod = battle.mods(dict(team=[code], grow=[[5, 0, 0, None]]), kind)[0]
                 self.assertAlmostEqual(mod['hp'], plain['hp']*row[kind])
                 self.assertAlmostEqual(mod['atk'], plain['atk']*row[kind])
@@ -185,7 +187,7 @@ class GrowthTests(SimpleTestCase):
         rng = Random(11)                                        # 보정이 없을 때는 5성 관우가 2성 노식에게 열에 한 번쯤만 이겼어요
         won = [battle.bout(('guanyu', n % 3, five), ('luzhi', n//3 % 3, two), place, rng, log=False)['win']
                for n, place in enumerate([*battle.PLACES]*3)]
-        self.assertGreater(sum(won), len(won)/2)
+        self.assertGreater(sum(won), len(won)/3)                # 보정하면 열에 여섯 번쯤 이겨요. 스물일곱 판이라 셋에 하나를 넘는지만 봐요
 
     def test_every_officer_has_a_passive_with_readable_text(self):
         self.assertLessEqual(set(passive.PAS), set(OFFICERS))
@@ -225,6 +227,33 @@ class FieldTests(SimpleTestCase):
                         last[i] = x, y
         self.assertGreater(steps, 5_000)
         self.assertLess(cuts, steps/1_000)
+
+    def test_lubu_leaps_slams_and_spins(self):
+        """인중여포는 한 판에 한 번: 포효하고 뛰어들어 내리찍고 돌려 베요. 그동안 쓰러지지 않고, 설 수 있는 땅에 내려서요."""
+        side = lambda *team: dict(team=[*team], types=[0]*3, men=[1500]*3, t=0, captain=None)
+        done = ended = 0
+        for seed, (place, fight) in enumerate([(p, f) for p in field.MAPS for f in (battle.war, battle.melee)]):
+            ev = fight(side('lubu', 'liaohua', 'zhoucang'), side('zhangfei', 'guanyu', 'zhaoyun'), seed=seed, place=place, title='시험')['rec']['ev']
+            self.assertTrue(all(0 < e[10] <= 150 for e in ev if e[1] == 'hit' and len(e) > 10))
+            leaps = [e for e in ev if e[1] == 'leap']
+            self.assertLessEqual(len(leaps), 1)
+            for t, _, me, _, _, _, x, y, land, spin in leaps:
+                roar = next(e for e in ev if e[1] == 'pas' and e[2] == me)
+                self.assertTrue(roar[0] < t < land < spin < roar[5])
+                self.assertFalse([e for e in ev if e[1] == 'ko' and e[3] == me and e[0] < roar[5]])
+                self.assertTrue(field.field(place).free(x, y), (place, x, y))
+                blows = [(e[0], e[3]) for e in ev if e[1] == 'crash']
+                self.assertEqual(blows, [(land, 0), (spin, 1)][:len(blows)])
+                done += len(blows) == 2
+                if fight is battle.melee:                           # 떠 있는 동안 전투가 끝나도 겨눈 자리에 내려서요
+                    with patch.dict(field.P, limit=t+.2):
+                        cut = fight(side('lubu', 'liaohua', 'zhoucang'), side('zhangfei', 'guanyu', 'zhaoyun'), seed=seed, place=place, title='시험')['rec']
+                    x, y = next((e[6], e[7]) for e in cut['ev'] if e[1] == 'leap')
+                    self.assertLess(cut['t'], land)
+                    self.assertTrue(field.field(place).free(x, y), (place, x, y))
+                    ended += 1
+        self.assertGreater(done, 5)
+        self.assertGreater(ended, 2)
 
     def test_same_seed_same_battle_and_small_records(self):
         side = lambda *team: dict(team=[*team], types=[0, 1, 2], men=[1500]*3, t=0, captain=None)

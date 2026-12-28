@@ -1,5 +1,5 @@
 // 패시브와 극적인 순간의 연출: 몸을 감싸는 기운, 공성계의 성문, 솟는 붓자국, 갈라지는 땅, 마지막 한 방의 붓질.
-import {hash,hex,noise,puff,INK,PAPER,RED,GOLD,TONE} from './stage.js';import {clamp,lerp,smooth} from './rig.js';
+import {bladeAt,hash,hex,noise,puff,INK,PAPER,RED,GOLD,TONE} from './stage.js';import {clamp,lerp,smooth} from './rig.js';
 const{sin,cos,PI,abs,max,min,floor,ceil,round,hypot}=Math,TAU=PI*2,L=a=>a.split(' ').map(c=>hex('#'+c));
 // 기운의 색: 몸에 붙은 쪽부터 바깥 끝까지
 export const GLOW={rage:L('ffc89a ff6a44 dc3220 9c1b18 45101a'),burn:L('ffeeb8 f8b44c ea7a2c b83a1c 3a1416')};
@@ -37,6 +37,15 @@ export function fissure(S,t,e){const u=t-e.t0;if(u<0||u>1.7)return;const z=S.cam
  for(const[w,c,k]of[[11,INK,1],[6,hex('#7d1715'),hot],[3,hex('#ff8a4c'),hot]])for(let i=0;i<N*p;i++){const a=at(i),b=at(i+1),q=max(1,round(w*z*(1-i/N*.65)));if(k>0)S.line(a[0],a[1],b[0],b[1],c,q,k*fd*1.1);if(w>9&&i%2==0){const s=i%4?1:-1,l=(16+20*hash(i+e.t0))*z;S.line(a[0],a[1],a[0]+d*l,a[1]+s*l*.42,INK,max(1,round(4*z*(1-i/N*.5))),fd,.7)}}
  for(let i=0;i<26;i++){const r=hash(i*3.3+e.t0),q=hash(i*8.7+e.t0),T=u-.012*(i%13);if(T<0||T>.75)continue;const x=S.X(e.x+d*e.len*(i%13)/13)+(r-.5)*110*T*z,y=S.Y(e.y)-((190+170*q)*T-640*T*T)*z,s=(3+q*5.5)*z*(1-smooth((T-.35)/.4));if(y>S.Y(e.y)+5*z||s<1.6)continue;S.rect(x-1,y-1,s+2,s+2,INK);S.rect(x,y,s,s,i%3?hex('#8d6a48'):hex('#c79a5e'));S.rect(x,y,s*.5,s*.4,hex('#e0bd84'))}
  for(let i=0;i<8;i++)puff(S,S.X(e.x+d*e.len*(i+.5)/8),S.Y(e.y)-(4+34*u)*z,(9+20*u)*z,i%2?hex('#d9bd8a'):hex('#a98b5e'),p*(1-smooth(u/1))*1.1,i+e.t0)}
+// 붓으로 그은 원: 무기가 도는 만큼 땅 위에 그어지고, 먹이 마르며 흩어져요. side<0 몸 뒤쪽 반, side>0 앞쪽 반. e={t0 긋기 시작, T 다 그은 때, x, y, dir, R, c 색 셋}
+export function wheel(S,t,e,side){const u=(t-e.t0)/(e.T-e.t0),q=smooth((t-e.T-.1)/.42);if(u<0||q>=1)return;const z=S.cam.z*S.scale(e.y),X=S.X(e.x),Y=S.Y(e.y)-(e.h||7)*z,R=e.R*z*(1+.07*q),c=e.c,n=ceil(R*6.4),p=min(1,u*u*.35+u*.65);
+ for(let i=0;i<=n*p;i++){const v=i/n,g=-v*TAU*1.04,s=sin(g);if(s*side<0)continue;const w=(5+17*sin(PI*min(1,v*.9+.14))**.8)*(.8+.35*noise(v*70,9))*z*(1-.35*q),x=X+e.dir*cos(g)*R,y=Y+s*R*.36,ux=e.dir*cos(g),uy=s*.6;for(let k=-w/2;k<=w/2;k+=.8){const d=abs(k)/w*2,m=noise(k*7/z+60,v*56);if(m<.16+.42*v+(d>.7?.1:0)+q*.9)continue;S.px(x+ux*k,y+uy*k,d>.74?INK:d>.42?c[2]:m>.72&&d<.3?c[0]:c[1])}}}
+// 붓활: 창을 땅에 꽂아 둔 장수가 활을 쏠 때 두 손 사이에 먹으로 활을 그려요. e={t0 나타날 때, d 놓는 때까지, e 사라질 때까지}
+export function inkBow(S,t,A,e){const u=t-e.t0,k=smooth(u/.14)*(1-smooth((u-e.e+.2)/.2));if(k<=0)return;const z=S.cam.z*S.scale(A.s.y),[lx,ly]=S.at(A,A.J.handl),[rx,ry]=S.at(A,A.J.handr),d=lx>=rx?1:-1,off=u>e.d,b=off?0:clamp(abs(lx-rx)/(34*z)),H=(31-5*b)*z,own=A.q.c=='bow',tx=own?0:lx-d*(6+9*b)*z,q=off?sin((u-e.d)*70)*4*z*Math.exp(-(u-e.d)*9):0,mx=off?tx+q:rx,my=off?ly:ry,C=TONE[A.code];
+ if(!own)for(let i=0;i<=48;i++){const v=i/24-1,x=lerp(lx+d*4*z,tx,v*v),y=ly+v*H,w=(4.6-2.6*abs(v))*z;S.rect(x-w/2-1,y-1,w+2,3,INK,k);S.rect(x-w/2,y,w,1.4,abs(v)<.16?C[0]:C[1],k)}
+ if(!own)for(const s of[-1,1])S.line(tx,ly+s*H,mx,my,PAPER,max(1,round(1.2*z)),k);if(!off&&u>.2){S.line(rx,ry,lx+d*20*z,ly+(ly-ry)*.3,INK,max(2,round(3.4*z)),k);S.line(rx,ry,lx+d*18*z,ly+(ly-ry)*.3,C[0],max(1,round(1.4*z)),k)}}
+// 날 끝에 스치는 빛: 베기 직전에 잠깐
+export function glint(S,t,A,e){const u=(t-e.t0)/.26;if(u<0||u>1)return;const[,[x,y],z]=bladeAt(S,A,t),l=(e.size||1)*17*z*sin(PI*Math.pow(u,.6)),w=max(2,round(3.4*z));for(const[a,b]of[[l,0],[0,l*1.25]]){S.line(x-a,y-b,x+a,y+b,INK,w+2,.8);S.line(x-a,y-b,x+a,y+b,PAPER,w,1.2)}S.disc(x,y,4*z*(1-u*.5),4*z*(1-u*.5),PAPER,1.2)}
 // 큰 붓질: 갈라진 붓끝이 보이는 한 획. u=그어진 만큼(0~1)
 export function brush(S,x0,y0,x1,y1,w,c,u,sd=0){const dx=x1-x0,dy=y1-y0,D=hypot(dx,dy),ux=dx/D,uy=dy/D;for(let i=0;i<D*u;i+=.8){const v=i/D,h=w*(.35+.65*sin(PI*min(1,v*1.25+.12))**.6)*(1+.12*sin(v*9+sd));for(let j=-h;j<=h;j+=.8){const n=noise(j*2.1+sd*31,v*46+sd*7),ed=abs(j)/h;if(n<.2+.5*v*v+(ed>.82?.22:0)&&v>.12)continue;S.px(x0+ux*i-uy*j+sin(v*3.1)*w*.4*uy,y0+uy*i+ux*j,c)}}}
 // 마지막 승부: 화면 가장자리를 먹으로 눌러 둘에게 눈이 가게 해요.
