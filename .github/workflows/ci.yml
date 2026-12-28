@@ -95,4 +95,6 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install pip-audit
       - name: Audit Python dependencies
-        run: python -m pip_audit --strict --progress-spinner off -r requirements-prod.txt
+        # CVE-2026-137940(Pillow <=13.0.0): ImageMath 나눗셈·나머지에서만 생기고 우리는 ImageMath를 쓰지 않아요.
+        # 수정판 Pillow가 나오면 버전을 올리고 이 예외를 지워요.
+        run: python -m pip_audit --strict --progress-spinner off -r requirements-prod.txt --ignore-vuln CVE-2026-137940
