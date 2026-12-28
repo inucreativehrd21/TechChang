@@ -3,8 +3,10 @@
 import {Puppet,STAND,clamp,lerp,smooth,hypot} from './rig.js';
 import {breathe,Move} from './moves.js';
 import {build,CAST} from './styles.js';
-const {sin,cos,PI,abs,max,min,round}=Math,ANG={el:1,az:1,edge:1,yaw:1,hy:1,fra:1,fla:1},near=d=>((d+180)%360+360)%360-180;
-export function mixPose(a,b,k,feet){if(k>=1)return b;if(k<=0&&!feet)return a;const p={};for(const c in b)p[c]=feet&&FOOT.test(c)?b[c]:ANG[c]?a[c]+near(b[c]-a[c])*k:lerp(a[c],b[c],k);return p}
+const {sin,cos,PI,abs,max,min,round}=Math,ANG={el:1,az:1,edge:1,yaw:1,hy:1,fra:1,fla:1,tum:1},near=d=>((d+180)%360+360)%360-180;
+// 무기 방향은 (el, az)와 (180-el, az+180)이 같아요. 가까운 쪽으로 이어야 무기가 엉뚱하게 한 바퀴 돌지 않아요.
+const flat=(a,b)=>{const d=(e,z)=>abs(near(b.el-e))+abs(near(b.az-z))*max(abs(cos(b.el*PI/180)),abs(cos(e*PI/180)));return d(180-a.el,a.az+180)<d(a.el,a.az)?{...a,el:180-a.el,az:a.az+180,edge:a.edge+180}:a};
+export function mixPose(a,b,k,feet){if(k>=1)return b;if(k<=0&&!feet)return a;a=flat(a,b);const p={};for(const c in b)p[c]=feet&&FOOT.test(c)?b[c]:ANG[c]?a[c]+near(b[c]-a[c])*k:lerp(a[c],b[c],k);return p}
 const FOOT=/^f[rl][xypaz]$/;
 export const shift=(p,d,u=0)=>{p.px+=d;p.frx+=d;p.flx+=d;p.wx+=d;if(u){p.py+=u;p.fry+=u;p.fly+=u}return p};
 // 겨눔 자세 기준으로 적는 키: 숫자는 더하는 값, 문자열은 그대로 쓰는 값이에요.
@@ -45,6 +47,24 @@ export const fast=(m,r)=>({def:{...m.def,cast:m.def.cast&&m.def.cast/r,trail:(m.
 // 여포: 무너질 듯 주저앉았다가 가슴을 열어젖히며 포효해요. 제갈량: 태연히 서서 부채만 부쳐요.
 export const FEAT={rage:(g,u)=>{const a=smooth(u/.11)*(1-smooth((u-.11)/.09)),b=smooth((u-.1)/.1),s=sin(u*70)*b*.7,P={...g};P.py+=-19*a+2*b;P.lean+=26*a-17*b+s;P.hp+=30*a-27*b;P.hr+=s;P.yaw+=10*a+8*b;P.tw+=6*b;P.px+=-5*a+2*b;P.gu+=-10*a+6*b;P.gf+=8*b;P.gr+=6*b;P.el+=lerp(0,-64,b);P.az+=20*b;P.lf+=-15*b;P.lu+=lerp(0,14,b);P.lr+=-15*b;P.flx+=13*b;P.frx-=11*b;P.frp+=18*a;return P},
  calm:(g,u)=>{const k=smooth(u/.2),P={...g};P.lean+=(-4+1.5*sin(u*3))*k;P.hp+=-5*k;P.gu+=(5+2.4*sin(u*6.4))*k;P.gf+=(4-2*sin(u*6.4))*k;P.el+=(17*sin(u*6.4))*k;P.yaw+=6*k;return P}};
+// 패시브가 걸릴 때 하던 걸음 위에 얹는 짧은 몸짓: [길이, 몸에 더할 값(u초 뒤), 왼손이 갈 자리(어깨에서 앞·위·옆), 맞춰 갈 값]. 왼손은 무기를 놓았다가 다시 쥐어요.
+const GEST={
+ roar:[.95,u=>({lean:-17+1.3*sin(u*64),hp:-24,py:2,tw:6,gr:6,gu:3}),()=>[-5,16,-25]],// 가슴을 열고 고함
+ brace:[.9,()=>({py:-13,lean:15,hp:-10,gf:-3,gu:3})],// 웅크려 버팀
+ raise:[1.05,u=>({lean:-9,hp:-15,py:2,gu:18+2*sin(u*15),gf:-5}),()=>[-6,-17,-17],{el:86,ga:0}],// 무기를 높이 들어 우리 편을 북돋움
+ point:[1,u=>({lean:8,yaw:-8,hp:-4}),u=>[31,7+3*sin(u*14),3]],// 왼손을 뻗어 가리킴
+ aim:[1,u=>({lean:11,yaw:-14,hp:-4,px:3}),()=>[-13,-8,-10],{gf:30,gu:7,gr:3,el:9,az:-3,ga:0}],// 쥔 것을 뻗어 가리킴(한 손 무기)
+ think:[1.1,u=>({lean:3,hp:12+3*sin(u*11),hr:5}),()=>[13,6,12]],// 턱을 짚고 헤아림
+ laugh:[1.25,u=>({lean:-19+4*sin(u*25),hp:-27+5*sin(u*25+1),py:-3+2.2*sin(u*25),gu:2.5*sin(u*25+.6),frp:8}),()=>[14,-15,6]],// 배를 잡고 크게 웃음
+ heart:[1.05,()=>({lean:10,hp:19}),()=>[12,-5,12]],// 가슴에 손을 얹고 고개 숙임
+ look:[1.15,u=>({lean:6,hp:-5,hy:40*sin(u*6-.4)}),()=>[15,15,8]],// 손차양을 하고 둘러봄
+ snap:[.75,u=>({lean:-6+16*smooth((u-.2)/.12),tw:10-18*smooth((u-.2)/.12)}),u=>{const k=smooth((u-.2)/.1);return[lerp(4,31,k),lerp(17,2,k),lerp(-10,5,k)]}],// 손끝을 튕겨 신호를 보냄
+ fan:[1.25,u=>({lean:-10,hp:-10,yaw:6,gf:5+3*sin(u*10+.8),gu:7+3.5*sin(u*10),gr:3*sin(u*10),el:30*sin(u*10),py:1})],// 느긋하게 부채질
+ beard:[1.25,u=>({lean:-8,hp:-9,yaw:6}),u=>[14,5-19*smooth((u-.25)/.6),12]],// 수염을 쓸어내림
+ veil:[1.3,u=>({lean:-5+2*sin(u*6),side:4*sin(u*6),hp:8,hr:12+4*sin(u*6)}),()=>[4,-20,-14],{gf:-6,gu:11,gr:13,el:126,az:0}],// 한 손을 머리 뒤로 얹고 몸을 살랑임
+ beckon:[1.05,u=>({lean:-8,hp:-10}),u=>{const k=max(0,sin(u*14));return[29-9*k,2+7*k,0]}],// 손을 까닥여 부름
+};
+const gest=(P,q,u)=>{const[,add,hand,to={}]=GEST[q.k],o=min(.26,q.T*.4),w=smooth(u/min(.16,q.T*.3))*(1-smooth((u-q.T+o)/o)),d=add(u);for(const k in d)P[k]+=d[k]*w;for(const k in to)P[k]+=near(to[k]-P[k])*w;if(hand){const[f,h,r]=hand(u);P.onL*=1-w;P.lf=lerp(P.lf,f,w);P.lu=lerp(P.lu,h,w);P.lr=lerp(P.lr,r,w)}};
 // ── 걸음 ──────────────────────────────────────────────────
 const run01=(u,a=.2,b=.26)=>{u=clamp(u);const v=1/(1-a/2-b/2);return u<a?v*u*u/(2*a):u<1-b?v*(u-a/2):1-v*(1-u)*(1-u)/(2*b)};// 속도가 사다리꼴로 오르고 내려요
 export function stride(g,D,dy,T,style){ // 발마다 [뗄 때, 딛을 때, 어디서, 어디로, 높이, 도착 각도]
@@ -90,16 +110,16 @@ function trackPose(g,carry,S,t){const p={...g},[vx,vy]=S.V(t),v=hypot(vx,vy),R=S
  for(const f of['r','l']){const q=plant(S.F[f],g['f'+f+'x'],t,g['f'+f+'a']);p['f'+f+'x']=q.x;p['f'+f+'y']=q.h+(q.y-yb);p['f'+f+'p']=q.p;p['f'+f+'a']=q.a}return p}
 
 // ── 거리 맞추기: 상대가 조금 멀거나 가까우면 발을 떼어 더 내딛고, 치고 나서 제자리로 돌아와요 ──
-// 돌려주는 값: [몸, 앞발, 뒷발]이 옮겨 간 비율과 발을 든 높이
+// 돌려주는 값: [몸, 앞발, 뒷발]이 옮겨 간 거리, 발을 든 높이 둘, 몸이 옮겨 간 비율. keep 은 치고 나서도 돌아오지 않고 남는 거리예요
 export function warpK(w,u,D){const a=max(0,w.h-w.lead),L=max(.08,w.h-a),b=w.h+.14,R=max(.2,min(.5,D-b-.02)),k=(s,e)=>smooth((u-a-s*L)/((e-s)*L)),r=(s,e)=>1-smooth((u-b-s*R)/((e-s)*R)),up=(s,e,q)=>{const v=q?(u-b-s*R)/((e-s)*R):(u-a-s*L)/((e-s)*L);return v>0&&v<1?sin(PI*v):0},f=w.e>=0,j=smooth((abs(w.e)-44)/40);// 멀리 내디딜수록 두 발이 함께 떠서 뛰어들어요
- const A=[.03*j,.82+.1*j],B=[.42-.3*j,1-.1*j],C=[.4-.34*j,1.08-.1*j],E=[.12*j,.6+.3*j],lead=k(...A)*r(...B),trail=k(...C)*r(...E),hl=up(...A)+up(...B,1),ht=up(...C)+up(...E,1);return[k(.06,.98)*r(.12,.9),f?lead:trail,f?trail:lead,f?hl:ht,f?ht:hl]}
-function warp(p,w,u,D){const[b,l,r,hl,hr]=warpK(w,u,D),H=min(7,abs(w.e)*.22);p.px+=w.e*b;p.flx+=w.e*l;p.frx+=w.e*r;if(p.fly<H)p.fly=max(p.fly,H*hl);if(p.fry<H)p.fry=max(p.fry,H*hr);p.py-=abs(w.e)*.07*sin(PI*b)}
+ const A=[.03*j,.82+.1*j],B=[.42-.3*j,1-.1*j],C=[.4-.34*j,1.08-.1*j],E=[.12*j,.6+.3*j],s=w.keep||0,back=abs(w.e-s)/max(1,abs(w.e)),go=(k,r)=>w.e*k*r+s*(1-r),lead=go(k(...A),r(...B)),trail=go(k(...C),r(...E)),hl=up(...A)+up(...B,1)*back,ht=up(...C)+up(...E,1)*back,K=k(.06,.98),Q=r(.12,.9);return[go(K,Q),f?lead:trail,f?trail:lead,f?hl:ht,f?ht:hl,K*Q]}
+function warp(p,w,u,D){const[b,l,r,hl,hr,k]=warpK(w,u,D),H=min(7,abs(w.e)*.22);p.px+=b;p.flx+=l;p.frx+=r;if(p.fly<H)p.fly=max(p.fly,H*hl);if(p.fry<H)p.fry=max(p.fry,H*hr);p.py-=abs(w.e)*.07*sin(PI*k)}
 const TURN=.13;// 돌아서는 시간
 const SOFT={hit_cut:.27,hit_thrust:.32,hit_up:.42,hit_slam:.5,hit_heavy:.62,hit_brace:.55,hit_whirl:1.27,parry:.26};
 let seed=0;
 export class Actor{
  // q: 동작 묶음(styles.js), code: 장수
- constructor(def,atlas,q,{code=q.o||'',dir=1,x=0,y=0,lod=1}={}){this.p=new Puppet(def,atlas,lod);const w=def.weapon,ax=w.axis,U=def.H/100,l=hypot(ax[2]-ax[0],ax[3]-ax[1]),butt=-((w.grip-ax[1])/(ax[3]-ax[1]))*l/U;this.wy=w.kind=='fan'?0:max(20,-butt-1.5);this.k=build(q,[butt,butt+l/U],this.wy);this.code=code;this.q=q;this.own=q.o||'';this.sigT=CAST[q.s];this.g={...STAND,...this.k.guard};this.dir=dir;this.ph=(seed++*2.37)%7;this.tl=[{t0:-1e9,dur:0,x,y,x1:x,y1:y,dir}];
+ constructor(def,atlas,q,{code=q.o||'',dir=1,x=0,y=0,lod=1}={}){this.p=new Puppet(def,atlas,lod);const w=def.weapon,ax=w.axis,U=def.H/100,l=hypot(ax[2]-ax[0],ax[3]-ax[1]),butt=-((w.grip-ax[1])/(ax[3]-ax[1]))*l/U;this.wy=w.kind=='fan'?0:max(20,-butt-1.5);this.k=build(q,[butt,butt+l/U],this.wy,code);this.code=code;this.q=q;this.own=q.o||'';this.sigT=CAST[q.s];this.g={...STAND,...this.k.guard};this.dir=dir;this.ph=(seed++*2.37)%7;this.tl=[{t0:-1e9,dur:0,x,y,x1:x,y1:y,dir}];
   this.m={};for(const[k,d]of Object.entries(REACT))this.m['hit_'+k]=new Move(this.g,{...d,keys:rel(this.g,d.keys),lead:0});
   for(const k in EV)this.m['ev_'+k]=new Move(this.g,{...EV[k],keys:rel(this.g,EV[k].keys),lead:0});this.m.parry=new Move(this.g,{...PARRY,keys:rel(this.g,PARRY.keys),lead:0});this.m.ko=new Move(this.g,{keys:rel(this.g,koKeys(this.g,{wy:this.wy},this.p.B)),lead:0,hold:1});for(const k in this.k.moves)this.m[k]=this.k.moves[k]}
  end(){const c=this.tl.at(-1);return{x:c.x1,y:c.y1,t:c.t0+c.dur}}
@@ -122,22 +142,26 @@ export class Actor{
   if(c.S&&u<=c.dur)return(c.S.track?trackPose:stridePose)(this.g,this.k.carry,c.S,max(0,u));
   if(c.move){const D=c.dur+(c.off||0);if(u<=D||c.move.def.hold){const p=c.move.at(min(u,D));if(c.warp)warp(p,c.warp,u,D);if(u>D){const b=sin((u-D)*2.1);p.lean+=b*1.2;p.hp+=b*1.6;p.gu+=b*.5*(1-p.ga)}return p}}
   return breathe({...this.g},t+this.ph,1)}
+ // 몸짓 얹기: 치거나 맞거나 피하지 않는 첫 틈(wait초 안, 가장 짧아도 .4초)에 놓아요. 시간표가 다 짜인 뒤에 불러요. 돌려주는 값은 놓은 때
+ gesture(k,t,wait=1.6){const D=GEST[k][0],B=this.tl.flatMap((c,i)=>c.S||!c.dur?[]:[[c.t0,min(this.tl[i+1]?.t0??1e9,c.pose||c.move.def.hold?1e9:c.t0+c.dur)]]);let b=[0,0];for(const s of[t,...B.map(q=>q[1])]){if(s<t||s>t+wait||B.some(q=>q[0]<=s&&s<q[1]))continue;const l=min(D,...B.filter(q=>q[0]>=s).map(q=>q[0]-s));if(l>b[1]+.01)b=[s,l];if(l>=D*.7)break}if(b[1]<.4)return;(this.ge||=[]).push({k,t:b[0],T:b[1]});return b[0]}
  // t 시각의 포즈와 자리. 앞 동작의 끝과 부드럽게 섞어요.
  sample(t){const i=this.at(t),c=this.tl[i],done=t-c.t0>=c.dur&&!c.pose&&!c.move?.def.hold,x=done?c.x1:c.x,y=done?c.y1:c.y;let P=this.clip(c,t);
   // 동작이 끝난 뒤 숨쉬는 자세로 천천히 넘어가요.
-  if(done&&c.dur&&t-c.t0-c.dur<.25){const d=c.dir;const q=c.S?(c.S.track?trackPose:stridePose)(this.g,this.k.carry,c.S,c.dur):c.move.at(c.dur+(c.off||0));shift(q,-(c.x1-c.x)*d);if(c.S)q.fry=q.fly=0;P=mixPose(q,P,smooth((t-c.t0-c.dur)/.25))}
-  let turn=1,dir=c.dir;const b0=this.tl[i-1];if(i&&b0.dir!==c.dir&&t-c.t0<TURN){const q=(t-c.t0)/TURN;turn=q<.5?1-q*1.5:.25+(q-.5)*1.5;if(q<.5){P=this.clip(b0,t);dir=b0.dir;const p=this.posAt(c.t0-1e-4),bx=t-b0.t0>=b0.dur&&!b0.pose&&!b0.move?.def.hold?b0.x1:b0.x;return{P:shift(P,(bx-p.x)*dir),x:p.x,y:p.y,c,dir,turn}}}
+  if(done&&c.dur&&t-c.t0-c.dur<.25){const d=c.dir;const q=c.S?(c.S.track?trackPose:stridePose)(this.g,this.k.carry,c.S,c.dur):c.move.at(c.dur+(c.off||0));shift(q,-(c.x1-c.x)*d+(c.warp?.keep||0));if(c.S)q.fry=q.fly=0;P=mixPose(q,P,smooth((t-c.t0-c.dur)/.25))}
+  let turn=1,dir=c.dir;const b0=this.tl[i-1];if(i&&b0.dir!==c.dir&&t-c.t0<TURN){const q=(t-c.t0)/TURN;turn=q<.5?1-q*1.5:.25+(q-.5)*1.5;if(q<.5){P=this.over(this.clip(b0,t),t);dir=b0.dir;const p=this.posAt(c.t0-1e-4),bx=t-b0.t0>=b0.dur&&!b0.pose&&!b0.move?.def.hold?b0.x1:b0.x;return{P:shift(P,(bx-p.x)*dir),x:p.x,y:p.y,c,dir,turn}}}
   else if(i&&t-c.t0<c.fade){const b=b0,bd=t-b.t0>=b.dur&&!b.pose&&!b.move?.def.hold,bx=bd?b.x1:b.x;P=mixPose(shift(this.clip(b,t),(bx-x)*c.dir),{...P},smooth((t-c.t0)/c.fade),1)}
   if(i&&b0.dir===c.dir&&t-c.t0<.26&&!c.cut)this.feet(P,c,x,t);
-  let yy=y;if(c.S&&!done)yy=y-c.S.yb(clamp(t-c.t0,0,c.dur));else if(c.ys&&!done){const u=t-c.t0+(c.off||0),[a,b]=c.ys,q=(s,e)=>smooth((u-a-(b-a)*s)/((b-a)*(e-s))),D=c.y1-c.y,B=q(.1,.95),f1=q(0,.72),f2=q(.32,1.1),up=v=>v>0&&v<1?4*sin(PI*v):0;yy=y+D*B;P.fly+=(B-f1)*D+up(f1);P.fry+=(B-f2)*D+up(f2)}
-  for(const f of this.fl||[]){const u=t-f.t;if(u>=0&&u<.4){const e=Math.exp(-u*9)*sin(min(1,u*22)*PI/2)*f.a;P.lean-=10*e;P.tw+=8*e;P.hp-=9*e;P.px-=5*e;P.gu+=3*e;P.py-=3*e}}
-  if(this.idle&&done)this.idle(P,t);
+  let yy=y;if(c.S&&!done)yy=y-c.S.yb(clamp(t-c.t0,0,c.dur));else if(c.ys&&!done){const u=t-c.t0+(c.off||0),[a,b]=c.ys,q=(s,e)=>smooth((u-a-(b-a)*s)/((b-a)*(e-s))),D=c.y1-c.y,B=q(.1,.95),f1=q(0,.72),f2=q(.32,1.1),up=v=>v>0&&v<1?4*sin(PI*v):0;yy=y+D*B;if(!c.air){P.fly+=(B-f1)*D+up(f1);P.fry+=(B-f2)*D+up(f2)}}
+  this.over(P,t);if(this.idle&&done)this.idle(P,t);
   return{P,x,y:yy,c,dir,turn}}
+ // 어떤 동작에든 얹히는 것: 움찔과 몸짓
+ over(P,t){for(const f of this.fl||[]){const u=t-f.t;if(u>=0&&u<.4){const e=Math.exp(-u*9)*sin(min(1,u*22)*PI/2)*f.a;P.lean-=10*e;P.tw+=8*e;P.hp-=9*e;P.px-=5*e;P.gu+=3*e;P.py-=3*e}}
+  for(const q of this.ge||[]){const u=t-q.t;if(u>0&&u<q.T)gest(P,q,u)}return P}
  // 동작이 바뀔 때 발은 섞지 않아요. 딛고 있던 자리에 그대로 두거나, 멀면 들어서 옮겨 디뎌요.
  feet(P,c,x,t){const F=c.feet||(c.feet=(()=>{const a=this.sample(c.t0-1e-4),q=this.clip(c,c.t0+.12),o={};for(const f of['fr','fl']){const w=a.x+a.P[f+'x']*a.dir,d=abs((w-c.x)*c.dir-q[f+'x']);o[f]={w,y:a.P[f+'y']+(c.y-a.y),p:a.P[f+'p'],a:a.P[f+'a'],z:a.P[f+'z'],T:clamp(d/120,c.fade,.24),h:d<2.5?0:min(8,2+d*.2)}}return o})());
   for(const f of['fr','fl']){const o=F[f],u=(t-c.t0)/o.T;if(u>=1)continue;const e=smooth(u),m=(k,v)=>{P[f+k]=lerp(v,P[f+k],e)};m('x',(o.w-x)*c.dir);m('y',o.y);m('p',o.p);m('z',o.z);P[f+'a']=o.a+near(P[f+'a']-o.a)*e;P[f+'y']+=o.h*sin(PI*u)}}
  // t 시각에 몸이 실제로 있는 자리(겨눔 자세 기준 뿌리 위치)
- posAt(t){const c=this.tl[this.at(t)],u=t-c.t0,o=c.off||0;if(u>=c.dur&&!c.move?.def.hold||c.pose)return{x:c.x1,y:c.y1};if(c.S)return{x:c.x+c.S.xb(clamp(u,0,c.dur))*c.dir,y:c.y-c.S.yb(clamp(u,0,c.dur))};const v=min(u,c.dur)+o;return{x:c.x+(c.move.at(v).px-this.g.px+(c.warp?c.warp.e*warpK(c.warp,v,c.dur+o)[0]:0))*c.dir,y:c.ys?c.y+(c.y1-c.y)*smooth((v-c.ys[0]-(c.ys[1]-c.ys[0])*.1)/((c.ys[1]-c.ys[0])*.85)):c.y}}
+ posAt(t){const c=this.tl[this.at(t)],u=t-c.t0,o=c.off||0;if(u>=c.dur&&!c.move?.def.hold||c.pose)return{x:c.x1,y:c.y1};if(c.S)return{x:c.x+c.S.xb(clamp(u,0,c.dur))*c.dir,y:c.y-c.S.yb(clamp(u,0,c.dur))};const v=min(u,c.dur)+o;return{x:c.x+(c.move.at(v).px-this.g.px+(c.warp?warpK(c.warp,v,c.dur+o)[0]:0))*c.dir,y:c.ys?c.y+(c.y1-c.y)*smooth((v-c.ys[0]-(c.ys[1]-c.ys[0])*.1)/((c.ys[1]-c.ys[0])*.85)):c.y}}
  // 하던 동작을 끊고 그 자리에서 반응해요.
  react(kind,t,o={}){const m=this.m[kind],p=this.posAt(t),d=o.dir??this.dirAt(t);return this.add({kind,move:m,t0:t,dur:m.dur,x1:p.x+(m.dx||0)*d,fade:.06,...o,dir:d})}
  // 맞는 순간 둘만 잠깐 멈췄다가 따라잡아요(화면 전체는 멈추지 않아요).

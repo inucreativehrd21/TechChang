@@ -303,12 +303,12 @@ class _:
         if L: e.mark(u,*L)
         for f in L: e.buff(f,.5,spd=1-q.v/100,rate=1-q.r/100,key='dk')
 # ── 군웅 ─────────────────────────────────────────────
-@A('lubu','인중여포','人中呂布','체력이 1 아래로 떨어지는 순간 {T}초 동안 쓰러지지 않아요. 붉은 기운에 휩싸여 공격력이 {a}%, 공격 속도가 {r}%, 이동 속도가 {v}% 올라요. 한 판에 한 번이에요.',flag=dict(one=1),a=20,r=25,v=25,T=5)
+@A('lubu','인중여포','人中呂布','체력이 1 아래로 떨어지면 포효하며 가까운 적에게 뛰어들어, 땅을 내리찍고 방천화극을 한 바퀴 돌려 베어요. {T}초 동안 쓰러지지 않고 공격력이 {a}%, 공격 속도가 {r}%, 이동 속도가 {v}% 올라요. 한 판에 한 번이에요.',flag=dict(one=1),a=10,r=40,v=25,T=3.5)
 class _:
     def brink(e,u,q,s):
         if u.once: return False
-        u.once=1; u.hp=1.; u.undy=u.firm=e.t+q.T; u.bn_t=u.wk_t=0; u.weak=1.; u.brave=1; e.drop(u,1.); u.lock=e.t+.5; u.nb=e.t+.5; u.plan=None; u.cd=max(u.cd,e.t+1.)
-        e.buff(u,q.T,atk=1+q.a/100,rate=1+q.r/100,spd=1+q.v/100); e.say(u,end=u.undy); return True
+        u.once=1; u.hp=1.; u.undy=u.firm=e.t+q.T; u.bn_t=u.wk_t=0; u.weak=1.; u.brave=1; e.drop(u,1.); u.plan=u.goal=None; u.cd=max(u.cd,e.t+1.)
+        e.buff(u,q.T,atk=1+q.a/100,rate=1+q.r/100,spd=1+q.v/100); e.say(u,end=u.undy); e.pounce(u); return True
 @A('yuanshao','사세삼공','四世三公','싸움이 시작될 때 우리 편 모두에게 보호막 {s}%를 둘러요. {T}초 동안 남아요.',s=7,T=14)
 class _:
     def start(e,u,q): e.say(u); [e.shield(m,q.s/100,q.T) for m in e.team(u)]

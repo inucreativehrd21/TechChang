@@ -3,7 +3,7 @@ import {Dots,clamp,lerp,smooth,solve,hypot} from './rig.js';
 const{sin,cos,PI,abs,max,min,floor,ceil,round,sign}=Math,TAU=PI*2;
 export const hex=s=>{const n=parseInt(s.slice(1),16);return(0xff000000|(n&255)<<16|(n>>8&255)<<8|n>>16)>>>0};
 export const INK=hex('#1c1520'),PAPER=hex('#f7eccf'),RED=hex('#c4301c'),GOLD=hex('#e9b34b');
-const B4=new Float32Array([0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16));
+export const B4=new Float32Array([0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16));
 // 같은 수를 넣으면 늘 같은 무작위 값(0~1)
 export const hash=n=>{let x=Math.imul(n*4096|0,0x9E3779B1);x^=x>>>15;x=Math.imul(x,0x85EBCA6B);x^=x>>>13;x=Math.imul(x,0xC2B2AE35);return((x^x>>>16)>>>0)/4294967296};
 const mixc=(a,b,t)=>{const q=(x,s)=>x>>>s&255;return(0xff000000|round(lerp(q(a,16),q(b,16),t))<<16|round(lerp(q(a,8),q(b,8),t))<<8|round(lerp(q(a,0),q(b,0),t)))>>>0};
@@ -89,11 +89,11 @@ export function area(S,t,e){const{a,shape:[k,A,B],dir:d,end,t0}=e,u=clamp((t-t0)
 export function splash(S,t,e){const u=(t-e.t0)/.7;if(u<0||u>1)return;const z=S.cam.z,x=S.X(e.x),y=S.Y(e.y+16),C=['#f4f8f6','#a9cbd6','#4f7f97'].map(hex);S.ring(x,y,(10+62*u)*z,(4+20*u)*z,2,C[0],1.1-u);S.ring(x,y,(4+44*u)*z,(2+14*u)*z,2,C[1],1-u);for(let i=0;i<26;i++){const r=hash(i*3.1+e.t0),q=hash(i*7.7+e.t0),T=u*.7,X=x+((r-.5)*170*T+(r-.5)*26)*z,Y=y-(150+150*q)*T*z+560*T*T*z;if(Y<y+4)S.rect(X,Y,(1.5+3*q)*z,(2+4*q)*z,C[i%3],1.2-u)}}
 // ── 관우: 날이 지나간 길을 따라 몸을 튼 먹룡 ─────────────────────
 const HEAD=['....gg......................','.....ggg........gg..........','......aggg....aagga.........','..a....aagggaabbgga.........','.aca.....aagggbbba..........','.acca..aaabbbbbbbbaaa.......','..accaabbbbbbbggggbbbaaa....','aa.accbbbbbdbbbeiabbbbbbaa..','accaccbbbdddbbbeeabbbbbddba.','.acccbbbbbddbbbbbbbbbbbaibba','..accbbbbbbbbbbbbbbbbbbbbbba','aaacccbbbbbbbbbaaffaafaaafa.','acccccccbbbbbaffffeffeffef..','.aacccccbbbbafffffffffff....','...acccccbbbaffffffeffa.....','..aacccccbbbbaffefaabbba....','.accaaccccbbbbaaaabbbba.....','.aa..aacccccbbbbbbbbaa......','.......aaaccccccbaaa........','..........aaaaaaa...........'];
-const DR=['#2c6e48','#1d4f35','#5aa873','#e9e2b4','#b9b27c','#8e1f1a'].map(hex);
-export function dragon(S,t,e){const{A,t0,hit,end}=e;if(t<t0||t>end)return;const z=S.cam.z,tip=q=>bladeAt(S,A,q,9),h0=hit-.004,o=smooth((t-hit+.24)/.24),fade=clamp((end-t)/.3)*lerp(.55,1.2,o),len=.17+.25*o;
+const DRAGON=['#2c6e48','#1d4f35','#5aa873','#e9e2b4','#b9b27c','#8e1f1a'].map(hex);
+export function dragon(S,t,e){const{A,t0,hit,end}=e;if(t<t0||t>end)return;const z=S.cam.z*(e.k||1),DR=e.c?[...e.c,DRAGON[5]]:DRAGON,way=e.path,tip=q=>bladeAt(S,A,q,9),h0=hit-.004,o=way?smooth((t-t0)/.24):smooth((t-hit+.24)/.24),fade=clamp((end-t)/.3)*lerp(.55,1.2,o)*(e.a??1),len=e.len||.17+.25*o;
  // 벤 뒤에는 날이 가던 방향 그대로 땅을 스치고 솟구쳐요.
- let after=null;if(t>h0){const a=tip(h0-.03)[1],b=tip(h0)[1];let x=b[0],y=b[1],g=Math.atan2(b[1]-a[1],b[0]-a[0]);const d=Math.cos(g)<0?-1:1,g1=d>0?-.62:PI+.62,g0=d>0?clamp(g,-.2,1.05):PI-clamp(PI-(g<0?g+TAU:g),-.2,1.05);after=[[x,y]];for(let q=0;q<t-h0+.012;q+=.01){const k=smooth(q/.2),v=(860-900*q)*z*.01,w=lerp(g0,g1,k)+.16*sin(q*15);x+=Math.cos(w)*v;y+=Math.sin(w)*v;after.push([x,y])}}
- const at=q=>{if(q<=h0||!after)return tip(min(q,h0))[1];const k=(q-h0)/.01,i=min(after.length-2,floor(k)),f=k-i;return[lerp(after[i][0],after[i+1][0],f),lerp(after[i][1],after[i+1][1],f)]};
+ let after=null;if(!way&&t>h0){const a=tip(h0-.03)[1],b=tip(h0)[1];let x=b[0],y=b[1],g=Math.atan2(b[1]-a[1],b[0]-a[0]);const d=Math.cos(g)<0?-1:1,g1=d>0?-.62:PI+.62,g0=d>0?clamp(g,-.2,1.05):PI-clamp(PI-(g<0?g+TAU:g),-.2,1.05);after=[[x,y]];for(let q=0;q<t-h0+.012;q+=.01){const k=smooth(q/.2),v=(860-900*q)*z*.01,w=lerp(g0,g1,k)+.16*sin(q*15);x+=Math.cos(w)*v;y+=Math.sin(w)*v;after.push([x,y])}}
+ const at=way||(q=>{if(q<=h0||!after)return tip(min(q,h0))[1];const k=(q-h0)/.01,i=min(after.length-2,floor(k)),f=k-i;return[lerp(after[i][0],after[i+1][0],f),lerp(after[i][1],after[i+1][1],f)]});
  const P=[],N=54;let L=0;for(let i=0;i<=N;i++){const q=t-len*i/N;if(q<t0)break;const p=at(q),b=P.at(-1);if(b)L+=hypot(p[0]-b.x,p[1]-b.y);P.push({x:p[0],y:p[1],L})}if(P.length<5||L<8)return;
  for(let i=0;i<P.length;i++){const a=P[max(0,i-1)],b=P[min(P.length-1,i+1)],m=hypot(b.x-a.x,b.y-a.y)||1,p=P[i],v=p.L/max(L,60);p.nx=-(b.y-a.y)/m;p.ny=(b.x-a.x)/m;const w=sin(p.L*.045-t*13)*4*z*v*o;p.x+=p.nx*w;p.y+=p.ny*w;p.w=lerp(2.2,9.2,o)*z*(v<.12?.72+v*2.4:Math.pow(1-v,.62)*1.07)+.8}
  const up=P[0].x>P[min(8,P.length-1)].x?1:-1,shade=(u,v,x,y)=>{if(B4[(y&3)*4+(x&3)]>=fade)return 0;v*=-up;if(abs(v)>.8)return INK;if(o<.3)return v<.1?DR[2]:DR[0];if(v<-.28){const k=(u/z)%5;return k<1.1?DR[4]:DR[3]}const r=floor((v+.28)*3.4),k=((u/z+r*2.5)%5);return k<1.2?DR[1]:v>.5&&k>3?DR[2]:DR[0]};

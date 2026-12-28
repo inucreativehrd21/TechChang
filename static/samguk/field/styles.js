@@ -2,7 +2,7 @@
 // 무기 종류마다 네 자세(들기 up · 겨누기 aim · 버티기 plant · 당기기 back)를 정해 두고, 기본 공격은 여섯 장수의 것을 겨눔 자세만 바꿔 나눠 쓰고,
 // 고유 기술의 몸짓은 자세를 이어 만들어요. 맞는 때(c)는 규칙(field.py)의 모으기 시간과 같아야 해요.
 import {STAND} from './rig.js';
-import {SETS,Move} from './moves.js';
+import {SETS,Move} from './moves.js';import {Score} from './score.js';import {FORMS} from './forms.js';
 // 고유 기술마다 모으기 시작해서 맞을 때까지 걸리는 시간. 규칙(samguk_field.py)의 cast 와 같은 값이에요
 export const CAST={slash:1.42,multi:1.62,charge:.98,thrust:1.1,daggers:1,wave:1.4,volley:1.3,snipe:1.4,fire:1.28,bolt:1.5,siege:1.3,ambush:1.1,bagua:1.62,roar:1.3,moon:1.3,poison:1.05,wall:1.2,shields:1.1,supply:1.2,bloom:1.3,talisman:1.2};
 const G0={...STAND,px:0,pz:0},near=d=>((d+180)%360+360)%360-180,lerp=(a,b,t)=>a+(b-a)*t;
@@ -98,13 +98,13 @@ function signature(cls,k,g,w,v){const c=CAST[k],one=cls!='pole',S=(who,o)=>swap(
  if(k=='bagua'||k=='bolt')return cls=='fan'&&k=='bagua'?SETS.zhugeliang.moves.sig:hex(g,w,c,v);
  return command(g,w,c,v)}
 // 장수 하나의 동작 모음(styles.json 한 줄). q={c:무기 종류, g:겨눔을 빌릴 장수, m:[가까이 치는 동작 둘], r:멀리 쏘는 동작, s:고유 기술 종류, v:변주 0~3, y:몸가짐 차이 -1~1}, end=무기 양 끝(자루 끝, 날 끝), wy=세워 짚는 높이
-export function style(q,end,wy){
+export function style(q,end,wy,code){
  const cls=q.c,w=W[cls],pole=cls=='pole',src=SETS[pole?q.g:'zhugeliang'],y=q.y||0,g={...G0,...(pole||cls=='fan'?src.guard:GUARD[cls]),wy};
  g.yaw+=4*y;g.lean+=2.5*y;g.py-=1.5*Math.abs(y);if(!g.ga)g.el+=5*y;g.hp-=2*y;
  const own=n=>{const o=SETS[OWNER[n]];return swap(o.moves[n],{...G0,...o.guard,wy},g,!pole)},B={cut,stab,point,rap,shoot},m={};for(const n of new Set([...q.m,q.r]))m[n]=B[n]?B[n](g,w):own(n);
  m.win=pole||cls=='fan'?swap(src.moves.win,{...G0,...src.guard,wy},g,!pole):raise(g,w,q.v);
- const S=signature(cls,q.s,g,w,q.v),z=k=>k.map(([t,p])=>[t,'wx'in p||p.ga?{...p,wy:p.ga||p.wy===undefined?wy:p.wy}:p]);m.sig={...S,keys:z(S.keys)};
+ if(FORMS[code])m.sig=FORMS[code](new Score({g,w,cls,c:CAST[q.s],dx:STEP[q.s]||0,wy})).end();else{const S=signature(cls,q.s,g,w,q.v);m.sig={...S,keys:S.keys.map(([t,p])=>[t,'wx'in p||p.ga?{...p,wy:p.ga||p.wy===undefined?wy:p.wy}:p])}}
  const tip=end[1],blade=cls=='fan'?[14,44]:cls=='sword'||cls=='bow'?[tip*.3,tip]:[tip-26,tip];
  return{guard:g,blade,carry:pole||cls=='fan'?src.carry:CARRY[cls],moves:m,walk:0}}
-// 동작 모음을 실제 동작으로. 여섯 장수(q.o)는 자기 것에 무기로 겨눠 지휘하는 동작만 더해요
-export function build(q,end,wy){const s=q.o?{...SETS[q.o],moves:{...SETS[q.o].moves}}:style(q,end,wy),m={};if(q.o&&!s.moves[q.r])s.moves[q.r]=point({...G0,...s.guard,wy},W.pole);for(const[k,d]of Object.entries(s.moves))m[k]=new Move(s.guard,d);return{...s,moves:m}}
+// 동작 모음을 실제 동작으로. 고유 장수(forms.js)는 고유 기술의 몸짓이 저마다 달라요. 여섯 장수(q.o)는 자기 것에 무기로 겨눠 지휘하는 동작만 더해요
+export function build(q,end,wy,code){const s=q.o?{...SETS[q.o],moves:{...SETS[q.o].moves}}:style(q,end,wy,code),m={};if(q.o&&!s.moves[q.r])s.moves[q.r]=point({...G0,...s.guard,wy},W.pole);for(const[k,d]of Object.entries(s.moves))m[k]=new Move(s.guard,d);return{...s,moves:m}}

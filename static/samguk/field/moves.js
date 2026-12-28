@@ -141,6 +141,27 @@ SETS.lubu={guard:g,blade:[20,50],carry:{gw:1,gf:-8,gu:-20,gr:17,el:200,az:0,hR:-
   [2.3,{px:74,py:-8,yaw:-326,tw:0,lean:6,el:120,gf:12,gu:4,gr:6,frp:14,flx:92,fly:4,hR:-12,onL:1,edge:0,hp:-4}],
   [2.55,{px:52,py:-2,yaw:-314,tw:8,lean:-3,hy:-338,hp:-6,flx:66,fly:0,flp:0,frx:38,fry:0,frp:0,fra:-300,fla:-344,gf:1,gu:5,gr:12,el:28,az:-554,edge:0,hR:-22,hL:-44,onL:0}]]},
 }}}
+// 광폭화의 첫 수: 낮게 웅크렸다가 뛰어올라 극을 머리 뒤로 넘기고, 땅을 내리찍은 다음 자루 끝을 쥐고 한 바퀴 돌려 베어요.
+// D=나아가는 거리, G=내리찍고 나서 돌려 벨 때까지. 땅을 차는 때 .2, 내리찍는 때 .64
+export const pounce=(D,G=.4)=>{const g=SETS.lubu.guard,L=.64,S=L+G,H=58+Math.min(24,Math.abs(D)*.06),at=(k,x)=>D*k+x;
+ return{hit:[L,S],trail:[[L-.13,L+.1],[S-.22,S+.14]],dx:D+4,keys:[[0,{px:2,py:0,yaw:54,tw:14,lean:-20,hy:22,hp:-33,gf:9,gu:11,gr:18,el:88,az:6,edge:0,hR:-22,hL:-44,onL:0,lf:-12,lu:-13,lr:-24,flx:27,fly:0,flp:0,flz:-7,fla:16,frx:-25,fry:0,frp:0,frz:8,fra:60}],
+  [.15,{px:-5,py:-25,yaw:66,tw:20,lean:27,hp:-14,gf:-4,gu:-13,gr:15,el:208,az:-10,hR:-8,hL:-32,onL:1,flx:22,fly:0,frx:-20,fry:0,frp:8}],[.2,{px:at(.02,0),py:-14,lean:22,el:202,frp:34,flp:12,flx:22,fly:0,frx:-20,fry:0}],
+  [.28,{px:at(.2,2),py:H*.6,yaw:74,tw:24,lean:6,hp:-2,gf:-9,gu:3,gr:14,el:172,flx:at(.2,16),fly:H*.6+13,flp:26,frx:at(.2,-26),fry:H*.6-6,frp:62}],
+  [.36,{px:at(.4,2),py:H*.92,yaw:80,tw:28,lean:-10,hp:10,gf:-6,gu:18,gr:9,el:146,flx:at(.4,18),fly:H*.92+21,flp:18,frx:at(.4,-24),fry:H*.92+12,frp:66}],
+  [.44,{px:at(.6,3),py:H,yaw:82,tw:30,lean:-17,hp:16,gf:-3,gu:25,gr:7,el:130,flx:at(.6,17),fly:H+22,flp:10,frx:at(.6,-20),fry:H+18,frp:58}],
+  [.51,{px:at(.76,4),py:H*.9,yaw:78,tw:26,lean:-14,hp:16,gf:0,gu:25,el:122,flx:at(.76,17),fly:H*.9+12,flp:0,frx:at(.76,-20),fry:H*.9+14,frp:46}],
+  [.58,{px:at(.9,4),py:H*.5,yaw:58,tw:12,lean:2,hp:6,gf:14,gu:17,gr:5,el:78,flx:at(.9,18),fly:H*.5+2,flp:-8,frx:at(.9,-24),fry:H*.5+8,frp:36}],
+  [L,{px:at(1,2),py:-14,yaw:32,tw:-3,lean:23,hp:-6,gf:26,gu:-2,gr:2,el:12,az:-4,flx:D+18,fly:0,flp:0,frx:D-26,fry:0,frp:34}],[L+.07,{px:D+4,py:-25,yaw:22,tw:-13,lean:34,hp:-20,gf:22,gu:-14,gr:-2,el:-25,frp:52,hL:-32,hR:-8,edge:0}],
+  ...(G>.46?[[S-.3,{px:D+4,py:-24,yaw:23,tw:-12,lean:32,hp:-18,gf:22,gu:-14,gr:-2,el:-26,az:-4,frp:50,hL:-32,hR:-8,edge:0}]]:[]),
+  [S-.24,{py:-21,yaw:32,tw:2,lean:22,hy:22,hp:-10,gf:26,gu:-10,gr:3,el:-14,az:0,edge:-90,flx:D+18,flp:8,fla:14,frx:D-24,fry:0,frz:8,fra:50}],
+  [S-.18,{px:D+8,py:-16,yaw:-14,tw:-4,lean:15,hy:6,hp:-6,gf:34,gu:-7,gr:2,el:9,az:-26,hR:-18,hL:-40,frx:D-8,fry:8,frz:24,fra:0,frp:20,flp:16,fla:-20}],
+  [S-.12,{px:D+11,yaw:-112,tw:-8,lean:13,hy:-70,gf:38,el:24,az:-118,hR:-22,hL:-44,frx:D+26,fry:12,frz:20,fra:-100,fla:-112}],
+  [S-.06,{px:D+9,py:-14,yaw:-226,tw:-8,lean:12,hy:-200,el:-17,az:-236,frx:D+34,fry:10,frz:-18,fra:-215,fla:-226}],
+  [S,{px:D+7,py:-14,yaw:-330,tw:-3,lean:15,hy:-336,hp:-8,gf:40,gu:-7,gr:2,el:-3,az:-354,edge:-90,frx:D+2,fry:5,frz:-8,fra:-290,frp:8,fla:-338,flp:6}],
+  [S+.07,{px:D+9,py:-16,yaw:-352,tw:-17,lean:17,az:-418,gf:34,gr:-8,el:14,frx:D-15,fry:0,frz:8,fra:-300,frp:26,flp:0,fla:-344}],
+  [S+.18,{px:D+9,py:-15,yaw:-351,tw:-17,lean:16,az:-430,el:16,gf:33,gu:-7,gr:-9,frp:26,edge:-90,hy:-338,hR:-22,hL:-44,onL:1}],
+  [S+.34,{px:D+6,py:-6,yaw:-326,tw:0,lean:4,el:70,az:-394,gf:14,gu:3,gr:6,frp:8,edge:-30,onL:.4}],
+  [S+.5,{px:D+4,py:g.py,yaw:g.yaw-360,tw:g.tw,lean:g.lean,hy:g.hy-360,hp:g.hp,gf:g.gf,gu:g.gu,gr:g.gr,el:g.el,az:g.az-360,edge:0,onL:0,hR:-22,hL:-44,lf:g.lf,lu:g.lu,lr:g.lr,flx:D+18,fly:0,flp:0,flz:-7,fla:-344,frx:D-10,fry:0,frz:8,frp:0,fra:-300}]]}};
 // ── 제갈량: 백우선. 곧게 서서 한 손은 등 뒤에, 부채는 가슴 앞에 ──
 {const g={...G0,py:-1,yaw:52,tw:4,lean:0,hy:22,hp:0,frx:-7,frz:5,fra:56,flx:7,flz:-4,fla:20,gf:17,gu:-15,gr:4,az:40,el:74,hR:0,onR:1,onL:0,lf:-9,lu:-24,lr:9};
 SETS.zhugeliang={guard:g,blade:[14,44],carry:{gf:14,gu:-14,gr:6,el:70,az:40,lf:-9,lu:-24,lr:9},walk:1,moves:{

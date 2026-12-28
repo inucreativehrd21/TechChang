@@ -41,6 +41,8 @@ W=dict(close=170.,catch=1.35,std=1200.,show=10/3,qb=1.,qs=.5,ws=.5,adv=1.6,dis=.
 GO=dict(s=P['slow'],r=P['climb'])                                       # 참호와 비탈길에서는 발이 느려져요
 # 대장전: 병사 없이 1대1이라 자리다툼이 짧고 기술이 자주 나오게 해요. heal 이긴 장수가 되찾는 체력, limit 한 대결의 시간
 RELAY=dict(P=dict(pw=45.,power=2.4,cd=7.,dusk=7.,grow=.15,spot=.6,clash=1.9,read=.2,cut=.6),KP=dict(front=1.1,field=1.35,hex=1.75,aid=1.2),AIDX=.8,heal=.4,limit=18.)
+# 여포의 광폭화: up 포효하고 뛰어오를 때, spin 돌려 벨 때, free 다시 움직일 때(발동하고 몇 초), by 상대와의 거리, far 한 번에 뛰는 거리, hit 내리찍기와 돌려 베기의 [닿는 거리, 위력, 비틀거림, 밀어냄]
+RAGE=dict(up=.5,spin=1.4,free=1.7,by=78.,far=430.,hit=((125.,.2,.5,16),(135.,.16,.46,54)))
 def move(v): return dict(hit=v[0],free=v[0]+.2,dur=v[1],dx=v[2],R=max(v[3],70.)+2)
 
 class Field:
@@ -299,7 +301,7 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
             if a.hp-h>.015*a.max: put('heal',a.i,num(a,a.hp-h))
     def back(f,u):                                                 # 한 걸음 물러서기
         b=70 if f.x>=u.x else -70
-        if f.hp>0 and not(f.act and f.act['k']=='sig') and F.free(f.x+b,f.y) and F.line(f.x,f.y,f.x+b,f.y): z=f.lock; hop(f,b); f.lock=max(z,f.lock)
+        if f.hp>0 and f.undy<=t and not(f.act and f.act['k']=='sig') and F.free(f.x+b,f.y) and F.line(f.x,f.y,f.x+b,f.y): z=f.lock; hop(f,b); f.lock=max(z,f.lock)
     def flee(m,T):
         L=alive(1-m.side)
         if L and not m.act: x,y=refuge(m,L,[a for a in side[m.side] if a.hp>0 and a is not m],320,12); move(m,x,y); m.plan=('retreat',t+T); m.pt=t+.6
@@ -311,7 +313,7 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
     e=Ctx(); e.t=t; e.F=F; e.rng=rng; e.busy=0; e.wait=[]; e.odd=on and any(u.code in('dengai','lumeng','zhugeliang') and u.ps for u in us); e.D=D; e.A=lambda u:atk(u,u.stat)
     e.foes=lambda u:alive(1-u.side); e.team=lambda u:alive(u.side); e.mates=lambda u:[a for a in side[u.side] if a.hp>0 and a is not u]; e.near=lambda u,r:[f for f in side[1-u.side] if f.hp>0 and f.hide<=t and D(u,f)<r]
     e.lone=line; e.count=lambda s:sum(u.hp>0 for u in side[s])+(line['bench'][s] if line else 0); e.share=lambda u:sum(max(0,m.hp)/m.max for m in side[u.side])/n0[u.side]
-    e.buff,e.hold,e.weak,e.burn,e.shield,e.heal,e.back,e.flee,e.say,e.mark,e.drop,e.aid,e.wound=buff,hold,weak,burn,shield,heal,back,flee,say,mark,drop,help_,wound; e.carry=lambda u,m:None; e.go=lambda u,x,y:move(u,x,y); e.later=lambda T,fn:e.wait.append((t+T,fn)); e.strike2=lambda u,f,k:put('wnd',u.i,f.i,num(f,hurt(u,f,u.m['pw']*pwS*kp[u.m['kind']]*k,u.stat,True)),1); e.full=lambda s:not line['lost'][s] if line else e.count(s)==n0[s]
+    e.buff,e.hold,e.weak,e.burn,e.shield,e.heal,e.back,e.flee,e.say,e.mark,e.drop,e.aid,e.wound=buff,hold,weak,burn,shield,heal,back,flee,say,mark,drop,help_,wound; e.carry=lambda u,m:None; e.go=lambda u,x,y:move(u,x,y); e.later=lambda T,fn:e.wait.append((round(t+T,2),fn)); e.strike2=lambda u,f,k:put('wnd',u.i,f.i,num(f,hurt(u,f,u.m['pw']*pwS*kp[u.m['kind']]*k,u.stat,True)),1); e.full=lambda s:not line['lost'][s] if line else e.count(s)==n0[s]; e.pounce=lambda u:pounce(u)
     def cutoff(f,by):
         c=f.act
         if c and c['k']=='sig' and f.m['kind']!='front':
@@ -327,6 +329,41 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
                 break
             x,y=nx,ny
         f.x,f.y=x,y; f.vx=f.vy=0
+    # ── 여포의 광폭화: 포효하고, 가까운 적에게 뛰어들어 땅을 내리찍고, 한 바퀴 돌려 벤 다음 싸움을 이어요 ──
+    def pounce(u):
+        u.act=dict(k='leap'); u.lock=u.nb=t+RAGE['free']; ev_=[]
+        def aim(f):                                                # 내려설 자리: 상대 바로 옆(이쪽이 막혔으면 건너편). 물과 벼랑은 뛰어넘어요
+            s=1 if f.x>=u.x else -1
+            for q in(-s,s):
+                x=f.x+q*RAGE['by']
+                if F.free(x,f.y) and F.line(x,f.y,f.x,f.y,'~#f'): return x,f.y
+            return F.snap(f.x-s*RAGE['by'],f.y)
+        def up():
+            if not alive(1-u.side): return done()                  # 같은 순간에 마지막 적이 쓰러졌으면 뛰지 않아요
+            f=u.tgt=min(alive(1-u.side),key=lambda f:D(u,f)); u.tt=t+3.; n=5; x,y=aim(f); u.f=1 if f.x>=x else -1
+            ev_[:]=[round(t,2),'leap',u.i,f.i,int(u.x),int(u.y),int(x),int(y),round(t+.1*n,2),round(t+RAGE['spin']-RAGE['up'],2)]
+            if log: ev.append(ev_)
+            for k in range(n,0,-1): e.later(.1*(n-k+1),lambda k=k:fly(f,k))
+        def fly(f,k):                                              # 떠 있는 동안에도 상대를 따라가요. 한 번에 뛸 수 있는 거리는 정해져 있어요
+            x,y=aim(f) if f.hp>0 else (u.x,u.y); q=min(1.,RAGE['far']/5/max(1.,hypot(x-u.x,(y-u.y)*K)/k)); x,y=u.x+(x-u.x)*q/k,u.y+(y-u.y)*q/k
+            if k==1:
+                u.x,u.y=(x,y) if F.free(x,y) else F.snap(x,y)
+                if f.hp>0: u.f=1 if f.x>=u.x else -1
+                ev_[6:8]=int(u.x),int(u.y); crash(0,u.x+62*u.f,u.y); e.later(RAGE['spin']-RAGE['up']-.5,lambda:crash(1,u.x,u.y)); e.later(RAGE['free']-RAGE['up']-.5,done)
+            else: u.x,u.y=x,y
+        def crash(k,x,y):
+            r,pw,T,push=RAGE['hit'][k]; G=[]
+            for f in alive(1-u.side):
+                if f.hp<=0 or f.inv>t or hypot(f.x-x,(f.y-y)*K)>r or not F.reach(u,f): continue
+                X,Y=int(f.x),int(f.y); d=num(f,hurt(u,f,u.m['pw']*pwS*kp['front']*pw,u.stat,True)); ok=0
+                if f.hp>0:
+                    cutoff(f,u); ok=not(f.act and f.act['k']=='sig') and stagger(f,T,True)
+                    if ok: shift(f,push*(1 if f.x>=u.x else -1))
+                G.append([f.i,d,int(ok or f.hp<=0),X,Y])
+            put('crash',u.i,k,G,int(x),int(y))
+        def done():
+            if u.act and u.act['k']=='leap': u.act=None
+        e.later(RAGE['up'],up)
     # ── 피하기: 뒤로 뛰거나, 위아래로 비켜서거나, 숙여요 ──
     def dodge(f,u,low=False):
         d=1 if f.x>=u.x else -1; o=[]
@@ -419,9 +456,13 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
         if f.hp<=0: return
         if not a['far']:
             gap=(f.x-u.x)*u.f; want=m['R']
-            if not(18<gap<want+62) or abs(f.y-u.y)*K>62 or f.inv>t:
+            if -60<gap<0: u.f=-u.f; gap=-gap                                              # 등 뒤로 빠져나간 상대는 돌아서며 쳐요
+            step=clamp(gap-want-20,0,150 if u.undy>t else 70)                              # 휘두르는 사이 멀어진 만큼 한 걸음 더 내디뎌요
+            if step and not F.ok(u.x,u.y,u.x+step*u.f,u.y): step=0
+            if not(0<=gap-step<want+62) or abs(f.y-u.y)*K>100 or f.inv>t:
                 if f.inv<=t: S['miss']+=1; put('miss',u.i,f.i)
                 return
+            u.x+=step*u.f
             u.y+=clamp(f.y-u.y,-30,30) if F.ok(u.x,u.y,u.x,u.y+clamp(f.y-u.y,-30,30)) else 0
         elif f.inv>t or not F.sight(u.x,u.y,f.x,f.y): put('miss',u.i,f.i); S['miss']+=1; return
         how=0; k=1.
@@ -434,14 +475,14 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
         if stance[u.side]==1 and f.far: k*=p['snag']                                      # 교란: 책사와 궁수를 괴롭혀요
         if how!=1 and f.plan and f.plan[0]=='retreat': k*=1.1
         elif not a['far'] and any(o is not u and o.hp>0 and o.tgt is f and (o.x-f.x)*(u.x-f.x)<0 and D(o,f)<150 for o in side[u.side]): k*=p['flank']; S['flank']+=1; a['fl']=1
-        X,Y=int(f.x),int(f.y); ev_=[round(t,2),'hit',u.i,f.i,0,how,a.get('fl',0),0,X,Y]
+        X,Y=int(f.x),int(f.y); ev_=[round(t,2),'hit',u.i,f.i,0,how,a.get('fl',0),0,X,Y,*([] if a['far'] or step<1 else [round(step)])]
         if log: ev.append(ev_)
         d=hurt(u,f,pwB,u.basic,False,k*(.9 if a['far'] else 1),a['far']); ev_[4]=num(f,d)
         if f.hp<=0: return
         if a['rush']:
             if f.firm<=t: ev_[7]=1; cutoff(f,u); stagger(f,.7,True); shift(f,u.f*34)
         elif how!=1:
-            if stagger(f,.46): ev_[7]=1; shift(f,u.f*(46 if u.rig=='zhugeliang' and a['i']==1 else u.shove))
+            if not(a['far'] and f.act and f.act['k']=='atk' and not f.far) and stagger(f,.46): ev_[7]=1; shift(f,u.f*(46 if u.rig=='zhugeliang' and a['i']==1 else u.shove))
         else: f.lock=max(f.lock,t+.3); f.cnt=t+.9; f.nb=min(f.nb,t+.35)
     # ── 고유 기술 ──
     def inside(u,m,f,x,y,d):                  # 닿는 모양 안에 있는지
@@ -646,7 +687,8 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
                 h=min((a for a in mates if not a.far and not a.act),key=lambda a:D(a,near),default=None)      # 가까운 동료가 뒤를 막아 줘요
                 if h and D(h,near)<330 and rng.random()<.7*p['guard']: h.tgt=near; h.tt=t+2.6; S['cover']+=1; put('say',h.i,'cover')
                 return
-        if t>=u.cd and plan_sig(u,tg,foes,mates): return
+        if u.undy>t: tg=u.tgt=near; u.tt=t+.3                                 # 불사인 동안에는 가장 가까운 적만 쉬지 않고 몰아쳐요
+        elif t>=u.cd and plan_sig(u,tg,foes,mates): return
         if u.far: return shooter(u,tg,near,nd,foes,mates,sm)
         if war_ and sm and u.typ==1:
             w=ward(u,foes,mates)
@@ -656,6 +698,9 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
                 if a.far:
                     f=min(foes,key=lambda f:D(a,f))
                     if not f.far and D(a,f)<160 and f is not tg and D(u,f)<430 and rng.random()<(.5 if me==2 else .3)*p['guard']: u.tgt=tg=f; u.tt=t+2; S['cover']+=1; put('say',u.i,'cover'); break
+        if t>=u.nb and D(u,tg)>u.R+62:                                        # 노리던 적이 멀면, 지나는 길에 걸린 적부터 쳐요
+            b=min((f for f in foes if f is not tg and abs(f.y-u.y)*K<=36 and 30<abs(f.x-u.x)<u.R+46 and F.reach(u,f)),key=lambda f:D(u,f),default=None)
+            if b: return strike(u,b,0)
         assault(u,tg,False,mates,sm)
     def assault(u,tg,rush=False,mates=(),sm=1):
         i=u.combo%2 if u.combo else int(rng.random()<.5); R=u.mv[i]['R']; ready=rush or t>=u.nb
@@ -683,7 +728,7 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
         if t>=u.pt or u.goal is None and t>=u.pt-.35:                                  # 칠 때가 아니면 간격을 두고 옆으로 돌며 틈을 봐요
             s=1 if u.x>=tg.x else -1; best=None
             for j in range(6 if sm else 1):
-                r=R+rng.uniform(50,135); x=tg.x+s*r; y=tg.y+rng.uniform(-78,78)
+                r=R+(rng.uniform(0,40) if tg.far else rng.uniform(50,135)); x=tg.x+s*r; y=tg.y+rng.uniform(-78,78)
                 if not F.ok(tg.x,tg.y,x,y): continue
                 c=F.at(x,y); q=rng.random()*40+(60 if c=='h' else 15 if c=='w' else -60 if c=='s' else 0)-sum(max(0,210-hypot(f.x-x,(f.y-y)*K)) for f in us if f.hp>0 and f is not tg and f is not u)*.7
                 if best is None or q>best[0]: best=(q,x,y)
@@ -822,8 +867,8 @@ def run(teams,OFF,motif,seed,field_='wuzhang',stance=(0,0),solo=True,log=False,c
                         u.act=None; u.x+=a['m']['dx']*u.f if F.ok(u.x,u.y,u.x+a['m']['dx']*u.f,u.y) else 0; f=a['tg']; u.combo+=1
                         if f.hp>0 and not a['far'] and u.combo<2 and rng.random()<.22+.3*u.bold: u.nb=t
                         else:
-                            u.combo=0; u.nb=t+p['gap']*rng.uniform(.75,1.3)*(.95 if stance[u.side]==0 else 1)*(1.25 if a['far'] else 1)/u.kr; u.pt=0
-                            if not a['far'] and smart[u.side] and (u.bait or rng.random()<.62-.25*u.bold):           # 치고 물러서기
+                            u.combo=0; u.nb=t+(.25 if u.undy>t else p['gap'])*rng.uniform(.75,1.3)*(.95 if stance[u.side]==0 else 1)*(1.25 if a['far'] else 1)/u.kr; u.pt=0
+                            if not a['far'] and smart[u.side] and not f.far and u.undy<=t and (u.bait or rng.random()<.62-.25*u.bold):           # 치고 물러서기
                                 b=-u.f*rng.uniform(64,92)
                                 if F.ok(u.x,u.y,u.x+b,u.y): hop(u,b)
                 elif a['k'] in('hop','dodge') and t>=a['end']: u.act=None

@@ -40,7 +40,7 @@ export class Player{
   const codes=new Set((rec.teams||[]).flat().concat(this.rounds.flatMap(r=>r.units)).map(u=>u.rig||u.code)),war=this.rounds[0].units[0].typ!==undefined,res={};
   try{const[map,men]=await Promise.all([ground(this.base,this.v,rec.map||this.rounds[0].map),war?troops(this.base,this.v):null,...[...codes].map(async c=>{res[c]=await officer(this.base,this.v,c)})]);if(turn!=this.turn)return;res.men=men;this.map=map}
   catch(e){if(turn==this.turn)this.wait.textContent='전투 그림을 불러오지 못했어요. 결과 보기를 누르면 승패를 볼 수 있어요.';return}
-  this.wait.hidden=true;this.W=new Show(res,this.map);this.W.calm=this.calmed;this.img=new ImageData(this.W.S.out,W0,H0);this.where.textContent=this.map.name||'';this.board();this.fit();
+  this.wait.hidden=true;this.W=new Show(res,this.map);this.W.S.word=word;this.W.calm=this.calmed;this.img=new ImageData(this.W.S.out,W0,H0);this.where.textContent=this.map.name||'';this.board();this.fit();
   this.chips.replaceChildren(...rec.rounds?this.rounds.map((r,k)=>button('',`${k+1}번째 대결`,()=>{this.over=false;this.round(k);this.setPlay(true)})):[]);this.chips.hidden=!rec.rounds;this.far=0;this.round(0);if(!this.raf){this.last=performance.now();const tick=now=>{this.raf=requestAnimationFrame(tick);this.tick(now)};this.raf=requestAnimationFrame(tick)}this.setPlay(auto)}
  // 그림의 너비. 바뀌면 말풍선 크기도 다시 재요.
  fit(){const w=this.cv.clientWidth;if(!w||w==this.wide)return false;this.wide=w;for(const g of this.tags)g.sw=0;return true}

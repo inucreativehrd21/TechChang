@@ -9,9 +9,10 @@ export function cues(W){
   else if(e.type=='spark'||e.type=='sparkOn')e.kind=='parry'?add(e.t0,'clash'+k,.2+.1*(e.big||1),.92+z*.2):add(e.t0,'impact'+k%2,e.big>1?.34:.22,.9+z*.25);
   else if(e.type=='arrow')add(e.t0,'loose',.24,.9+z*.2);
   else if(e.type=='land')add(e.t0,'impact2',.3*Math.min(1.3,e.size),.7);
+  else if(e.type=='wheel'){add(e.t0+.04,'sweep',.5,.75);add(e.T,'clash1',.4,.8)}
   else if(e.type=='splash')add(e.t0,'sweep',.4,.55);
   else if(e.type=='art'&&e.one)add(e.t0+.6,'sweep',.3,1.25)}
- for(const h of W.holds)if(h.kind=='sig'){const[n,r]=SIG[W.A[h.on[0]].q.s]||['clash1',1];add(h.t,n,.5,r);add(h.t+.05,'impact2',.3,.8)}else if(h.kind=='rage'){add(h.t,'impact0',.6,.45);add(h.t+.06,'impact2',.4,.6)}
+ for(const h of W.holds)if(h.kind=='sig'){const[n,r]=SIG[W.A[h.on[0]].q.s]||['clash1',1];add(h.t,n,.5,r);add(h.t+.05,'impact2',.3,.8)}else if(h.kind=='rage'){add(h.t,'impact0',.6,.45);add(h.t+.06,'impact2',.4,.6)}else if(h.big)add(h.t,'impact0',.5,.55);
  for(const d of W.dead)if(d<1e8)add(d,'impact2',.45,.65);
  // 진군하는 발굽 소리. 병사들이 싸우는 소리(men.js 의 din)는 재생기가 작게 깔아요.
  if(W.men)for(let k=0;k<6;k++)add(.25+k*.2,'hoof'+k%3,.2,.9);

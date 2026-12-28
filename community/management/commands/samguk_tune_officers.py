@@ -16,7 +16,7 @@ from django.core.management.base import BaseCommand
 NAMES = ('삼영전', '병사 전투', '1대1')
 # 목표 승률: 타고난 별마다. 낮게 타고난 장수도 5성이면 조금 약한 정도까지 따라와요. 1대1은 이름난 무장이 조금 더 강해요.
 TARGET = ((.495, .495, .512, .515), (.495, .495, .512, .515), (.485, .485, .515, .53))
-LOW, HIGH = .75, 1.35
+LOW, HIGH = .6, 1.35
 
 
 def goal(mode, g):
